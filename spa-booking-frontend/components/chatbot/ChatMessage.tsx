@@ -1,4 +1,5 @@
 "use client";
+import { useLocale } from "@/contexts/LocaleContext";
 
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -10,13 +11,14 @@ type Props = {
 };
 
 function Citation({ url, number }: { url: string; number: number }) {
+  const { t } = useLocale();
   return (
     <a
       href={url}
       target="_blank"
       rel="noopener noreferrer"
       className="ml-1 inline-block h-5 w-5 rounded-full bg-celadon-soft text-center text-xs font-semibold leading-5 text-[#1F4A41] ring-1 ring-line transition hover:bg-[#BFDBD3]"
-      title={`Source: ${url}`}
+      title={t('Source: {url}', { url })}
     >
       {number}
     </a>
@@ -31,6 +33,7 @@ function Citation({ url, number }: { url: string; number: number }) {
  * messages are left-aligned white.
  */
 export default function ChatMessage({ message }: Props) {
+  const { locale, t } = useLocale();
   const isUser = message.role === "user";
   const alignment = isUser ? "items-end" : "items-start";
   const bubbleColor = isUser
@@ -53,8 +56,7 @@ export default function ChatMessage({ message }: Props) {
         {message.citations && message.citations.length > 0 && (
           <div className="mt-2 border-t border-line pt-2">
             <span className="text-xs font-semibold text-ink-soft">
-              Sources:
-            </span>
+              {t("Sources:")}</span>
             {message.citations.map((c, i) => (
               <Citation key={c.url} url={c.url} number={i + 1} />
             ))}
@@ -66,7 +68,7 @@ export default function ChatMessage({ message }: Props) {
         dateTime={message.timestamp}
         className="mt-1 text-xs text-ink-soft"
       >
-        {format(new Date(message.timestamp), "h:mm a")}
+        {format(new Date(message.timestamp), locale === 'vi' ? 'HH:mm' : 'h:mm a')}
       </time>
     </div>
   );

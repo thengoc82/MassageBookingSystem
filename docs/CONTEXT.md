@@ -139,7 +139,13 @@ Valid transitions:
 
 Only `Booked` status allows modification.
 
+## Presentation
+
+**Language preference**
+A presentation setting, `vi` or `en`, stored in the browser for the website and in the chatbot session for replies. Vietnamese is the website default. A customer's explicit message language takes precedence during chat. Booking statuses, course types, therapist genders, IDs, API fields, and stored booking data remain canonical and language independent; only display text is translated.
+
 ## Roles
+
 
 **Admin**
 System operator who manages Shops, Courses, Therapists, Shifts, and Bookings. Can check customers in/out. Can manage the NG List.
@@ -172,7 +178,10 @@ Booking access code verification issues a short-lived token scoped to the normal
 
 In chat, a one-guest customer can choose no therapist preference, an available gender, or a named therapist offered by Flask for the selected slot. The chatbot shows the complete draft and requires a final confirmation before calling Flask. Group bookings have no therapist preference. Chat lookup, modification, and cancellation use the same phone-scoped verification as the web flow; public creation does not require that token. A chatbot timeout after a write leaves the outcome uncertain until a verified lookup or staff assistance, and a similar older booking does not establish which request created it.
 
+The chat accepts Vietnamese and English slot confirmations and staff preferences. A specific staff member may be selected by an offered ID, full name, or an unambiguous partial name; choices are checked against that slot's available staff IDs and rechecked before booking. The customer-facing Vietnamese term is **nhân viên**. Booking creation validates and canonicalizes phone numbers using the same rules as phone-scoped booking access.
+
 Availability is **optimistic** — shown as it was at query time. Creation rechecks therapist availability inside a database transaction. SQLite creation acquires a write transaction before reading availability; see [ADR 0003](adr/0003-atomic-therapist-assignment.md).
+Customer booking dates and start times use the Asia/Ho_Chi_Minh clock. Elapsed same-day start times are excluded from slot suggestions and rejected at creation.
 
 ---
 

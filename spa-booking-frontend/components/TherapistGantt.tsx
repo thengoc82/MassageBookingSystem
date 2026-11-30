@@ -1,4 +1,5 @@
 'use client';
+import { useLocale } from "@/contexts/LocaleContext";
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { api } from '@/lib/api';
@@ -95,6 +96,8 @@ function buildBookingDetailsMap(
 }
 
 export default function TherapistGantt({ shopId, date, duration, numberOfPeople, startTime, gender, selectionMode, onSelectSlot, showDetails }: Props) {
+  const { t } = useLocale();
+  const translate = t;
   const [therapists, setTherapists] = useState<TherapistInfo[]>([]);
   const [slots, setSlots] = useState<TimeSlot[]>([]);
   const [bookingDetails, setBookingDetails] = useState<Record<number, BookingDetail[]>>({});
@@ -231,20 +234,20 @@ export default function TherapistGantt({ shopId, date, duration, numberOfPeople,
   }, [slots, getBookingForSlot, showDetails]);
 
   if (loading) {
-    return <div className="py-8 text-center text-ink-soft">Loading therapist availability…</div>;
+    return <div className="py-8 text-center text-ink-soft">{t("Loading therapist availability…")}</div>;
   }
 
   if (error) {
-    return <div className="py-8 text-center"><p role="alert" className="text-red-700">Could not load availability: {error}</p>
-      <button type="button" onClick={() => setReloadKey(value => value + 1)} className="mt-3 rounded border border-line px-3 py-2 text-sm">Try again</button></div>;
+    return <div className="py-8 text-center"><p role="alert" className="text-red-700">{t("Could not load availability:")} {error}</p>
+      <button type="button" onClick={() => setReloadKey(value => value + 1)} className="mt-3 rounded border border-line px-3 py-2 text-sm">{t("Try again")}</button></div>;
   }
 
   if (!slots.length) {
-    return <div className="py-8 text-center text-ink-soft">No time slots are available for this shop, date, and duration.</div>;
+    return <div className="py-8 text-center text-ink-soft">{t("No time slots are available for this shop, date, and duration.")}</div>;
   }
 
   if (!therapists.length) {
-    return <div className="py-8 text-center text-ink-soft">No therapists match this selection.</div>;
+    return <div className="py-8 text-center text-ink-soft">{t("No therapists match this selection.")}</div>;
   }
 
   const rowH = showDetails ? 64 : 40;
@@ -262,7 +265,7 @@ export default function TherapistGantt({ shopId, date, duration, numberOfPeople,
     (isToday && timeToMin(start) <= nowMin);
   if (!showDetails && !slots.some(slot => !timeHasPassed(slot.startTime) &&
     (capacityMode ? slot.availableCapacity >= numberOfPeople : !!slot.availableTherapistIds?.length))) {
-    return <div className="py-8 text-center text-ink-soft">No available times match this selection. Choose another date or preference.</div>;
+    return <div className="py-8 text-center text-ink-soft">{t("No available times match this selection. Choose another date or preference.")}</div>;
   }
 
   const nowLine = showNow ? (
@@ -278,8 +281,7 @@ export default function TherapistGantt({ shopId, date, duration, numberOfPeople,
       {!capacityMode && (
         <div className="shrink-0 border-r border-line bg-linen" style={{ width: nameColW }}>
           <div className="sticky top-0 z-20 flex h-10 items-center border-b border-line bg-linen px-4 text-xs font-semibold text-ink-soft">
-            Therapist
-          </div>
+            {t("Therapist")}</div>
           {therapists.map(t => (
             <div
               key={t.therapistId}
@@ -333,7 +335,7 @@ export default function TherapistGantt({ shopId, date, duration, numberOfPeople,
                     <button
                       disabled={!enough}
                       onClick={() => enough && handleCellClick(slot.startTime, 0)}
-                      aria-label={enough ? `Book ${slot.startTime}` : `${slot.startTime} unavailable`}
+                      aria-label={enough ? t('Book {time}', { time: slot.startTime }) : t('{time} unavailable', { time: slot.startTime })}
                       className={`h-full w-full border-b border-r border-line/60 transition-colors ${
                         enough
                           ? 'cursor-pointer bg-celadon-soft hover:bg-[#BFDBD3]'
@@ -366,7 +368,7 @@ export default function TherapistGantt({ shopId, date, duration, numberOfPeople,
                             style={{ background: courseColor(booking.courseName), opacity: past ? 0.55 : 1 }}
                           >
                             <span className="flex items-center gap-1.5 truncate text-[13px] font-semibold leading-tight">
-                              {live && <span aria-label="In session" className="h-2 w-2 shrink-0 rounded-full bg-[#F2B94F]" />}
+                              {live && <span aria-label={translate("In session")} className="h-2 w-2 shrink-0 rounded-full bg-[#F2B94F]" />}
                               {booking.courseName || `#${shortCode(booking.bookingCode)}`}
                             </span>
                             <span className="truncate text-xs leading-tight text-[#E8F0EE]">
@@ -382,7 +384,7 @@ export default function TherapistGantt({ shopId, date, duration, numberOfPeople,
                         <button
                           disabled={!free}
                           onClick={() => free && handleCellClick(seg.slot.startTime, t.therapistId)}
-                          aria-label={free ? `Book ${t.name} at ${seg.slot.startTime}` : `${t.name} unavailable at ${seg.slot.startTime}`}
+                          aria-label={free ? translate('Book {therapist} at {time}', { therapist: t.name, time: seg.slot.startTime }) : translate('{therapist} unavailable at {time}', { therapist: t.name, time: seg.slot.startTime })}
                           className={`h-full w-full border-b border-r border-line/60 transition-colors ${
                             free
                               ? 'cursor-pointer bg-celadon-soft hover:bg-[#BFDBD3]'

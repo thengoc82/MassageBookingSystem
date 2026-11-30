@@ -4,6 +4,7 @@ from app.models.booking import Booking, BookingTherapist
 from app.models.shop import Shop
 from app.models.therapist import Therapist
 from app.services.therapist_service import TherapistService
+from app.utils.booking_clock import booking_now
 from app.utils.errors import ResourceNotFound, ValidationError
 
 
@@ -38,7 +39,8 @@ class SlotService:
         if not shop:
             raise ResourceNotFound('Shop')
 
-        if date_obj < datetime.utcnow().date():
+        now = booking_now()
+        if date_obj < now.date():
             raise ValidationError('Date cannot be in the past')
 
         all_therapists = None
@@ -67,6 +69,9 @@ class SlotService:
             current_time = open_time + timedelta(minutes=steps * SlotService.SLOT_INTERVAL)
 
         while shop.status == 'Open' and current_time + timedelta(minutes=duration) <= close_time:
+            if date_obj == now.date() and current_time.time() <= now.time():
+                current_time += timedelta(minutes=SlotService.SLOT_INTERVAL)
+                continue
             end_time = current_time + timedelta(minutes=duration)
             st = current_time.time()
             et = end_time.time()

@@ -92,13 +92,20 @@ describe("ChatWindow", () => {
       pendingConfirmation: true, confirm: jest.fn(), cancel: jest.fn(),
       bookingProgress: {
         active: true, stage: "confirmation",
-        details: { shop: "Shinjuku Store", people: 2, phone: "0901234567" },
+        details: { shop: "Shinjuku Store", date: "2026-12-10", duration: 15,
+          people: 2, phone: "0901234567", total_price: 800000,
+          booking_code: "BK202612100001", status: "Booked" },
         missing: [], requires_confirmation: true,
       },
     });
     render(<ChatWindow onClose={() => {}} />);
     expect(screen.getByLabelText("Booking progress")).toHaveTextContent("Shinjuku Store");
-    expect(screen.getByLabelText("Booking progress")).toHaveTextContent("people: 2");
+    expect(screen.getByLabelText("Booking progress")).toHaveTextContent("people2");
+    expect(screen.getByLabelText("Booking progress")).toHaveTextContent("15 min");
+    expect(screen.getByLabelText("Booking progress")).toHaveTextContent("10/12/2026");
+    expect(screen.getByLabelText("Booking progress")).toHaveTextContent("800,000");
+    expect(screen.getByLabelText("Booking progress")).toHaveTextContent("BK202612100001");
+    expect(screen.getByLabelText("Booking progress")).toHaveTextContent("Booked");
     expect(screen.getByLabelText("Booking progress")).toHaveTextContent("••••4567");
     expect(screen.getByRole("button", { name: "Confirm" })).toBeInTheDocument();
   });

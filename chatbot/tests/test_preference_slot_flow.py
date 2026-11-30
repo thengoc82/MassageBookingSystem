@@ -292,6 +292,118 @@ async def test_natural_slot_confirmation(reply: str) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("reply", ["có", "vâng", "đồng ý", "yes", "sure"])
+async def test_bilingual_slot_confirmation_keeps_booking_details(reply: str) -> None:
+    endpoint, sessions, _, _ = make_endpoint(slot_response(("12:00", 2)))
+    await send(endpoint, "12:00")
+
+    accepted = await send(endpoint, reply)
+
+    assert accepted.phase == ConversationPhase.COLLECTING_PHONE
+    assert saved_state(sessions).slot_confirmed is True
+    ctx = saved_state(sessions).booking_context
+    assert (ctx.shop_id, ctx.course_id, ctx.date, ctx.start_time, ctx.duration, ctx.number_of_people) == (
+        1, 7, BOOKING_DATE, "12:00", 60, 2,
+    )
+
+
+def therapist_slot_response() -> SearchAvailableSlotsResponse:
+    return SearchAvailableSlotsResponse(
+        success=True,
+        data=[{"startTime": "12:00", "endTime": "13:00", "availableCapacity": 2,
+               "availableTherapistIds": [1, 3]}],
+        therapists=[{"therapistId": 1, "name": "Aiko Tanaka", "gender": "Female"},
+                    {"therapistId": 3, "name": "Minh Nguyen", "gender": "Male"},
+                    {"therapistId": 8, "name": "Busy Staff", "gender": "Female"}],
+        message="Success",
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reply,kind,value", [
+    ("nữ", "gender", "Female"), ("nam", "gender", "Male"),
+    ("female", "gender", "Female"), ("male", "gender", "Male"),
+    ("bất kỳ", "no_preference", None), ("không quan trọng", "no_preference", None),
+    ("any", "no_preference", None), ("tanaka", "specific", 1),
+    ("AIKO TANAKA", "specific", 1), ("1", "specific", 1),
+])
+async def test_staff_selection_from_live_available_list(reply: str, kind: str, value: object) -> None:
+    endpoint, sessions, _, _ = make_endpoint(therapist_slot_response())
+    state = saved_state(sessions)
+    state.booking_context.number_of_people = 1
+    sessions["s1"].conversation_state = state.model_dump()
+    await send(endpoint, "12:00")
+    offered = await send(endpoint, "yes")
+    assert offered.phase == ConversationPhase.SELECTING_THERAPIST
+
+    selected = await send(endpoint, reply)
+
+    assert selected.phase == ConversationPhase.COLLECTING_PHONE
+    assert saved_state(sessions).booking_context.therapist_preference_type == kind
+    assert saved_state(sessions).booking_context.therapist_preference_value == value
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reply", ["8", "unknown", "999"])
+async def test_unavailable_or_invalid_staff_choice_stays_in_selection(reply: str) -> None:
+    endpoint, sessions, _, _ = make_endpoint(therapist_slot_response())
+    state = saved_state(sessions)
+    state.booking_context.number_of_people = 1
+    sessions["s1"].conversation_state = state.model_dump()
+    await send(endpoint, "12:00")
+    await send(endpoint, "yes")
+
+    selected = await send(endpoint, reply)
+
+    assert selected.phase == ConversationPhase.SELECTING_THERAPIST
+    assert saved_state(sessions).booking_context.therapist_preference_type is None
+
+
+@pytest.mark.asyncio
+async def test_ambiguous_partial_staff_name_requires_full_name_or_id() -> None:
+    response_data = therapist_slot_response().model_dump(mode="json")
+    response_data["therapists"].append({"therapistId": 4, "name": "Yuki Tanaka", "gender": "Female"})
+    response_data["data"][0]["availableTherapistIds"].append(4)
+    response_data["data"][0]["availableCapacity"] = 3
+    endpoint, sessions, _, _ = make_endpoint(SearchAvailableSlotsResponse.model_validate(response_data))
+    state = saved_state(sessions)
+    state.booking_context.number_of_people = 1
+    sessions["s1"].conversation_state = state.model_dump()
+    await send(endpoint, "12:00")
+    await send(endpoint, "yes")
+
+    result = await send(endpoint, "tanaka")
+
+    assert result.phase == ConversationPhase.SELECTING_THERAPIST
+    assert "full name or ID" in result.message
+    assert saved_state(sessions).booking_context.therapist_preference_type is None
+
+
+@pytest.mark.asyncio
+async def test_vietnamese_booking_remains_vietnamese_through_staff_and_confirmation() -> None:
+    endpoint, sessions, _, create_tool = make_endpoint(therapist_slot_response())
+    state = saved_state(sessions)
+    state.booking_context.number_of_people = 1
+    sessions["s1"].conversation_state = state.model_dump()
+    sessions["s1"].context["locale"] = "vi"
+
+    offered = await send(endpoint, "12:00")
+    selected_time = await send(endpoint, "có")
+    selected_staff = await send(endpoint, "nữ")
+    confirmation = await send(endpoint, "0901234567")
+    booked = await send(endpoint, "vâng")
+
+    assert "còn trống" in offered.message
+    assert "nhân viên" in selected_time.message
+    assert "số điện thoại" in selected_staff.message
+    assert "nhân viên" in confirmation.message
+    assert "Đã xác nhận" in booked.message
+    assert booked.phase == ConversationPhase.BOOKING_COMPLETE
+    assert sessions["s1"].context["locale"] == "vi"
+    create_tool.execute.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_natural_final_confirmation_still_uses_write_gate() -> None:
     endpoint, sessions, _, create_tool = make_endpoint(slot_response(("17:00", 2)))
     await send(endpoint, "5pm")
@@ -303,6 +415,20 @@ async def test_natural_final_confirmation_still_uses_write_gate() -> None:
 
     assert confirmed.phase == ConversationPhase.BOOKING_COMPLETE
     create_tool.execute.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_chat_rejects_malformed_phone_before_booking_confirmation() -> None:
+    endpoint, sessions, _, create_tool = make_endpoint(slot_response(("12:00", 2)))
+    await send(endpoint, "12:00")
+    await send(endpoint, "yes")
+
+    invalid = await send(endpoint, "123456789")
+
+    assert invalid.phase == ConversationPhase.COLLECTING_PHONE
+    assert "phone number" in invalid.message
+    assert saved_state(sessions).booking_context.phone_number is None
+    create_tool.execute.assert_not_awaited()
 
 
 @pytest.mark.asyncio

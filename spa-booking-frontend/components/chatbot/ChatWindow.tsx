@@ -1,4 +1,5 @@
 "use client";
+import { useLocale } from "@/contexts/LocaleContext";
 
 import { useEffect, useRef } from "react";
 import { X, Loader2 } from "lucide-react";
@@ -19,6 +20,7 @@ type Props = {
  * disabled state while waiting for a backend response.
  */
 export default function ChatWindow({ onClose }: Props) {
+  const { t, locale } = useLocale();
   const { user } = useAuth();
   const {
     messages,
@@ -64,7 +66,7 @@ export default function ChatWindow({ onClose }: Props) {
   return (
     <div
       role="dialog"
-      aria-label="Chat with booking assistant"
+      aria-label={t("Chat with booking assistant")}
       className="flex h-[min(720px,calc(100vh-2rem))] w-[420px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl bg-linen shadow-2xl ring-1 ring-line"
     >
       {/* Header */}
@@ -80,13 +82,13 @@ export default function ChatWindow({ onClose }: Props) {
           </svg>
         </span>
         <div className="flex-1 leading-tight">
-          <h2 className="font-display text-lg font-bold">Booking Assistant</h2>
-          <p className="text-[13px] text-[#B9CAC6]">Usually answers within a few seconds</p>
+          <h2 className="font-display text-lg font-bold">{t("Booking Assistant")}</h2>
+          <p className="text-[13px] text-[#B9CAC6]">{t("Usually answers within a few seconds")}</p>
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close chat"
+          aria-label={t("Close chat")}
           className="flex h-11 w-11 items-center justify-center rounded-[10px] transition-colors hover:bg-basalt-2"
         >
           <X size={20} aria-hidden="true" />
@@ -101,8 +103,7 @@ export default function ChatWindow({ onClose }: Props) {
         {messages.length === 0 && (
           <div className="flex items-start">
             <div className="max-w-[88%] rounded-2xl rounded-bl-sm bg-white px-3.5 py-2.5 text-[15px] leading-relaxed text-basalt ring-1 ring-line">
-              Hi, I can help you book a massage, look up a booking, or answer a question. What would you like to do?
-            </div>
+              {t("Hi, I can help you book a massage, look up a booking, or answer a question. What would you like to do?")}</div>
           </div>
         )}
 
@@ -111,26 +112,30 @@ export default function ChatWindow({ onClose }: Props) {
         ))}
 
         {bookingProgress?.active && (
-          <div aria-label="Booking progress" className="rounded-xl bg-white p-3 text-sm text-basalt ring-1 ring-line">
-            <p className="font-semibold">Booking progress</p>
+          <div aria-label={t("Booking progress")} className="rounded-xl bg-white p-3 text-sm text-basalt ring-1 ring-line">
+            <p className="font-semibold">{t("Booking progress")}</p>
             <p className="mt-1 text-ink-soft">
-              {bookingProgress.stage === "complete" ? "Booked" :
-                `Next: ${bookingProgress.stage === "confirmation" ? "confirm details" : bookingProgress.stage}`}
+              {bookingProgress.stage === "complete" ? t("Booked") :
+                t("Next: {stage}", { stage: t(bookingProgress.stage === "confirmation" ? "confirm details" : bookingProgress.stage || "") })}
             </p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {Object.entries(bookingProgress.details)
-                .filter(([key]) => key !== "phone")
-                .map(([key, value]) => (
-                  <span key={key} className="rounded-full bg-[#F1F5F3] px-2.5 py-1 text-xs">
-                    {key.replaceAll("_", " ")}: {String(value)}
-                  </span>
-                ))}
-              {bookingProgress.details.phone && (
-                <span className="rounded-full bg-[#F1F5F3] px-2.5 py-1 text-xs">
-                  phone: ••••{String(bookingProgress.details.phone).slice(-4)}
-                </span>
-              )}
-            </div>
+            <dl className="mt-3 divide-y divide-line rounded-lg bg-[#F1F5F3] px-3">
+              {Object.entries(bookingProgress.details).map(([key, value]) => {
+                const label = key === "total_price" ? t("Total price") :
+                  key === "booking_code" ? t("booking code") :
+                  key === "phone" ? t("Phone Number") :
+                  t(key.replaceAll("_", " "));
+                const display = key === "phone" ? `••••${String(value).slice(-4)}` :
+                  key === "duration" ? `${value} ${t("min")}` :
+                  key === "date" && /^\d{4}-\d{2}-\d{2}$/.test(String(value)) ?
+                    new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`)) :
+                  key === "total_price" ? new Intl.NumberFormat(locale === "vi" ? "vi-VN" : "en-US", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(Number(value)) :
+                  key === "status" ? t(String(value)) : String(value);
+                return <div key={key} className="flex items-start justify-between gap-4 py-2 text-xs">
+                  <dt className="shrink-0 text-ink-soft">{label}</dt>
+                  <dd className="min-w-0 break-words text-right font-semibold">{display}</dd>
+                </div>;
+              })}
+            </dl>
           </div>
         )}
 
@@ -141,7 +146,7 @@ export default function ChatWindow({ onClose }: Props) {
               aria-live="polite"
             >
               <Loader2 className="inline animate-spin" size={16} aria-hidden="true" />
-              <span className="ml-2">Typing…</span>
+              <span className="ml-2">{t("Typing…")}</span>
             </div>
           </div>
         )}
@@ -159,7 +164,7 @@ export default function ChatWindow({ onClose }: Props) {
             role="alert"
             className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200"
           >
-            {error}
+            {t(error)}
           </div>
         )}
       </div>
@@ -171,8 +176,7 @@ export default function ChatWindow({ onClose }: Props) {
       >
         <div className="flex items-end gap-2">
           <label htmlFor="chat-input" className="sr-only">
-            Message
-          </label>
+            {t("Message")}</label>
           <textarea
             id="chat-input"
             ref={inputRef}
@@ -182,7 +186,7 @@ export default function ChatWindow({ onClose }: Props) {
             rows={1}
             disabled={isLoading}
             placeholder={
-              isLoading ? "Waiting for response…" : "Type a message…"
+              isLoading ? t("Waiting for response…") : t("Type a message…")
             }
             className="min-h-11 flex-1 resize-none rounded-[10px] border border-[#C5D0CC] bg-white px-3.5 py-2.5 text-[15px] disabled:cursor-not-allowed disabled:bg-[#EEF2F0]"
           />
@@ -191,12 +195,10 @@ export default function ChatWindow({ onClose }: Props) {
             disabled={!input.trim() || isLoading}
             className="h-11 rounded-[10px] bg-basalt px-4 text-sm font-semibold text-white transition-colors hover:bg-basalt-2 disabled:cursor-not-allowed disabled:bg-[#B8C4C0]"
           >
-            Send
-          </button>
+            {t("Send")}</button>
         </div>
         <p className="mt-2 text-xs leading-snug text-ink-soft">
-          Times are checked again when you confirm, so a slot can change if someone books first.
-        </p>
+          {t("Times are checked again when you confirm, so a slot can change if someone books first.")}</p>
       </form>
     </div>
   );

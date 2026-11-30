@@ -1,4 +1,5 @@
 'use client';
+import { useLocale } from "@/contexts/LocaleContext";
 
 import { use, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -38,6 +39,7 @@ function SectionHeader({ title }: { title: string }) {
 }
 
 export default function BookingDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { t } = useLocale();
   const { id } = use(params);
   const router = useRouter();
   const [booking, setBooking] = useState<Booking | null>(null);
@@ -85,7 +87,7 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
   }, [id]);
 
   async function cancelBooking() {
-    if (!booking || !confirm('Are you sure you want to cancel this booking?')) return;
+    if (!booking || !confirm(t('Are you sure you want to cancel this booking?'))) return;
     setCancelling(true);
     setNotice('');
     try {
@@ -112,7 +114,7 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
   if (loading) {
     return (
       <div className="min-h-screen bg-white flex items-center justify-center">
-        <div className="text-gray-400">Loading...</div>
+        <div className="text-gray-400">{t("Loading...")}</div>
       </div>
     );
   }
@@ -121,8 +123,8 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
     return (
       <div className="min-h-screen bg-white py-8">
         <div className="container mx-auto px-4 max-w-2xl">
-          <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700 text-sm">{error || 'Booking not found'}</div>
-          <button onClick={() => customerView ? router.push('/my-bookings') : router.back()} className="mt-4 text-sm text-celadon-deep hover:underline">{customerView ? 'Verify phone or return to My Bookings' : 'Go back'}</button>
+          <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700 text-sm">{t(error || 'Booking not found')}</div>
+          <button onClick={() => customerView ? router.push('/my-bookings') : router.back()} className="mt-4 text-sm text-celadon-deep hover:underline">{t(customerView ? 'Verify phone or return to My Bookings' : 'Go back')}</button>
         </div>
       </div>
     );
@@ -137,10 +139,10 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
       <div className="container mx-auto px-4 max-w-2xl space-y-4">
 
         <button onClick={() => customerView ? router.push('/my-bookings') : router.back()} className="text-sm text-celadon-deep hover:underline flex items-center gap-1">
-          &larr; Back
+          &larr; {t('Back')}
         </button>
 
-        {notice && <p role="status" className="rounded-lg bg-celadon-soft p-3 text-sm text-gray-900">{notice}</p>}
+        {notice && <p role="status" className="rounded-lg bg-celadon-soft p-3 text-sm text-gray-900">{t(notice)}</p>}
 
         {/* Header */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
@@ -150,12 +152,12 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
               <p className="text-sm text-gray-500 mt-0.5">{booking.shopName}</p>
             </div>
             <span className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(booking.status)}`}>
-              {booking.status}
+              {t(booking.status)}
             </span>
           </div>
           {customerView && booking.status === 'Booked' && <div className="flex gap-3 border-t border-gray-200 pt-4">
-            <button type="button" onClick={() => { setEditing(true); setNotice(''); }} className="rounded-lg bg-celadon px-4 py-2 text-sm font-semibold text-white">Edit booking</button>
-            <button type="button" onClick={() => void cancelBooking()} disabled={cancelling} className="rounded-lg border border-red-600 px-4 py-2 text-sm font-semibold text-red-700 disabled:opacity-50">{cancelling ? 'Cancelling...' : 'Cancel booking'}</button>
+            <button type="button" onClick={() => { setEditing(true); setNotice(''); }} className="rounded-lg bg-celadon px-4 py-2 text-sm font-semibold text-white">{t("Edit booking")}</button>
+            <button type="button" onClick={() => void cancelBooking()} disabled={cancelling} className="rounded-lg border border-red-600 px-4 py-2 text-sm font-semibold text-red-700 disabled:opacity-50">{t(cancelling ? 'Cancelling...' : 'Cancel booking')}</button>
           </div>}
         </div>
 
@@ -167,37 +169,37 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
 
         {/* Date & Time */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-          <SectionHeader title="Date &amp; Time" />
-          <DetailRow label="Date" value={booking.bookingDate} />
-          <DetailRow label="Time" value={`${formatTime(booking.startTime)} - ${formatTime(booking.endTime)}`} />
-          <DetailRow label="Guests" value={booking.numberOfPeople} />
+          <SectionHeader title={t("Date & Time")} />
+          <DetailRow label={t("Date")} value={booking.bookingDate} />
+          <DetailRow label={t("Time")} value={`${formatTime(booking.startTime)} - ${formatTime(booking.endTime)}`} />
+          <DetailRow label={t("Guests")} value={booking.numberOfPeople} />
           {booking.therapistAssignments && booking.therapistAssignments.length > 1 ? (
             <div className="flex gap-4 py-1.5">
-              <span className="w-36 shrink-0 text-sm text-gray-500">Therapists</span>
+              <span className="w-36 shrink-0 text-sm text-gray-500">{t("Therapists")}</span>
               <div className="text-sm font-medium text-gray-900 space-y-0.5">
                 {booking.therapistAssignments
                   .slice().sort((a, b) => a.personIndex - b.personIndex)
                   .map(ta => (
                     <div key={ta.therapistId}>
-                      Person {ta.personIndex}: {ta.therapistName}
+                      {t("Person")} {ta.personIndex}: {ta.therapistName}
                     </div>
                   ))}
               </div>
             </div>
           ) : (
-            <DetailRow label="Therapist" value={booking.therapistName} />
+            <DetailRow label={t("Therapist")} value={booking.therapistName} />
           )}
         </div>
 
         {/* Services */}
         {services && services.length > 0 && (
           <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <SectionHeader title="Services" />
+            <SectionHeader title={t("Services")} />
             <div className="space-y-1.5">
               {services.map((s, i) => (
                 <div key={i} className="flex justify-between text-sm">
-                  <span className="text-gray-700">{s.courseName || `Service #${s.courseId}`}</span>
-                  <span className="text-gray-400 text-xs">Person {s.personIndex}</span>
+                  <span className="text-gray-700">{s.courseName || t('Service #{id}', { id: s.courseId })}</span>
+                  <span className="text-gray-400 text-xs">{t("Person")} {s.personIndex}</span>
                 </div>
               ))}
             </div>
@@ -207,12 +209,12 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
         {/* Addons */}
         {addons && addons.length > 0 && (
           <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <SectionHeader title="Add-ons" />
+            <SectionHeader title={t("Add-ons")} />
             <div className="space-y-1.5">
               {addons.map((a, i) => (
                 <div key={i} className="flex justify-between text-sm">
-                  <span className="text-gray-700">{a.courseName || `Addon #${a.courseId}`}</span>
-                  <span className="text-gray-400 text-xs">Person {a.personIndex}</span>
+                  <span className="text-gray-700">{a.courseName || t('Addon #{id}', { id: a.courseId })}</span>
+                  <span className="text-gray-400 text-xs">{t("Person")} {a.personIndex}</span>
                 </div>
               ))}
             </div>
@@ -222,41 +224,41 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
         {/* Preferences */}
         {prefs && Object.keys(prefs).length > 0 && (
           <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <SectionHeader title="Preferences" />
+            <SectionHeader title={t("Preferences")} />
 
-            {prefs.customerName && <DetailRow label="Customer" value={prefs.customerName} />}
-            {prefs.customerEmail && <DetailRow label="Email" value={prefs.customerEmail} />}
+            {prefs.customerName && <DetailRow label={t("Customer")} value={prefs.customerName} />}
+            {prefs.customerEmail && <DetailRow label={t("Email")} value={prefs.customerEmail} />}
 
             {prefs.bodyMassageDuration && (
-              <DetailRow label="Body Massage" value={`${prefs.bodyMassageDuration} min`} />
+              <DetailRow label={t("Body Massage")} value={`${prefs.bodyMassageDuration} ${t('min')}`} />
             )}
 
             {prefs.selectedAddons && Array.isArray(prefs.selectedAddons) && prefs.selectedAddons.length > 0 && (
-              <DetailRow label="Add-ons" value={prefs.selectedAddons.join(', ')} />
+              <DetailRow label={t("Add-ons")} value={prefs.selectedAddons.join(', ')} />
             )}
 
             {prefs.optionalExtras && Array.isArray(prefs.optionalExtras) && prefs.optionalExtras.length > 0 && (
-              <DetailRow label="Extras" value={prefs.optionalExtras.join(', ')} />
+              <DetailRow label={t("Extras")} value={prefs.optionalExtras.join(', ')} />
             )}
 
             {prefs.extraOptions && Array.isArray(prefs.extraOptions) && prefs.extraOptions.length > 0 && (
-              <DetailRow label="Extras" value={prefs.extraOptions.join(', ')} />
+              <DetailRow label={t("Extras")} value={prefs.extraOptions.join(', ')} />
             )}
 
-            {prefs.massageStrength && <DetailRow label="Strength" value={prefs.massageStrength} />}
+            {prefs.massageStrength && <DetailRow label={t("Strength")} value={prefs.massageStrength} />}
 
-            {prefs.conversationPreference && <DetailRow label="Conversation" value={prefs.conversationPreference} />}
-            {prefs.chatPref && !prefs.conversationPreference && <DetailRow label="Conversation" value={prefs.chatPref} />}
+            {prefs.conversationPreference && <DetailRow label={t("Conversation")} value={prefs.conversationPreference} />}
+            {prefs.chatPref && !prefs.conversationPreference && <DetailRow label={t("Conversation")} value={prefs.chatPref} />}
 
             {prefs.focusAreas && Array.isArray(prefs.focusAreas) && prefs.focusAreas.length > 0 && (
-              <DetailRow label="Focus Areas" value={prefs.focusAreas.join(', ')} />
+              <DetailRow label={t("Focus Areas")} value={prefs.focusAreas.join(', ')} />
             )}
 
             {prefs.avoidAreas && Array.isArray(prefs.avoidAreas) && prefs.avoidAreas.length > 0 && (
-              <DetailRow label="Avoid Areas" value={prefs.avoidAreas.join(', ')} />
+              <DetailRow label={t("Avoid Areas")} value={prefs.avoidAreas.join(', ')} />
             )}
 
-            {prefs.notes && <DetailRow label="Notes" value={prefs.notes} />}
+            {prefs.notes && <DetailRow label={t("Notes")} value={prefs.notes} />}
           </div>
         )}
 

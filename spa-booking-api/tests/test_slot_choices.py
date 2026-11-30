@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -12,6 +13,18 @@ def _date():
 def _slots(client, shop_id, **overrides):
     params = {'date': _date(), 'duration': 60, 'numberOfPeople': 1, **overrides}
     return client.get(f'/api/shops/{shop_id}/available-slots', query_string=params)
+
+
+def test_same_day_suggestions_exclude_elapsed_times(client, sample_shop, sample_therapists, monkeypatch):
+    day = _date()
+    fixed = datetime.fromisoformat(f'{day}T12:00:00').replace(tzinfo=ZoneInfo('Asia/Ho_Chi_Minh'))
+    monkeypatch.setattr('app.services.slot_service.booking_now', lambda: fixed, raising=False)
+
+    response = _slots(client, sample_shop.id, date=day)
+
+    assert response.status_code == 200
+    assert response.json['data']
+    assert all(slot['startTime'] > '12:00' for slot in response.json['data'])
 
 
 def test_gender_slots_match_create_time_eligibility(client, sample_shop, sample_courses, sample_therapists):

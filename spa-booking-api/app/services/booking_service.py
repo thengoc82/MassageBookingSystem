@@ -12,8 +12,10 @@ from app.models.booking import Booking, BookingAddon, BookingTherapist
 from app.models.booking import BookingService as BookingServiceModel
 from app.models.course import Course
 from app.models.shop import Shop
+from app.services.booking_access import canonical_phone
 from app.services.customer_service import CustomerService
 from app.services.therapist_service import TherapistService
+from app.utils.booking_clock import booking_now
 from app.utils.errors import APIError, BusinessRuleViolation, Forbidden, ResourceNotFound, ValidationError
 
 
@@ -26,7 +28,7 @@ class BookingService:
         phone_number = data.get('phoneNumber')
         if not isinstance(phone_number, str) or not phone_number.strip():
             raise ValidationError('phoneNumber is required')
-        phone_number = phone_number.strip()
+        phone_number = canonical_phone(phone_number)
 
         shop_id = data.get('shopId')
         booking_date_str = data.get('bookingDate')
@@ -46,13 +48,18 @@ class BookingService:
         try:
             booking_date = datetime.strptime(booking_date_str, '%Y-%m-%d').date()
             start_time = datetime.strptime(start_time_str, '%H:%M').time()
+            if booking_date.isoformat() != booking_date_str or start_time.strftime('%H:%M') != start_time_str:
+                raise ValueError()
         except (TypeError, ValueError):
             raise ValidationError('bookingDate must be YYYY-MM-DD and startTime must be HH:MM')
 
-        if booking_date < datetime.utcnow().date():
+        now = booking_now()
+        if booking_date < now.date():
             raise ValidationError('bookingDate cannot be in the past')
 
         start_datetime = datetime.combine(booking_date, start_time)
+        if booking_date == now.date() and start_time <= now.time():
+            raise ValidationError('startTime must be in the future')
         end_datetime = start_datetime + timedelta(minutes=duration)
         end_time = end_datetime.time()
 
@@ -407,10 +414,17 @@ class BookingService:
                                 if 'bookingDate' in data else booking.booking_date)
                 start_time = (datetime.strptime(data['startTime'], '%H:%M').time()
                               if 'startTime' in data else booking.start_time)
+                if ('bookingDate' in data and booking_date.isoformat() != data['bookingDate']) or (
+                    'startTime' in data and start_time.strftime('%H:%M') != data['startTime']
+                ):
+                    raise ValueError()
             except (TypeError, ValueError):
                 raise ValidationError('bookingDate must be YYYY-MM-DD and startTime must be HH:MM')
-            if booking_date < datetime.utcnow().date():
+            now = booking_now()
+            if booking_date < now.date():
                 raise ValidationError('bookingDate cannot be in the past')
+            if booking_date == now.date() and start_time <= now.time():
+                raise ValidationError('startTime must be in the future')
 
             saved_duration = int((
                 datetime.combine(booking.booking_date, booking.end_time)

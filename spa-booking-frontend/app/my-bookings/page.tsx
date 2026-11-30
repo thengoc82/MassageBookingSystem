@@ -1,4 +1,5 @@
 'use client';
+import { useLocale } from "@/contexts/LocaleContext";
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -6,6 +7,7 @@ import { api, clearCustomerBookingAccess, getCustomerBookingAccess, saveCustomer
 import type { Booking } from '@/types';
 
 export default function MyBookingsPage() {
+  const { t } = useLocale();
   const router = useRouter();
   const [phoneNumber, setPhoneNumber] = useState('');
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -99,7 +101,7 @@ export default function MyBookingsPage() {
   }, []);
 
   const handleCancel = async (bookingId: number) => {
-    if (!confirm('Are you sure you want to cancel this booking?')) return;
+    if (!confirm(t('Are you sure you want to cancel this booking?'))) return;
 
     setCancellingId(bookingId);
     setNotice('');
@@ -144,10 +146,10 @@ export default function MyBookingsPage() {
   return (
     <div className="min-h-screen bg-white py-8">
       <div className="container mx-auto px-4 max-w-4xl">
-        <h1 className="text-4xl font-bold mb-8">My Bookings</h1>
+        <h1 className="text-4xl font-bold mb-8">{t("My Bookings")}</h1>
 
         <div className="bg-white rounded-lg shadow-lg p-6 mb-8">
-          <label className="block text-sm text-black font-medium mb-2">Enter Your Phone Number</label>
+          <label className="block text-sm text-black font-medium mb-2">{t("Enter Your Phone Number")}</label>
           <div className="flex gap-2">
             <input
               type="tel"
@@ -161,23 +163,22 @@ export default function MyBookingsPage() {
               disabled={!phoneNumber || loading || (codeSent && code.length !== 6)}
               className="bg-celadon text-white px-6 py-3 rounded-lg hover:bg-celadon-deep disabled:bg-gray-300"
             >
-              {loading ? 'Please wait...' : codeSent ? 'Verify and search' : getCustomerBookingAccess()?.phone === phoneNumber ? 'Search' : 'Get code'}
+              {t(loading ? 'Please wait...' : codeSent ? 'Verify and search' : getCustomerBookingAccess()?.phone === phoneNumber ? 'Search' : 'Get code')}
             </button>
           </div>
           {codeSent && <div className="mt-4">
-            <label className="block text-sm text-black font-medium mb-2">Verification code</label>
+            <label className="block text-sm text-black font-medium mb-2">{t("Verification code")}</label>
             <input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={e => setCode(e.target.value)} maxLength={6} className="rounded-lg border-2 border-[#365F91] p-3 text-gray-900" />
-            <button type="button" onClick={handleResend} disabled={loading} className="ml-3 text-sm text-celadon-deep disabled:opacity-50">Get another code</button>
-            {codeDelivery === 'terminal' && <p className="mt-2 text-sm text-gray-600">For local development, find the code in the Flask API terminal.</p>}
+            <button type="button" onClick={handleResend} disabled={loading} className="ml-3 text-sm text-celadon-deep disabled:opacity-50">{t("Get another code")}</button>
+            {codeDelivery === 'terminal' && <p className="mt-2 text-sm text-gray-600">{t("For local development, find the code in the Flask API terminal.")}</p>}
           </div>}
-          {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
-          {notice && <p role="status" className="mt-3 text-sm text-celadon-deep">{notice}</p>}
+          {error && <p role="alert" className="mt-3 text-sm text-red-700">{t(error)}</p>}
+          {notice && <p role="status" className="mt-3 text-sm text-celadon-deep">{t(notice)}</p>}
         </div>
 
         {searched && bookings.length === 0 && (
           <div className="bg-white rounded-lg shadow-lg p-8 text-center text-gray-600">
-            No bookings found for this phone number
-          </div>
+            {t("No bookings found for this phone number")}</div>
         )}
 
         <div className="space-y-4">
@@ -189,11 +190,11 @@ export default function MyBookingsPage() {
             >
               <div className="flex justify-between items-start mb-4">
                 <div>
-                  <h2 className="text-xl font-semibold text-gray-900">Booking #{booking.bookingCode}</h2>
+                  <h2 className="text-xl font-semibold text-gray-900">{t("Booking #")} {booking.bookingCode}</h2>
                   <p className="text-gray-600">{booking.shopName}</p>
                 </div>
                 <span className={`px-3 py-1 rounded-full text-sm ${getStatusColor(booking.status)}`}>
-                  {booking.status}
+                  {t(booking.status)}
                 </span>
               </div>
 
@@ -201,8 +202,7 @@ export default function MyBookingsPage() {
                 <div>
                   <div className="flex">
                     <div className="w-24 bg-gray-100 border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 rounded-l-md">
-                      Date
-                    </div>
+                      {t("Date")}</div>
                     <div className="flex-1 bg-white border-t border-r border-b border-gray-300 px-3 py-2 text-gray-900 font-medium rounded-r-md">
                       {booking.bookingDate}
                     </div>
@@ -212,8 +212,7 @@ export default function MyBookingsPage() {
                 <div>
                   <div className="flex">
                     <div className="w-24 bg-gray-100 border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 rounded-l-md">
-                      Time
-                    </div>
+                      {t("Time")}</div>
                     <div className="flex-1 bg-white border-t border-r border-b border-gray-300 px-3 py-2 text-gray-900 font-medium rounded-r-md">
                       {booking.startTime}
                     </div>
@@ -223,8 +222,7 @@ export default function MyBookingsPage() {
                 <div>
                   <div className="flex">
                     <div className="w-24 bg-gray-100 border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 rounded-l-md">
-                      Guests
-                    </div>
+                      {t("Guests")}</div>
                     <div className="flex-1 bg-white border-t border-r border-b border-gray-300 px-3 py-2 text-gray-900 font-medium rounded-r-md">
                       {booking.numberOfPeople}
                     </div>
@@ -235,8 +233,7 @@ export default function MyBookingsPage() {
                   <div>
                     <div className="flex">
                       <div className="w-24 bg-gray-100 border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 rounded-l-md">
-                        Therapist
-                      </div>
+                        {t("Therapist")}</div>
                       <div className="flex-1 bg-white border-t border-r border-b border-gray-300 px-3 py-2 text-gray-900 font-medium rounded-r-md">
                         {booking.therapistName}
                       </div>
@@ -247,10 +244,10 @@ export default function MyBookingsPage() {
 
               {booking.status === 'Booked' && (
                 <div className="flex gap-3">
-                  <button type="button" onClick={(e) => { e.stopPropagation(); router.push(`/bookings/${booking.bookingId}?customer=1&edit=1`); }} className="flex-1 rounded-lg bg-celadon py-2 font-semibold text-white hover:bg-celadon-deep">Edit booking</button>
+                  <button type="button" onClick={(e) => { e.stopPropagation(); router.push(`/bookings/${booking.bookingId}?customer=1&edit=1`); }} className="flex-1 rounded-lg bg-celadon py-2 font-semibold text-white hover:bg-celadon-deep">{t("Edit booking")}</button>
                   <button type="button" onClick={(e) => { e.stopPropagation(); void handleCancel(booking.bookingId); }} disabled={cancellingId === booking.bookingId}
                     className="flex-1 rounded-lg bg-red-600 py-2 font-semibold text-white hover:bg-red-700 disabled:opacity-50">
-                    {cancellingId === booking.bookingId ? 'Cancelling...' : 'Cancel booking'}
+                    {t(cancellingId === booking.bookingId ? 'Cancelling...' : 'Cancel booking')}
                   </button>
                 </div>
               )}
@@ -260,23 +257,21 @@ export default function MyBookingsPage() {
 
         {searched && totalPages > 1 && (
           <div className="flex items-center justify-between pt-4 border-t border-gray-200">
-            <span className="text-sm text-gray-500">{total} booking{total !== 1 ? 's' : ''}</span>
+            <span className="text-sm text-gray-500">{total} {t(total !== 1 ? 'bookings' : 'booking')}</span>
             <div className="flex items-center gap-2">
               <button
                 onClick={() => handleSearch(page - 1)}
                 disabled={page <= 1 || loading}
                 className="px-3 py-1.5 text-sm border rounded-lg hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed"
               >
-                Previous
-              </button>
-              <span className="text-sm text-gray-600">Page {page} of {totalPages}</span>
+                {t("Previous")}</button>
+              <span className="text-sm text-gray-600">{t("Page")}{page} of {totalPages}</span>
               <button
                 onClick={() => handleSearch(page + 1)}
                 disabled={page >= totalPages || loading}
                 className="px-3 py-1.5 text-sm border rounded-lg hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed"
               >
-                Next
-              </button>
+                {t("Next")}</button>
             </div>
           </div>
         )}

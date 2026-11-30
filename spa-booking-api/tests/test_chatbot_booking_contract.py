@@ -117,6 +117,36 @@ async def test_named_therapist_booking_reaches_flask_after_confirmation(
 
 
 @pytest.mark.asyncio
+async def test_vietnamese_confirmation_and_staff_preference_reach_flask(
+    app, sample_shop, sample_courses, sample_therapists,
+):
+    chat, sessions, calls = make_chat(app)
+    booking_date = (datetime.utcnow().date() + timedelta(days=7)).isoformat()
+
+    await send(chat, f"Tôi muốn đặt lịch massage cho 1 người ngày {booking_date} lúc 10 giờ")
+    await send(chat, "Test Spa")
+    offered = await send(chat, "Full Body 60m")
+    assert "10:00" in offered.message
+    staff = await send(chat, "có")
+    assert staff.phase == ConversationPhase.SELECTING_THERAPIST
+    assert "nhân viên" in staff.message
+    phone = await send(chat, "nữ")
+    assert "số điện thoại" in phone.message
+    confirmation = await send(chat, "0901234567")
+    assert confirmation.phase == ConversationPhase.CONFIRMING_ACTION
+    booked = await send(chat, "vâng")
+
+    assert booked.phase == ConversationPhase.BOOKING_COMPLETE
+    assert "Đã xác nhận" in booked.message
+    posts = [call for call in calls if call[:2] == ("POST", "/api/bookings")]
+    assert len(posts) == 1 and posts[0][3] == 201
+    assert posts[0][2]["therapistPreferenceType"] == "gender"
+    assert posts[0][2]["therapistPreferenceValue"] == "Female"
+    assert sessions.sessions["chat-contract"].context["locale"] == "vi"
+    assert Booking.query.one().therapist_id in {sample_therapists[0].id, sample_therapists[2].id}
+
+
+@pytest.mark.asyncio
 async def test_verified_chat_edit_and_cancel_use_flask_ownership(
     app, sample_shop, sample_courses, sample_therapists, monkeypatch,
 ):

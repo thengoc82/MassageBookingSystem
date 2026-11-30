@@ -1,4 +1,5 @@
 'use client';
+import { useLocale } from "@/contexts/LocaleContext";
 
 import { CalendarDays, Columns3, Store, UsersRound, Tags, Clock, UserRound } from 'lucide-react';
 import SidebarNav from './SidebarNav';
@@ -14,5 +15,6 @@ const links = [
 ];
 
 export default function AdminSidebar() {
-  return <SidebarNav links={links} label="Admin" />;
+  const { t } = useLocale();
+  return <SidebarNav links={links} label={t("Admin")} />;
 }

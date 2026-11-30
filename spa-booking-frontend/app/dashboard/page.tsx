@@ -1,4 +1,5 @@
 'use client';
+import { useLocale } from "@/contexts/LocaleContext";
 
 import { useState, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -21,8 +22,8 @@ function readRecent(): RecentBooking[] {
   catch { return []; }
 }
 
-function fmtDate(d: Date): string {
-  return d.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+function fmtDate(d: Date, locale: string): string {
+  return d.toLocaleDateString(locale === 'vi' ? 'vi-VN' : 'en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 }
 
 function daysInMonth(y: number, m: number): number {
@@ -30,6 +31,7 @@ function daysInMonth(y: number, m: number): number {
 }
 
 export default function DashboardPage() {
+  const { locale, t } = useLocale();
   const router = useRouter();
   const [date, setDate] = useState(new Date());
   const [shops, setShops] = useState<Shop[]>([]);
@@ -113,21 +115,21 @@ export default function DashboardPage() {
             <button onClick={prevDay} disabled={dateStr <= todayStr} className="w-7 h-7 flex items-center justify-center rounded border border-gray-300 hover:bg-gray-100 text-sm text-gray-700 disabled:opacity-40">&larr;</button>
             <div className="relative">
               <button onClick={() => setShowCal(p => !p)}
-                aria-label="Choose booking date"
+                aria-label={t("Choose booking date")}
                 className="text-sm font-semibold text-gray-900 whitespace-nowrap min-w-[240px] text-center px-2 py-1 rounded hover:bg-gray-100">
-                {fmtDate(date)}
+                {fmtDate(date, locale)}
               </button>
               {showCal && (
                 <div className="absolute top-full left-0 mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-50 p-3 w-64">
                   <div className="flex items-center justify-between mb-2">
                     <button onClick={() => { if (calMonth === 0) { setCalMonth(11); setCalYear(y => y - 1); } else setCalMonth(m => m - 1); }}
                       className="p-1 hover:bg-gray-100 rounded text-xs text-gray-600">&larr;</button>
-                    <span className="text-xs font-semibold text-gray-800">{new Date(calYear, calMonth).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</span>
+                    <span className="text-xs font-semibold text-gray-800">{new Date(calYear, calMonth).toLocaleDateString(locale === 'vi' ? 'vi-VN' : 'en-US', { month: 'long', year: 'numeric' })}</span>
                     <button onClick={() => { if (calMonth === 11) { setCalMonth(0); setCalYear(y => y + 1); } else setCalMonth(m => m + 1); }}
                       className="p-1 hover:bg-gray-100 rounded text-xs text-gray-600">&rarr;</button>
                   </div>
                   <div className="grid grid-cols-7 gap-0 text-center text-[10px] mb-1">
-                    {['Su','Mo','Tu','We','Th','Fr','Sa'].map(d => <span key={d} className="text-gray-500 py-1">{d}</span>)}
+                    {(locale === 'vi' ? ['CN','T2','T3','T4','T5','T6','T7'] : ['Su','Mo','Tu','We','Th','Fr','Sa']).map(d => <span key={d} className="text-gray-500 py-1">{d}</span>)}
                   </div>
                   <div className="grid grid-cols-7 gap-0 text-center text-[10px]">
                     {calDays().map((day, i) => {
@@ -146,36 +148,36 @@ export default function DashboardPage() {
             <button onClick={nextDay} className="w-7 h-7 flex items-center justify-center rounded border border-gray-300 hover:bg-gray-100 text-sm text-gray-700">&rarr;</button>
           </div>
           <div className="w-px h-5 bg-gray-300" />
-          <select aria-label="Shop" value={shopId ?? ''} onChange={e => setShopId(Number(e.target.value))}
+          <select aria-label={t("Shop")} value={shopId ?? ''} onChange={e => setShopId(Number(e.target.value))}
             className="text-xs border border-gray-300 rounded px-2 py-1 bg-white text-gray-700 cursor-pointer">
             {shops.map(s => <option key={s.shopId} value={s.shopId}>{s.shopName}</option>)}
           </select>
           <div className="w-px h-5 bg-gray-300" />
-          <select aria-label="Duration" value={duration} onChange={e => setDuration(Number(e.target.value))}
+          <select aria-label={t("Duration")} value={duration} onChange={e => setDuration(Number(e.target.value))}
             className="text-xs border border-gray-300 rounded px-2 py-1 bg-white text-gray-700 cursor-pointer">
-            {durationOptions.map(d => <option key={d} value={d}>{d} min</option>)}
+            {durationOptions.map(d => <option key={d} value={d}>{d} {t("min")}</option>)}
           </select>
-          {catalogError && <span role="alert" className="text-xs text-red-700">{catalogError}</span>}
-          {!catalogError && shopId && durationOptions.length === 0 && <span className="text-xs text-gray-500">No bookable durations available</span>}
-          <select aria-label="Guests" value={people} onChange={e => setPeople(Number(e.target.value))}
+          {catalogError && <span role="alert" className="text-xs text-red-700">{t(catalogError)}</span>}
+          {!catalogError && shopId && durationOptions.length === 0 && <span className="text-xs text-gray-500">{t("No bookable durations available")}</span>}
+          <select aria-label={t("Guests")} value={people} onChange={e => setPeople(Number(e.target.value))}
             className="text-xs border border-gray-300 rounded px-2 py-1 bg-white text-gray-700 cursor-pointer">
-            {[1, 2, 3].map(n => <option key={n} value={n}>{n} {n > 1 ? 'people' : 'person'}</option>)}
+            {[1, 2, 3].map(n => <option key={n} value={n}>{n} {t(n > 1 ? 'people' : 'person')}</option>)}
           </select>
-          {people === 1 && <select aria-label="Therapist preference" value={preference} onChange={e => setPreference(e.target.value as typeof preference)}
+          {people === 1 && <select aria-label={t("Therapist preference")} value={preference} onChange={e => setPreference(e.target.value as typeof preference)}
             className="text-xs border border-gray-300 rounded px-2 py-1 bg-white text-gray-700 cursor-pointer">
-            <option value="any">Any therapist</option><option value="Female">Female therapist</option>
-            <option value="Male">Male therapist</option><option value="specific">Choose a therapist</option>
+            <option value="any">{t("Any therapist")}</option><option value="Female">{t("Female therapist")}</option>
+            <option value="Male">{t("Male therapist")}</option><option value="specific">{t("Choose a therapist")}</option>
           </select>}
-          {shopError && <span role="alert" className="text-xs text-red-700">{shopError} <button type="button" onClick={() => setShopReloadKey(value => value + 1)} className="underline">Try again</button></span>}
+          {shopError && <span role="alert" className="text-xs text-red-700">{t(shopError)} <button type="button" onClick={() => setShopReloadKey(value => value + 1)} className="underline">{t("Try again")}</button></span>}
         </div>
       </div>
 
       <div className="h-[3px] bg-[#1F2B2A] shrink-0" />
 
       <div className="flex items-center gap-4 px-4 py-1 bg-white border-b border-gray-200 text-[11px] text-gray-700 shrink-0">
-        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-green-100 border border-green-300" /> Available</span>
-        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-white border border-gray-300" /> Unavailable</span>
-        <span className="ml-auto text-gray-500">{people === 1 && preference === 'specific' ? 'Click a therapist’s green cell to book' : 'Click a green time to book'}</span>
+        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-green-100 border border-green-300" /> {t("Available")}</span>
+        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-white border border-gray-300" /> {t("Unavailable")}</span>
+        <span className="ml-auto text-gray-500">{t(people === 1 && preference === 'specific' ? 'Click a therapist’s green cell to book' : 'Click a green time to book')}</span>
       </div>
 
       <div className="flex-1 min-h-0">
@@ -190,7 +192,7 @@ export default function DashboardPage() {
             onSelectSlot={handleSlotClick}
           />
         ) : (
-          <div className="text-center py-8 text-gray-500">Select a shop with bookable services.</div>
+          <div className="text-center py-8 text-gray-500">{t("Select a shop with bookable services.")}</div>
         )}
       </div>
     </div>

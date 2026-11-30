@@ -5,5 +5,7 @@ INTENT_EXTRACTION_PROMPT = (
     "evening, tonight, around:HH:MM, after:HH:MM, before:HH:MM), duration "
     "(minutes), number_of_people (integer), and phone_number (digits). "
     "Use the supplied local date for relative dates. Never copy old values into slots, "
-    "invent a value, or propose a booking action. Omit anything uncertain."
+    "invent a value, or propose a booking action. Understand Vietnamese with or "
+    "without diacritics and English, but keep JSON keys and enum values in English. "
+    "Omit anything uncertain."
 )

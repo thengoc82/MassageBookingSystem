@@ -1,4 +1,5 @@
 'use client';
+import { useLocale } from "@/contexts/LocaleContext";
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -11,6 +12,7 @@ interface UserInfo {
 }
 
 export default function RequireAuth({ allowedRoles, children }: { allowedRoles: string[]; children: React.ReactNode }) {
+  const { t } = useLocale();
   const router = useRouter();
   const [user, setUser] = useState<UserInfo | null>(null);
   const [checked, setChecked] = useState(false);
@@ -40,21 +42,20 @@ export default function RequireAuth({ allowedRoles, children }: { allowedRoles: 
   }, [allowedRoles, router]);
 
   if (!checked) {
-    return <div className="min-h-screen flex items-center justify-center text-gray-400">Loading...</div>;
+    return <div className="min-h-screen flex items-center justify-center text-gray-400">{t("Loading...")}</div>;
   }
 
   if (forbidden) {
     return (
       <div className="min-h-[80vh] flex flex-col items-center justify-center bg-gray-50 px-4">
         <div className="text-6xl mb-4">🚫</div>
-        <h1 className="text-3xl font-bold text-gray-900">403 Forbidden</h1>
-        <p className="text-gray-600 mt-2">You do not have permission to access this page.</p>
+        <h1 className="text-3xl font-bold text-gray-900">{t("403 Forbidden")}</h1>
+        <p className="text-gray-600 mt-2">{t("You do not have permission to access this page.")}</p>
         <button
           onClick={() => router.push(user?.role === 'admin' ? '/admin' : '/therapist')}
           className="mt-6 bg-[#1F2B2A] text-white px-5 py-2.5 rounded-lg hover:bg-[#1a2a6b]"
         >
-          Back to my dashboard
-        </button>
+          {t("Back to my dashboard")}</button>
       </div>
     );
   }

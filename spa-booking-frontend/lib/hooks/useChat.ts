@@ -2,6 +2,7 @@
 
 import { useState, useCallback } from "react";
 import { v4 as uuidv4 } from "uuid";
+import { useLocale } from "@/contexts/LocaleContext";
 
 // Core data types
 export type Citation = {
@@ -31,7 +32,7 @@ export type BookingProgress = {
   stage: string | null;
   details: Partial<Record<
     "shop" | "service" | "date" | "duration" | "people" | "time" |
-    "time_preference" | "phone" | "booking_code", string | number
+    "time_preference" | "phone" | "booking_code" | "status" | "total_price", string | number
   >>;
   missing: string[];
   requires_confirmation: boolean;
@@ -51,6 +52,7 @@ const CHAT_API_ENDPOINT = `${process.env.NEXT_PUBLIC_CHATBOT_URL || ""}/chat`;
  * backend like `requires_confirmation`.
  */
 export const useChat = (userId: string | null) => {
+  const { locale, t } = useLocale();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -93,6 +95,7 @@ export const useChat = (userId: string | null) => {
             session_id: sessionId,
             user_id: userId,
             message: text,
+            locale,
           }),
         });
 
@@ -132,8 +135,8 @@ export const useChat = (userId: string | null) => {
             : `An unknown error occurred: ${String(err)}`;
         if (isConfirmation || pendingConfirmation) {
           const guidance = /^(yes|y|confirm|book it)$/i.test(text.trim())
-            ? "I couldn't verify whether your booking was created. Please check your booking by phone before trying again."
-            : "I couldn't verify your response. Please send another message to continue.";
+            ? t("I couldn't verify whether your booking was created. Please check your booking by phone before trying again.")
+            : t("I couldn't verify your response. Please send another message to continue.");
           setPendingConfirmation(false);
           setBookingProgress(null);
           setError(guidance);
@@ -143,13 +146,13 @@ export const useChat = (userId: string | null) => {
         setError(errorMessage);
         addMessage({
           role: "assistant",
-          content: `Sorry, I ran into a problem: ${errorMessage}`,
+          content: t("Sorry, I ran into a problem: {message}", { message: errorMessage }),
         });
       } finally {
         setIsLoading(false);
       }
     },
-    [addMessage, pendingConfirmation, sessionId, userId]
+    [addMessage, locale, pendingConfirmation, sessionId, t, userId]
   );
 
   const confirm = useCallback(

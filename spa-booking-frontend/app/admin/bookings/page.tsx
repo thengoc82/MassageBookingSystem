@@ -1,4 +1,5 @@
 'use client';
+import { useLocale } from "@/contexts/LocaleContext";
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
@@ -40,7 +41,8 @@ function therapistLine(b: any): { initials: string; text: string } {
 }
 
 function BookingCard({ b, onAction, onOpen }: { b: any; onAction: (id: number, a: Action) => void; onOpen: (id: number) => void }) {
-  const t = therapistLine(b);
+  const { t } = useLocale();
+  const therapist = therapistLine(b);
   const done = b.status === 'CheckedOut';
   return (
     <article
@@ -58,13 +60,11 @@ function BookingCard({ b, onAction, onOpen }: { b: any; onAction: (id: number, a
         {b.status === 'CheckedIn' && (
           <span className="flex items-center gap-1.5 text-[13px] font-semibold text-[#7A4F0B]">
             <span aria-hidden="true" className="h-2 w-2 rounded-full bg-amber" />
-            In session
-          </span>
+            {t("In session")}</span>
         )}
         {b.numberOfPeople > 1 && (
           <span className="rounded-full bg-celadon-soft px-2 py-0.5 text-xs font-semibold text-[#1F4A41]">
-            {b.numberOfPeople} guests
-          </span>
+            {b.numberOfPeople} {t("guests")}</span>
         )}
       </div>
       <div className="text-sm leading-snug">
@@ -73,9 +73,9 @@ function BookingCard({ b, onAction, onOpen }: { b: any; onAction: (id: number, a
       </div>
       <div className="flex items-center gap-2">
         <span aria-hidden="true" className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-celadon-soft text-[11px] font-semibold">
-          {t.initials}
+          {therapist.initials}
         </span>
-        <span className="min-w-0 flex-1 truncate text-[13px] text-ink-soft">{t.text}</span>
+        <span className="min-w-0 flex-1 truncate text-[13px] text-ink-soft">{therapist.text}</span>
         {b.status === 'Booked' && (
           <>
             <button
@@ -83,15 +83,13 @@ function BookingCard({ b, onAction, onOpen }: { b: any; onAction: (id: number, a
               onClick={() => onAction(b.bookingId, 'cancel')}
               className="h-11 rounded-[10px] px-3 text-[13px] font-semibold text-red-700 hover:bg-red-50"
             >
-              Cancel
-            </button>
+              {t("Cancel")}</button>
             <button
               type="button"
               onClick={() => onAction(b.bookingId, 'checkin')}
               className="h-11 rounded-[10px] bg-celadon px-4 text-[13px] font-semibold text-white hover:bg-celadon-deep"
             >
-              Check in
-            </button>
+              {t("Check in")}</button>
           </>
         )}
         {b.status === 'CheckedIn' && (
@@ -100,8 +98,7 @@ function BookingCard({ b, onAction, onOpen }: { b: any; onAction: (id: number, a
             onClick={() => onAction(b.bookingId, 'checkout')}
             className="h-11 rounded-[10px] bg-celadon px-4 text-[13px] font-semibold text-white hover:bg-celadon-deep"
           >
-            Check out
-          </button>
+            {t("Check out")}</button>
         )}
       </div>
     </article>
@@ -109,6 +106,7 @@ function BookingCard({ b, onAction, onOpen }: { b: any; onAction: (id: number, a
 }
 
 function AdminBookings() {
+  const { locale, t } = useLocale();
   const router = useRouter();
   const today = localDateStr();
   const [bookings, setBookings] = useState<any[]>([]);
@@ -160,9 +158,11 @@ function AdminBookings() {
   const cancelled = visible.filter(b => b.status === 'Cancelled');
   const active = bookings.filter(b => b.status !== 'Cancelled').length;
 
-  const subtitle = date
-    ? `${new Date(date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'short' })}. ${active} bookings, ${bookings.length - active} cancelled.`
-    : `All dates. ${active} bookings, ${bookings.length - active} cancelled.`;
+  const subtitle = t('{date}. {active} bookings, {cancelled} cancelled.', {
+    date: date ? new Date(date + 'T00:00:00').toLocaleDateString(locale === 'vi' ? 'vi-VN' : 'en-US', { weekday: 'long', day: 'numeric', month: 'short' }) : t('All dates'),
+    active,
+    cancelled: bookings.length - active,
+  });
 
   return (
     <div className="flex">
@@ -170,23 +170,23 @@ function AdminBookings() {
       <main className="min-w-0 flex-1 space-y-5 px-8 py-6">
         <header className="flex flex-wrap items-end gap-4">
           <div className="flex-1">
-            <h1 className="text-[34px] font-bold leading-[1.1] tracking-tight">Bookings</h1>
+            <h1 className="text-[34px] font-bold leading-[1.1] tracking-tight">{t("Bookings")}</h1>
             <p className="mt-2 text-sm text-ink-soft">{subtitle}</p>
           </div>
           <div className="flex h-11 min-w-[240px] items-center gap-2 rounded-[10px] border border-[#C5D0CC] bg-linen px-3.5 text-sm">
             <Search size={16} aria-hidden="true" className="text-ink-soft" />
-            <label htmlFor="q" className="sr-only">Search bookings</label>
+            <label htmlFor="q" className="sr-only">{t("Search bookings")}</label>
             <input
               id="q"
               type="search"
               value={query}
               onChange={e => setQuery(e.target.value)}
-              placeholder="Find by phone or code"
+              placeholder={t("Find by phone or code")}
               className="w-full bg-transparent outline-none"
             />
           </div>
           <div className="flex items-center gap-1">
-            <label htmlFor="date" className="sr-only">Date</label>
+            <label htmlFor="date" className="sr-only">{t("Date")}</label>
             <input
               id="date"
               type="date"
@@ -199,15 +199,15 @@ function AdminBookings() {
               onClick={() => setDate(date ? '' : today)}
               className="h-11 rounded-[10px] px-3 text-sm font-semibold text-celadon-deep hover:bg-celadon-soft"
             >
-              {date ? 'All dates' : 'Today'}
+              {t(date ? 'All dates' : 'Today')}
             </button>
           </div>
         </header>
 
-        {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+        {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{t(error)}</div>}
 
         {loading ? (
-          <div className="text-ink-soft">Loading bookings…</div>
+          <div className="text-ink-soft">{t("Loading bookings…")}</div>
         ) : (
           <>
             <div className="flex flex-wrap items-start gap-5">
@@ -216,17 +216,17 @@ function AdminBookings() {
                 return (
                   <section
                     key={col.status}
-                    aria-label={col.title}
+                    aria-label={t(col.title)}
                     className={`flex min-w-[280px] flex-[1_1_300px] flex-col gap-3 rounded-[14px] p-4 ${col.tint}`}
                   >
                     <div className="flex items-baseline gap-2.5">
-                      <h2 className="text-xl font-bold">{col.title}</h2>
+                      <h2 className="text-xl font-bold">{t(col.title)}</h2>
                       <span className="text-sm font-semibold text-ink-soft">{cards.length}</span>
                       <span className="flex-1" />
-                      <span className="text-[13px] text-ink-soft">{col.hint}</span>
+                      <span className="text-[13px] text-ink-soft">{t(col.hint)}</span>
                     </div>
                     {cards.length === 0 ? (
-                      <p className="py-6 text-center text-sm text-ink-soft">Nothing here.</p>
+                      <p className="py-6 text-center text-sm text-ink-soft">{t("Nothing here.")}</p>
                     ) : (
                       cards.map(b => (
                         <BookingCard
@@ -250,8 +250,7 @@ function AdminBookings() {
                   onClick={() => setShowCancelled(v => !v)}
                   className="h-11 rounded-[10px] px-3 text-sm font-semibold text-celadon-deep hover:bg-celadon-soft"
                 >
-                  {showCancelled ? 'Hide' : 'Show'} {cancelled.length} cancelled
-                </button>
+                  {t(showCancelled ? 'Hide' : 'Show')} {cancelled.length} {t("cancelled")}</button>
                 {showCancelled && (
                   <ul className="mt-2 divide-y divide-line rounded-[10px] bg-linen ring-1 ring-line">
                     {cancelled.map(b => (
@@ -264,8 +263,7 @@ function AdminBookings() {
                           onClick={() => router.push(`/bookings/${b.bookingId}`)}
                           className="ml-auto font-semibold text-celadon-deep hover:underline"
                         >
-                          View details
-                        </button>
+                          {t("View details")}</button>
                       </li>
                     ))}
                   </ul>

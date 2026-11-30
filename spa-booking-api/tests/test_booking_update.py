@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta
 from threading import Barrier
+from zoneinfo import ZoneInfo
 
 import pytest
 from flask_jwt_extended import create_access_token
@@ -69,6 +70,18 @@ def test_start_time_patch_recalculates_end_and_keeps_assignment(
     assert after['end'] == time(12, 0)
     assert after['therapist'] == before['therapist']
     assert after['assignments'] == before['assignments']
+
+
+def test_update_rejects_elapsed_start_time(client, sample_shop, sample_courses, sample_therapists, monkeypatch):
+    booking_id = _create(client, sample_shop.id, sample_courses[0].id)
+    before = _snapshot(booking_id)
+    fixed = datetime.fromisoformat(f'{_date()}T12:00:00').replace(tzinfo=ZoneInfo('Asia/Ho_Chi_Minh'))
+    monkeypatch.setattr('app.services.booking_service.booking_now', lambda: fixed)
+
+    response = client.patch(f'/api/bookings/{booking_id}', json={'startTime': '10:00'})
+
+    assert response.status_code == 400
+    assert _snapshot(booking_id) == before
 
 
 def test_duration_and_course_patch_recalculates_end(

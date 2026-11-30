@@ -2,7 +2,7 @@ import asyncio
 import re
 from dataclasses import dataclass
 from datetime import date, time
-from typing import Any
+from typing import Any, Literal
 from weakref import WeakValueDictionary
 
 from fastapi import FastAPI, Request
@@ -20,6 +20,7 @@ from chatbot.conversation.booking_details import (
     validated_llm_details,
 )
 from chatbot.conversation.intent_extractor import IntentExtractor
+from chatbot.conversation.language import canonicalize_vietnamese, detect_language, localize_reply, unaccent
 from chatbot.conversation.planner import Planner
 from chatbot.conversation.response_generator import ResponseGenerator
 from chatbot.conversation.state import (
@@ -78,6 +79,8 @@ from chatbot.tools.write_tools import (
     ModifyBookingTool,
 )
 
+BOOKING_PHONE_RE = re.compile(r"(?<![\d+])(?:0\d{9,10}|\+84\d{9,10}|84\d{9,10}|\+[1-9]\d{8,14})(?!\d)")
+
 
 def _valid_course_options(course: CourseInfo) -> list[Any]:
     options = course.durations or (
@@ -93,6 +96,7 @@ class ChatRequest(BaseModel):
     message: str
     session_id: str
     user_id: str | None = None
+    locale: Literal["vi", "en"] | None = None
 
 
 class ChatResponse(BaseModel):
@@ -159,6 +163,8 @@ def _is_booking_intent(message: str) -> bool:
     has_booking = any(k in msg for k in booking_keywords)
     has_massage = any(k in msg for k in massage_keywords)
     if has_booking and has_massage:
+        return True
+    if has_booking and re.search(r"\b(?:\d+|one|two|three|four)\s+(?:people|persons?|guests?)\b", msg):
         return True
     if has_massage and any(t in msg for t in ["tomorrow", "today", "tonight", "next week", "this weekend"]):
         return True
@@ -478,7 +484,7 @@ class ChatEndpoint:
             except TimeoutError:
                 return ChatResponse(
                     success=False,
-                    message="Your previous message is still being processed. Please try again.",
+                    message=localize_reply("Your previous message is still being processed. Please try again.", request.locale or "en"),
                     session_id=request.session_id,
                     phase=ConversationPhase.GREETING,
                     error="SESSION_BUSY",
@@ -492,6 +498,7 @@ class ChatEndpoint:
 
         state: ConversationState | None = None
         session: SessionData | None = None
+        reply_locale = detect_language(request.message) or request.locale or "en"
         try:
             assert self._rate_limiter is not None
             self._rate_limiter.check(request.session_id, request.user_id)
@@ -503,27 +510,32 @@ class ChatEndpoint:
                 session = await session_store.create_session(request.session_id, request.user_id)
                 metrics.incr("sessions_created_total")
 
+            locale = detect_language(request.message) or session.context.get("locale") or request.locale or "en"
+            reply_locale = locale
+            session.context["locale"] = locale
+            message = canonicalize_vietnamese(request.message) if detect_language(request.message) == "vi" else request.message
+
             state_dict = session.conversation_state or {}
             state = ConversationState(**state_dict)
             history = session.conversation_history or []
             conversation = Conversation(history=list(history))
 
-            verification_reply = bool(state.lookup_pending_phone and re.fullmatch(r"\s*\d{6}\s*", request.message))
+            verification_reply = bool(state.lookup_pending_phone and re.fullmatch(r"\s*\d{6}\s*", message))
             conversation.add_message("user", "[verification code]" if verification_reply else request.message)
             response_data = None
             response_success = True
 
-            if self._is_start_over(request.message):
+            if self._is_start_over(message):
                 state = self._conversation_manager.reset(state)
                 conversation = Conversation()
-                conversation.add_message("user", request.message)
+                conversation.add_message("user", message)
                 conversation.add_message(
                     "assistant",
                     "Sure, let's start over. " + _welcome_message(),
                 )
                 metrics.incr("conversation_resets_total")
                 response_message = "Sure, let's start over. " + _welcome_message()
-            elif self._is_go_back(request.message):
+            elif self._is_go_back(message):
                 response = await self._go_back(state, conversation, metrics)
                 state = response.state
                 response_message = response.message
@@ -531,22 +543,22 @@ class ChatEndpoint:
                 response_success = response.success
                 metrics.incr("go_back_total")
             else:
-                classified = self._classify_intent(request.message)
+                classified = self._classify_intent(message)
                 if classified.intent == IntentType.BOOK_MASSAGE and state.phase == ConversationPhase.BOOKING_COMPLETE:
                     state = self._conversation_manager.reset(state)
                 informational = classified.intent == IntentType.FAQ
-                lookup_reply = bool(state.lookup_awaiting_phone and re.search(r"(?<!\d)\d{9,11}(?!\d)", request.message))
-                if state.lookup_pending_phone and re.fullmatch(r"\s*\d{6}\s*", request.message):
-                    response = await self._verify_lookup_code(request.message.strip(), state, conversation, metrics)
+                lookup_reply = bool(state.lookup_awaiting_phone and re.search(r"(?<!\d)\d{9,11}(?!\d)", message))
+                if state.lookup_pending_phone and re.fullmatch(r"\s*\d{6}\s*", message):
+                    response = await self._verify_lookup_code(message.strip(), state, conversation, metrics)
                 elif classified.intent in {IntentType.CANCEL_BOOKING, IntentType.MODIFY_BOOKING} and state.phase != ConversationPhase.CONFIRMING_ACTION:
-                    response = await self._start_booking_management(classified.intent, request.message, state, conversation, metrics)
+                    response = await self._start_booking_management(classified.intent, message, state, conversation, metrics)
                 elif informational:
                     response = await self._run_faq(
-                        request.message, state, conversation, metrics
+                        message, state, conversation, metrics
                     )
                 elif classified.intent == IntentType.LOOKUP_BOOKING or lookup_reply:
                     response = await self._run_lookup_booking(
-                        request.message, state, conversation, metrics,
+                        message, state, conversation, metrics,
                     )
                 elif state.phase == ConversationPhase.BOOKING_UNCERTAIN:
                     msg = (
@@ -556,38 +568,38 @@ class ChatEndpoint:
                     conversation.add_message("assistant", msg)
                     response = IntentResponse(False, msg, state, conversation)
                 else:
-                    response = await self._handle_management_reply(request.message, state, conversation)
+                    response = await self._handle_management_reply(message, state, conversation)
                     if response is None:
-                        response = await self._handle_extra_course_reply(request.message, state, conversation)
+                        response = await self._handle_extra_course_reply(message, state, conversation)
                     if response is None:
-                        details = await self._extract_turn_details(request.message, state, classified)
+                        details = await self._extract_turn_details(message, state, classified)
                         response = await self._apply_booking_revision(
-                            request.message, details, state, conversation
+                            message, details, state, conversation
                         )
                         if response is None:
                             response = await self._handle_booking_confirmation_reply(
-                                request.message, state, conversation
+                                message, state, conversation
                             )
                 if response is None:
-                    response = await self._handle_therapist_reply(request.message, state, conversation)
+                    response = await self._handle_therapist_reply(message, state, conversation)
                 if response is None:
-                    response = await self._handle_phone_reply(request.message, state, conversation)
+                    response = await self._handle_phone_reply(message, state, conversation)
                 if response is None:
-                    response = await self._handle_slot_reply(request.message, state, conversation)
+                    response = await self._handle_slot_reply(message, state, conversation)
                 if response is None:
-                    response = await self._handle_shop_reply(request.message, state, conversation)
+                    response = await self._handle_shop_reply(message, state, conversation)
                 if response is None:
-                    response = await self._handle_course_reply(request.message, state, conversation)
+                    response = await self._handle_course_reply(message, state, conversation)
                 if response is None:
                     response = await self._handle_booking_detail_reply(
-                        request.message, state, conversation
+                        message, state, conversation
                     )
                 if response is None:
                     intent = classified
                     if intent.intent == IntentType.BOOK_MASSAGE:
                         intent.slots = details
                     response = await self._handle_intent(
-                        intent, request.message, state, session.session_id, conversation
+                        intent, message, state, session.session_id, conversation
                     )
                 state = response.state
                 response_message = response.message
@@ -600,7 +612,7 @@ class ChatEndpoint:
 
             return ChatResponse(
                 success=response_success,
-                message=response_message,
+                message=localize_reply(response_message, locale),
                 session_id=session.session_id,
                 phase=state.phase,
                 data=response_data,
@@ -612,7 +624,7 @@ class ChatEndpoint:
             self._logger.warning("Rate limit exceeded", extra={"session_id": request.session_id})
             return ChatResponse(
                 success=False,
-                message=str(e),
+                message=localize_reply(str(e), reply_locale),
                 session_id=request.session_id,
                 phase=state.phase if state else ConversationPhase.GREETING,
                 error="RATE_LIMIT_EXCEEDED",
@@ -627,7 +639,7 @@ class ChatEndpoint:
                 await self._session_store.save_session(session)
                 return ChatResponse(
                     success=False,
-                    message=user_message,
+                    message=localize_reply(user_message, reply_locale),
                     session_id=session.session_id,
                     phase=new_state.phase,
                     error="RECOVERY_ACTIVATED",
@@ -636,7 +648,7 @@ class ChatEndpoint:
             self._logger.error("Unhandled exception in chat processing", exc_info=e)
             return ChatResponse(
                 success=False,
-                message="An unexpected error occurred. Please try again later.",
+                message=localize_reply("An unexpected error occurred. Please try again later.", reply_locale),
                 session_id=request.session_id,
                 phase=ConversationPhase.ERROR,
                 error="UNHANDLED_EXCEPTION",
@@ -788,7 +800,7 @@ class ChatEndpoint:
             try:
                 fresh = await self._fetch_available_slots(state)
             except ChatbotError:
-                msg = "I couldn't refresh therapist choices. Please try again."
+                msg = "I couldn't refresh staff choices. Please try again."
                 conversation.add_message("assistant", msg)
                 return IntentResponse(False, msg, state, conversation)
             state.last_tool_result = fresh.model_dump(mode="json")
@@ -820,6 +832,8 @@ class ChatEndpoint:
         changed_existing: set[str] = set()
         for key in ("date", "start_time", "time_preference", "duration", "number_of_people", "phone_number"):
             if key not in details:
+                continue
+            if key == "phone_number" and not BOOKING_PHONE_RE.fullmatch(str(details[key])):
                 continue
             old = getattr(ctx, key)
             value = details[key]
@@ -1312,7 +1326,7 @@ class ChatEndpoint:
         else:
             names = ", ".join(f"{item.name} (id {item.therapistId})" for item in available)
             genders = ", ".join(sorted({item.gender for item in available}))
-            msg = f"For {ctx.start_time}, would you prefer any therapist, {genders}, or one of: {names}?"
+            msg = f"For {ctx.start_time}, would you prefer any staff member, {genders}, or one of: {names}?"
         conversation.add_message("assistant", msg)
         return IntentResponse(True, msg, state, conversation)
 
@@ -1326,35 +1340,44 @@ class ChatEndpoint:
         slot = next((item for item in result.data if item.startTime.strftime("%H:%M") == ctx.start_time), None)
         ids = set(slot.availableTherapistIds or []) if slot else set()
         available = [item for item in result.therapists or [] if item.therapistId in ids]
-        reply = message.casefold().strip()
+        reply = unaccent(message).strip(" .!?,")
         preference_type: str | None = None
         preference_value: int | str | None = None
-        if reply in {"any", "any therapist", "no preference", "either"}:
+        invalid_reason: str | None = None
+        if reply in {"any", "any therapist", "any staff", "no preference", "either", "bat ky", "khong quan trong"}:
             preference_type = "no_preference"
-        elif reply in {"male", "female", "male therapist", "female therapist"}:
-            selected_gender = "Male" if reply.startswith("male") else "Female"
+        elif reply in {"male", "female", "male therapist", "female therapist", "male staff", "female staff", "nam", "nu"}:
+            selected_gender = "Male" if reply.startswith("male") or reply == "nam" else "Female"
             if any(item.gender == selected_gender for item in available):
                 preference_type = "gender"
                 preference_value = selected_gender
+            else:
+                invalid_reason = "No staff member of that gender is available at this time."
         else:
-            match = re.fullmatch(r"(?:therapist\s*|id\s*)?(\d+)", reply)
+            match = re.fullmatch(r"(?:(?:therapist|staff|nhan vien|id)\s*#?\s*)?(\d+)", reply)
             candidates = [item for item in available if (
                 (match and item.therapistId == int(match.group(1)))
-                or reply == item.name.casefold()
+                or (len(reply) >= 2 and reply in unaccent(item.name))
             )]
             if len(candidates) == 1:
                 preference_type = "specific"
                 preference_value = candidates[0].therapistId
+            elif len(candidates) > 1:
+                invalid_reason = "More than one available staff member matches. Please use a full name or ID."
+            elif match and any(item.therapistId == int(match.group(1)) for item in result.therapists or []):
+                invalid_reason = "That staff member is not available at the selected time."
         if preference_type is None:
-            msg = "Please choose any therapist, an offered gender, or a listed therapist by name or ID."
+            msg = invalid_reason or "Please choose any staff member, an offered gender, or a listed staff member by name or ID."
             conversation.add_message("assistant", msg)
             return IntentResponse(False, msg, state, conversation)
+        old_preference = (ctx.therapist_preference_type, ctx.therapist_preference_value)
         ctx.therapist_preference_type = preference_type
         ctx.therapist_preference_value = preference_value
         try:
             fresh = await self._fetch_available_slots(state)
         except ChatbotError:
-            msg = "I couldn't check that therapist choice right now. Please try again."
+            ctx.therapist_preference_type, ctx.therapist_preference_value = old_preference
+            msg = "I couldn't check that staff choice right now. Please try again."
             conversation.add_message("assistant", msg)
             return IntentResponse(False, msg, state, conversation)
         state.last_tool_result = fresh.model_dump(mode="json")
@@ -1363,7 +1386,7 @@ class ChatEndpoint:
         }:
             state.phase = ConversationPhase.SEARCHING_SLOTS
             state.slot_confirmed = False
-            return self._suggest_slot_reply(state, conversation, "That therapist choice is unavailable at the selected time.")
+            return self._suggest_slot_reply(state, conversation, "That staff member is unavailable at the selected time.")
         state.phase = ConversationPhase.COLLECTING_PHONE
         if ctx.phone_number:
             return self._prepare_booking_confirmation(state, conversation)
@@ -1378,7 +1401,7 @@ class ChatEndpoint:
             return None
         if _is_help(message) or _is_goodbye(message):
             return None
-        phone = re.search(r"(?<!\d)\d{9,11}(?!\d)", message)
+        phone = BOOKING_PHONE_RE.search(message)
         if not phone:
             msg = "Please provide a booking phone number, for example 0901234567."
             conversation.add_message("assistant", msg)
@@ -1444,7 +1467,7 @@ class ChatEndpoint:
             f"Please confirm booking: {selection_summary} at {ctx.shop_name} on {ctx.date} "
             f"at {ctx.start_time} for {ctx.number_of_people} people, {ctx.duration} minutes, "
             + (f"total {price_summary:,} VND, " if all(item.get('price') is not None for item in selections) else "")
-            + (f"therapist {therapist_label}, " if ctx.therapist_preference_type in {'specific', 'gender'} else "")
+            + (f"staff member {therapist_label}, " if ctx.therapist_preference_type in {'specific', 'gender'} else "")
             + f"phone {ctx.phone_number}. Shall I book it?"
         )
         conversation.add_message("assistant", msg)
@@ -1540,7 +1563,7 @@ class ChatEndpoint:
                 state.booking_context.phone_number = None
             else:
                 state.phase = ConversationPhase.COLLECTING_INFO
-            msg = f"The booking was not created. Flask rejected the request: {error.message} Please correct the details before confirming again."
+            msg = f"The booking was not created: {error.message} Please correct the details before confirming again."
             conversation.add_message("assistant", msg)
             return IntentResponse(False, msg, state, conversation)
         except Exception:
@@ -1575,7 +1598,7 @@ class ChatEndpoint:
         names = [item.get("therapistName") for item in assignments if item.get("therapistName")]
         if not names and booking.get("therapistName"):
             names = [booking["therapistName"]]
-        assigned = f" Assigned therapist{'s' if len(names) > 1 else ''}: {', '.join(names)}." if names else ""
+        assigned = f" Assigned staff member{'s' if len(names) > 1 else ''}: {', '.join(names)}." if names else ""
         booking_id = f" Booking ID: {booking['bookingId']}." if booking.get("bookingId") else ""
         status_text = f" Status: {booking['status']}." if booking.get("status") else ""
         msg = f"Flask confirmed your booking. Code: {booking['bookingCode']}.{status_text}{booking_id}{assigned}"
@@ -1658,12 +1681,14 @@ class ChatEndpoint:
             return Intent(intent=IntentType.SEARCH_COURSES)
         if _is_catalog_question(msg):
             return Intent(intent=IntentType.FAQ)
+        if re.search(r"\b(?:show|list|find)\b.*\b(?:shops?|branches|locations?)\b", lower) or lower in {"branch locations", "shops"}:
+            return Intent(intent=IntentType.SEARCH_SHOPS)
+        if "branch" in lower and "available" in lower:
+            return Intent(intent=IntentType.SEARCH_SHOPS)
         if any(k in lower for k in ["slot", "available", "when can"]):
             return Intent(intent=IntentType.SEARCH_SLOTS)
         if "therapist available" in lower:
             return Intent(intent=IntentType.SEARCH_SLOTS)
-        if re.search(r"\b(?:show|list|find)\b.*\b(?:shops?|branches|locations?)\b", lower) or lower in {"branch locations", "shops"}:
-            return Intent(intent=IntentType.SEARCH_SHOPS)
         if re.search(r"^(?:what|how|why|where|which|do|does|can|is|are|tell me|explain)\b", lower) or any(k in lower for k in ["faq", "question", "policy", "price", "cost"]):
             if not re.search(r"\b(?:book|reserve|schedule)\b.*\b(?:today|tomorrow|on \d{4}-|at \d)\b", lower):
                 return Intent(intent=IntentType.FAQ)

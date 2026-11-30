@@ -1,4 +1,5 @@
 'use client';
+import { useLocale } from "@/contexts/LocaleContext";
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -12,6 +13,7 @@ interface UserInfo {
 }
 
 export default function AuthNav() {
+  const { t } = useLocale();
   const router = useRouter();
   const [user, setUser] = useState<UserInfo | null>(null);
   const [mounted, setMounted] = useState(false);
@@ -36,18 +38,18 @@ export default function AuthNav() {
   const role = user?.role;
 
   return (
-    <div className="flex items-center gap-6">
+    <div className="flex flex-wrap items-center gap-3 sm:gap-6">
       {!role && (
         <>
-          <Link href="/dashboard" className="text-white/80 hover:text-white">Book</Link>
-          <Link href="/my-bookings" className="text-white/80 hover:text-white">My Bookings</Link>
+          <Link href="/dashboard" className="text-white/80 hover:text-white">{t("Book")}</Link>
+          <Link href="/my-bookings" className="text-white/80 hover:text-white">{t("My Bookings")}</Link>
         </>
       )}
       {role === 'admin' && (
-        <Link href="/admin" className="text-white/80 hover:text-white">Admin</Link>
+        <Link href="/admin" className="text-white/80 hover:text-white">{t("Admin")}</Link>
       )}
       {role === 'therapist' && (
-        <Link href="/therapist" className="text-white/80 hover:text-white">Therapist</Link>
+        <Link href="/therapist" className="text-white/80 hover:text-white">{t("Therapist")}</Link>
       )}
       <div className="flex items-center gap-3">
         {user ? (
@@ -60,16 +62,14 @@ export default function AuthNav() {
               onClick={handleLogout}
               className="text-white/80 hover:text-white text-sm border border-white/20 rounded px-3 py-1"
             >
-              Logout
-            </button>
+              {t("Logout")}</button>
           </>
         ) : (
           <Link
             href="/login"
             className="text-white/80 hover:text-white text-sm border border-white/20 rounded px-3 py-1"
           >
-            Login
-          </Link>
+            {t("Login")}</Link>
         )}
       </div>
     </div>

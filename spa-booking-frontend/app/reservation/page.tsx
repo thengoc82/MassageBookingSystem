@@ -1,4 +1,5 @@
 'use client';
+import { useLocale } from "@/contexts/LocaleContext";
 
 import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -30,5 +31,6 @@ function ReservationForm() {
 }
 
 export default function ReservationPage() {
-  return <Suspense fallback={<div className="min-h-screen bg-mist p-8 text-ink-soft">Loading booking...</div>}><ReservationForm /></Suspense>;
+  const { t } = useLocale();
+  return <Suspense fallback={<div className="min-h-screen bg-mist p-8 text-ink-soft">{t("Loading booking...")}</div>}><ReservationForm /></Suspense>;
 }

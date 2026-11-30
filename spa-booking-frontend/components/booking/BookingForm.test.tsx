@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import BookingForm from './BookingForm';
 import { api } from '@/lib/api';
+import { LocaleProvider } from '@/contexts/LocaleContext';
+import LanguageSelector from '@/components/LanguageSelector';
 
 jest.mock('@/lib/api', () => ({ api: {
   shops: { getById: jest.fn(), getCourses: jest.fn(), getAvailableSlots: jest.fn() },
@@ -43,6 +45,19 @@ test('selects multiple courses and requires exact duration and valid phone', asy
   fireEvent.click(screen.getByRole('button', { name: 'Aromatherapy, 15 minutes, 3,500 VND' }));
   expect(screen.getByText('Remove 15 minutes to match your reserved duration.')).toBeInTheDocument();
   expect(confirm).toBeDisabled();
+});
+
+test('changing language keeps selected courses and contact details', async () => {
+  localStorage.removeItem('massage-booking-language');
+  render(<LocaleProvider><LanguageSelector /><BookingForm context={context} /></LocaleProvider>);
+  expect(await screen.findByText('Hoàn tất đặt lịch')).toBeInTheDocument();
+  await screen.findByText('Full Body Massage');
+  fireEvent.click(screen.getByRole('button', { name: 'Full Body Massage, 60 phút, 6.000 VND' }));
+  fireEvent.change(screen.getByLabelText(/Số điện thoại/), { target: { value: '0901234567' } });
+  fireEvent.change(screen.getByLabelText('Ngôn ngữ'), { target: { value: 'en' } });
+  expect(screen.getByText('Complete your booking')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Full Body Massage, 60 minutes, 6,000 VND' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByLabelText(/Phone Number/)).toHaveValue('0901234567');
 });
 
 test('revalidates availability and retains a selected therapist for one guest', async () => {

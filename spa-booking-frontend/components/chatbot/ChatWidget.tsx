@@ -1,4 +1,5 @@
 "use client";
+import { useLocale } from "@/contexts/LocaleContext";
 
 import { useState } from "react";
 import ChatWindow from "./ChatWindow";
@@ -12,6 +13,7 @@ import { MessageCircle } from "lucide-react";
  * user has explicitly closed it for the session.
  */
 export default function ChatWidget() {
+  const { t } = useLocale();
   const [isOpen, setIsOpen] = useState(false);
 
   return (
@@ -23,7 +25,7 @@ export default function ChatWidget() {
         <button
           type="button"
           onClick={() => setIsOpen(true)}
-          aria-label="Open chat"
+          aria-label={t("Open chat")}
           className="flex h-14 w-14 items-center justify-center rounded-full bg-celadon text-white shadow-lg transition-transform hover:scale-105 hover:bg-celadon-deep focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           <MessageCircle size={24} aria-hidden="true" />

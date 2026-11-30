@@ -1,4 +1,5 @@
 'use client';
+import { useLocale } from "@/contexts/LocaleContext";
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
@@ -21,6 +22,7 @@ function therapistNames(b: any): string {
 }
 
 function AdminDashboard() {
+  const { locale, t } = useLocale();
   const router = useRouter();
   const today = localDateStr();
   const [shops, setShops] = useState<any[]>([]);
@@ -89,19 +91,19 @@ function AdminDashboard() {
 
   const dateLabel = useMemo(() => {
     const [y, m, d] = date.split('-').map(Number);
-    return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' });
-  }, [date]);
+    return new Date(y, m - 1, d).toLocaleDateString(locale === 'vi' ? 'vi-VN' : 'en-US', { weekday: 'short', day: 'numeric', month: 'short' });
+  }, [date, locale]);
 
   const headline = isToday
-    ? `${inSession} in session, ${arrivingSoon} arriving in the next hour`
-    : `${bookings.filter(b => b.status !== 'Cancelled').length} bookings on ${dateLabel}`;
+    ? t('{count} in session, {arriving} arriving in the next hour', { count: inSession, arriving: arrivingSoon })
+    : t('{count} bookings on {date}', { count: bookings.filter(b => b.status !== 'Cancelled').length, date: dateLabel });
 
   return (
     <div className="flex">
       <AdminSidebar />
       <main className="min-w-0 flex-1 space-y-5 px-8 py-6">
         <div className="flex flex-wrap items-center gap-3">
-          <label className="sr-only" htmlFor="shop">Shop</label>
+          <label className="sr-only" htmlFor="shop">{t("Shop")}</label>
           <select
             id="shop"
             value={shopId}
@@ -113,11 +115,11 @@ function AdminDashboard() {
             ))}
           </select>
           <div className="flex items-center gap-1">
-            <button type="button" onClick={() => shiftDay(-1)} aria-label="Previous day"
+            <button type="button" onClick={() => shiftDay(-1)} aria-label={t("Previous day")}
               className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-[#C5D0CC] bg-linen hover:bg-celadon-soft">
               <ChevronLeft size={16} aria-hidden="true" />
             </button>
-            <label className="sr-only" htmlFor="date">Date</label>
+            <label className="sr-only" htmlFor="date">{t("Date")}</label>
             <input
               id="date"
               type="date"
@@ -125,15 +127,14 @@ function AdminDashboard() {
               onChange={e => e.target.value && setDate(e.target.value)}
               className="h-11 rounded-[10px] border border-[#C5D0CC] bg-linen px-3 text-sm font-medium"
             />
-            <button type="button" onClick={() => shiftDay(1)} aria-label="Next day"
+            <button type="button" onClick={() => shiftDay(1)} aria-label={t("Next day")}
               className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-[#C5D0CC] bg-linen hover:bg-celadon-soft">
               <ChevronRight size={16} aria-hidden="true" />
             </button>
             {!isToday && (
               <button type="button" onClick={() => setDate(today)}
                 className="h-11 rounded-[10px] px-3 text-sm font-semibold text-celadon-deep hover:bg-celadon-soft">
-                Today
-              </button>
+                {t("Today")}</button>
             )}
           </div>
           <div className="flex-1" />
@@ -142,24 +143,22 @@ function AdminDashboard() {
             onClick={() => router.push('/dashboard')}
             className="h-11 rounded-[10px] bg-celadon px-5 text-sm font-semibold text-white hover:bg-celadon-deep"
           >
-            New booking
-          </button>
+            {t("New booking")}</button>
         </div>
 
         <section className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-[34px] font-bold leading-[1.1] tracking-tight">{headline}</h1>
             <p className="mt-2 text-sm text-ink-soft">
-              Green cells are free. Bars are bookings, coloured by course.
-            </p>
+              {t("Green cells are free. Bars are bookings, coloured by course.")}</p>
           </div>
         </section>
 
-        {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+        {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{t(error)}</div>}
 
         <div className="flex flex-wrap items-start gap-5">
           <section
-            aria-label="Therapist schedule"
+            aria-label={t("Therapist schedule")}
             className="min-w-0 flex-[999_1_560px] overflow-hidden rounded-[14px] border border-line bg-linen"
           >
             {shopId && (
@@ -174,11 +173,11 @@ function AdminDashboard() {
             )}
           </section>
 
-          <aside aria-label="Arriving next" className="min-w-[280px] max-w-[360px] flex-[1_1_300px]">
-            <h2 className="mb-2 text-xl font-bold">Arriving next</h2>
+          <aside aria-label={t("Arriving next")} className="min-w-[280px] max-w-[360px] flex-[1_1_300px]">
+            <h2 className="mb-2 text-xl font-bold">{t("Arriving next")}</h2>
             {waiting.length === 0 ? (
               <p className="border-t border-line py-4 text-sm text-ink-soft">
-                No one is waiting to check in on {dateLabel}.
+                {t("No one is waiting to check in on")}{dateLabel}.
               </p>
             ) : (
               <ul>
@@ -193,10 +192,10 @@ function AdminDashboard() {
                         className="min-w-0 flex-1 text-left text-sm leading-snug"
                       >
                         <span className="block truncate font-semibold">
-                          {b.phoneNumber}{b.numberOfPeople > 1 ? `, ${b.numberOfPeople} guests` : ''}
+                          {b.phoneNumber}{b.numberOfPeople > 1 ? t(', {people} guests', { people: b.numberOfPeople }) : ''}
                         </span>
                         <span className="block truncate text-ink-soft">
-                          {therapistNames(b)}{late ? ', was due' : ''}
+                          {therapistNames(b)}{late ? t(', was due') : ''}
                         </span>
                       </button>
                       <button
@@ -204,16 +203,14 @@ function AdminDashboard() {
                         onClick={() => checkIn(b.bookingId)}
                         className="h-11 shrink-0 rounded-[10px] border border-celadon px-3.5 text-[13px] font-semibold text-celadon-deep hover:bg-celadon-soft"
                       >
-                        Check in
-                      </button>
+                        {t("Check in")}</button>
                     </li>
                   );
                 })}
               </ul>
             )}
             <p className="mt-3 text-[13px] leading-relaxed text-ink-soft">
-              Guests are checked in when they reach the front desk. Group bookings get therapists assigned automatically.
-            </p>
+              {t("Guests are checked in when they reach the front desk. Group bookings get therapists assigned automatically.")}</p>
           </aside>
         </div>
       </main>

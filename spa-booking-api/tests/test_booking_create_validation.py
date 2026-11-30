@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -21,6 +22,11 @@ def booking_payload(sample_shop, sample_courses, sample_therapists):
 
 
 @pytest.mark.parametrize('changes', [
+    {'phoneNumber': '123456789'},
+    {'phoneNumber': 'not a phone'},
+    {'bookingDate': '2030-1-1'},
+    {'bookingDate': '2030-02-30'},
+    {'startTime': '9:00'},
     {'numberOfPeople': 0},
     {'duration': 0},
     {'duration': 30},
@@ -35,6 +41,17 @@ def test_create_rejects_invalid_booking_data(client, booking_payload, changes):
     response = client.post('/api/bookings', json={**booking_payload, **changes})
     assert response.status_code == 400
     assert response.get_json()['error']['code'] == 'VALIDATION_ERROR'
+    assert Booking.query.count() == 0
+
+
+def test_create_rejects_elapsed_time_today(client, booking_payload, monkeypatch):
+    day = booking_payload['bookingDate']
+    fixed = datetime.fromisoformat(f'{day}T12:00:00').replace(tzinfo=ZoneInfo('Asia/Ho_Chi_Minh'))
+    monkeypatch.setattr('app.services.booking_service.booking_now', lambda: fixed, raising=False)
+
+    response = client.post('/api/bookings', json={**booking_payload, 'startTime': '10:00'})
+
+    assert response.status_code == 400
     assert Booking.query.count() == 0
 
 

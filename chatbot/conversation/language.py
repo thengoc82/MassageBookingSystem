@@ -1,0 +1,303 @@
+"""Customer language handling. Business values and tool arguments stay canonical."""
+
+import re
+import unicodedata
+
+
+def unaccent(text: str) -> str:
+    normalized = unicodedata.normalize("NFD", text.casefold().replace("đ", "d"))
+    return "".join(char for char in normalized if unicodedata.category(char) != "Mn")
+
+
+def detect_language(message: str) -> str | None:
+    """Return a language only when the customer's words give useful evidence."""
+    plain = unaccent(message)
+    if plain.strip(" .!?,") in {"co", "vang", "dong y", "xac nhan", "nu", "bat ky", "khong quan trong"}:
+        return "vi"
+    vi = len(re.findall(
+        r"\b(?:toi|minh|muon|dat lich|ngay mai|hom nay|chi nhanh|nhan vien|ky thuat vien|"
+        r"con cho|ranh|khong|nguoi|gio|phut|huy lich|doi lich|xin chao|cam on|"
+        r"giup|tam biet|tra cuu|dich vu|gia|sang mai|chieu mai)\b", plain
+    ))
+    en = len(re.findall(
+        r"\b(?:want|book|booking|appointment|tomorrow|today|therapist|available|"
+        r"branch|people|change|cancel|hello|thanks)\b", plain
+    ))
+    if vi > en and vi:
+        return "vi"
+    if en > vi and en:
+        return "en"
+    return None
+
+
+def canonicalize_vietnamese(message: str) -> str:
+    """Normalize common Vietnamese requests for the existing deterministic flow."""
+    plain = unaccent(message).strip()
+    if re.search(r"\b(?:doi|sua|thay doi)\b.*\b(?:lich|gio)\b", plain):
+        return "change my booking " + message
+    if re.search(r"\b(?:huy)\b.*\b(?:lich|dat)\b", plain):
+        return "cancel my booking " + message
+    if re.search(r"\b(?:chi nhanh|cua hang)\b.*\b(?:con cho|trong|ranh)\b", plain):
+        return "which branch has available slots? " + message
+    if re.search(r"\b(?:nhan vien|ky thuat vien)\b.*\b(?:ranh|trong|con cho)\b", plain):
+        return ("is any therapist available tomorrow? " if "ngay mai" in plain else "is any therapist available? ") + message
+    if re.search(r"\b(?:dat lich|dat cho)\b", plain):
+        result = "I want to book a massage"
+        if "ngay mai" in plain:
+            result += " tomorrow"
+        elif "hom nay" in plain:
+            result += " today"
+        people = re.search(r"\b(\d+)\s*nguoi\b", plain)
+        if people:
+            result += f" for {people.group(1)} people"
+        elif "hai nguoi" in plain:
+            result += " for two people"
+        clock = re.search(r"\b(?:luc\s*)?(\d{1,2})(?::(\d{2}))?\s*gio\b", plain)
+        if clock:
+            result += f" at {clock.group(1)}:{clock.group(2) or '00'}"
+        duration = re.search(r"\b(\d+)\s*phut\b", plain)
+        if duration:
+            result += f" {duration.group(1)} minutes"
+        return result + " " + message
+    if plain in {"chao", "xin chao"}:
+        return "hello"
+    if plain in {"tam biet", "chao tam biet"}:
+        return "goodbye"
+    if plain in {"giup", "giup toi", "ban lam duoc gi"}:
+        return "help"
+    if "tra cuu" in plain and "lich" in plain:
+        return "check my booking " + message
+    if re.search(r"\b(?:xem|liet ke|co nhung)\b.*\bdich vu\b", plain):
+        return "show services " + message
+    if "gia" in plain and ("bao nhieu" in plain or "dich vu" in plain):
+        return "what is the price of services? " + message
+    if plain in {"co", "vang", "dong y", "xac nhan"}:
+        return "yes"
+    if plain in {"khong", "huy", "thoi"}:
+        return "no"
+    if plain in {"quay lai", "tro lai"}:
+        return "go back"
+    if plain in {"bat dau lai", "lam lai"}:
+        return "start over"
+    result = message
+    english_hints = []
+    for source, target in (
+        ("ngay mai", "tomorrow"), ("sang mai", "tomorrow morning"),
+        ("chieu mai", "tomorrow afternoon"), ("hom nay", "today"),
+        ("buoi sang", "morning"), ("buoi chieu", "afternoon"),
+        ("buoi toi", "evening"), ("hai nguoi", "two people"),
+        ("mot nguoi", "one person"), ("phut", "minutes"),
+        ("luc", "at"), ("gio", "hour"),
+    ):
+        if re.search(rf"\b{source}\b", plain):
+            english_hints.append(target)
+    clock = re.search(r"\b(?:luc\s*)?(\d{1,2})(?::(\d{2}))?\s*(?:gio|h)\b", plain)
+    if clock:
+        english_hints.append(f"at {clock.group(1)}:{clock.group(2) or '00'}")
+    return result + (" " + " ".join(english_hints) if english_hints else "")
+
+
+VI_REPLIES = {
+    "Welcome! I'm your AI massage booking assistant. I can help you book a massage, check your booking, or answer questions. What would you like to do today?": "Xin chào! Tôi là trợ lý đặt lịch massage. Tôi có thể giúp bạn đặt lịch, tra cứu lịch hẹn hoặc trả lời câu hỏi. Hôm nay bạn cần hỗ trợ gì?",
+    "Goodbye! Have a relaxing day.": "Tạm biệt! Chúc bạn một ngày thư giãn.",
+    "What date would you like?": "Bạn muốn đặt vào ngày nào?",
+    "What duration would you like?": "Bạn muốn đặt trong bao lâu?",
+    "What start time would you like?": "Bạn muốn bắt đầu lúc mấy giờ?",
+    "What time would you prefer?": "Bạn muốn đặt vào giờ nào?",
+    "For how many people?": "Bạn muốn đặt cho mấy người?",
+    "What phone number should we use for the booking?": "Vui lòng cho biết số điện thoại để đặt lịch.",
+    "Which shop would you like?": "Bạn muốn đặt tại chi nhánh nào?",
+    "Which service would you like?": "Bạn muốn chọn dịch vụ nào?",
+    "Please enter a valid date: today, tomorrow, or YYYY-MM-DD.": "Vui lòng nhập ngày hợp lệ: hôm nay, ngày mai hoặc YYYY-MM-DD.",
+    "Please enter a valid time, such as 12pm or 23:00.": "Vui lòng nhập giờ hợp lệ, ví dụ 12:00 hoặc 23:00.",
+    "Please provide a booking phone number, for example 0901234567.": "Vui lòng cung cấp số điện thoại đặt lịch, ví dụ 0901234567.",
+    "Please confirm or cancel this booking.": "Vui lòng xác nhận hoặc hủy lịch hẹn này.",
+    "Please confirm these booking details or tell me what to change.": "Vui lòng xác nhận thông tin đặt lịch hoặc cho biết điều cần sửa.",
+    "Sure. What would you like to change?": "Được. Bạn muốn thay đổi thông tin nào?",
+    "I couldn't check shops right now. Your booking details are saved; please try again.": "Hiện chưa kiểm tra được chi nhánh. Thông tin đặt lịch của bạn vẫn được giữ; vui lòng thử lại.",
+    "I couldn't check services right now. Your booking details are saved; please try again.": "Hiện chưa kiểm tra được dịch vụ. Thông tin đặt lịch của bạn vẫn được giữ; vui lòng thử lại.",
+    "I couldn't check availability right now. Your booking details are saved; please try again.": "Hiện chưa kiểm tra được giờ trống. Thông tin đặt lịch của bạn vẫn được giữ; vui lòng thử lại.",
+    "I just need your phone number to check eligibility.": "Vui lòng cho biết số điện thoại để kiểm tra khả năng đặt lịch.",
+    "This phone number is eligible to book.": "Số điện thoại này có thể đặt lịch.",
+    "Sorry, this phone number is not eligible to book.": "Xin lỗi, số điện thoại này không thể đặt lịch.",
+    "Please share the booking phone number. Include the booking code if you have it.": "Vui lòng cho biết số điện thoại đặt lịch và mã đặt lịch nếu bạn có.",
+    "I couldn't find a matching booking for that phone number.": "Không tìm thấy lịch hẹn phù hợp với số điện thoại này.",
+    "An unexpected error occurred. Please try again later.": "Đã xảy ra lỗi. Vui lòng thử lại sau.",
+    "Your previous message is still being processed. Please try again.": "Tin nhắn trước của bạn vẫn đang được xử lý. Vui lòng thử lại.",
+    "Here's what I can do:\n- Book a massage (just tell me when and how many people)\n- Look up a booking by phone number (include the booking code if you have it)\n- Answer questions about our services\nWhat would you like to do?": "Tôi có thể giúp bạn:\n- Đặt lịch massage (cho tôi biết thời gian và số người)\n- Tra cứu lịch hẹn bằng số điện thoại (kèm mã đặt lịch nếu có)\n- Giải đáp thắc mắc về dịch vụ\nBạn muốn làm gì?",
+    "That booking is already confirmed. Tell me if you'd like to book another visit.": "Lịch hẹn đó đã được xác nhận. Hãy cho tôi biết nếu bạn muốn đặt lịch khác.",
+    "I couldn't refresh staff choices. Please try again.": "Không cập nhật được danh sách nhân viên. Vui lòng thử lại.",
+    "Please name a listed course or add-on to add.": "Vui lòng chọn một dịch vụ hoặc dịch vụ bổ sung trong danh sách.",
+    "That course is already selected. Choose a different course or add-on.": "Bạn đã chọn dịch vụ này. Vui lòng chọn dịch vụ khác.",
+    "Choose the main course duration first, then add another course or add-on.": "Hãy chọn thời lượng dịch vụ chính trước, rồi thêm dịch vụ khác nếu muốn.",
+    "That is an add-on. Choose a main course first; you can add it afterward.": "Đây là dịch vụ bổ sung. Hãy chọn dịch vụ chính trước, rồi thêm dịch vụ này sau.",
+    "Please choose any staff member, an offered gender, or a listed staff member by name or ID.": "Vui lòng chọn bất kỳ nhân viên nào, giới tính được hỗ trợ, hoặc nhân viên trong danh sách theo tên hay mã.",
+    "No staff member of that gender is available at this time.": "Không có nhân viên theo giới tính bạn chọn còn trống vào giờ này.",
+    "More than one available staff member matches. Please use a full name or ID.": "Có nhiều nhân viên phù hợp. Vui lòng dùng tên đầy đủ hoặc mã nhân viên.",
+    "That staff member is not available at the selected time.": "Nhân viên đó không còn trống vào giờ đã chọn.",
+    "I couldn't check that staff choice right now. Please try again.": "Hiện chưa kiểm tra được nhân viên đã chọn. Vui lòng thử lại.",
+    "I couldn't recheck that time right now. Please confirm again in a moment.": "Hiện chưa kiểm tra lại được giờ này. Vui lòng xác nhận lại sau ít phút.",
+    "I couldn't verify the slot. Please try confirming again.": "Chưa xác minh được giờ trống. Vui lòng xác nhận lại.",
+    "The booking was not completed, and I couldn't refresh availability. Please ask me to check times again.": "Chưa hoàn tất đặt lịch và chưa cập nhật được giờ trống. Vui lòng yêu cầu tôi kiểm tra lại giờ.",
+    "The booking was not completed. I couldn't refresh availability; please try again.": "Chưa hoàn tất đặt lịch. Không cập nhật được giờ trống; vui lòng thử lại.",
+    "The booking was not completed. Please review the details before trying again.": "Chưa hoàn tất đặt lịch. Vui lòng kiểm tra thông tin trước khi thử lại.",
+    "I couldn't verify the booking result. Please check your booking by phone before trying again.": "Chưa xác minh được kết quả đặt lịch. Vui lòng tra cứu bằng số điện thoại trước khi thử lại.",
+    "That date has passed. What date would you like instead?": "Ngày đó đã qua. Bạn muốn chọn ngày nào khác?",
+    "No booking change was submitted.": "Chưa gửi yêu cầu đổi lịch.",
+    "Please confirm or decline this booking change.": "Vui lòng xác nhận hoặc từ chối thay đổi lịch hẹn.",
+    "I couldn't verify the booking change. Please check its status before trying again.": "Chưa xác minh được việc đổi lịch. Vui lòng kiểm tra trạng thái trước khi thử lại.",
+    "I couldn't send a verification code right now. Please try again later.": "Hiện chưa gửi được mã xác minh. Vui lòng thử lại sau.",
+    "I couldn't find a matching booking for this verified phone. Check the booking code.": "Không tìm thấy lịch hẹn phù hợp với số điện thoại đã xác minh. Vui lòng kiểm tra mã đặt lịch.",
+    "That verification code was invalid or expired. Please ask me to check the booking again.": "Mã xác minh không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu tôi tra cứu lại lịch hẹn.",
+    "I couldn't verify that live shop information right now. Please try again shortly.": "Hiện chưa xác minh được thông tin chi nhánh. Vui lòng thử lại sau ít phút.",
+    "I don't have a knowledge base configured, so I can't answer that yet.": "Tôi chưa có dữ liệu để trả lời câu hỏi này.",
+    "I couldn't search our knowledge base right now. Please try again shortly.": "Hiện chưa tra cứu được thông tin. Vui lòng thử lại sau ít phút.",
+    "I couldn't find a reliable answer in our knowledge base. Please ask the shop directly.": "Tôi chưa tìm thấy câu trả lời đáng tin cậy. Vui lòng hỏi trực tiếp chi nhánh.",
+    "I can't verify treatment effects or personal medical suitability from our knowledge base. Please consult a qualified clinician.": "Tôi không thể xác minh hiệu quả điều trị hoặc mức độ phù hợp với sức khỏe của bạn. Vui lòng hỏi chuyên gia y tế.",
+    "Sure, let's start over. ": "Được, chúng ta bắt đầu lại. ",
+    "For your booking: ": "Về lịch hẹn của bạn: ",
+    "According to our knowledge base: ": "Theo thông tin hiện có: ",
+    "Source: ": "Nguồn: ",
+}
+
+VI_REPLIES.update({
+    "Let's find a shop. ": "Hãy chọn chi nhánh. ",
+    "I need a shop first. ": "Trước tiên, vui lòng chọn chi nhánh. ",
+    "I need a service first. ": "Trước tiên, vui lòng chọn dịch vụ. ",
+    "Here are our shops:\n": "Các chi nhánh hiện có:\n",
+    "Here are the services:\n": "Các dịch vụ hiện có:\n",
+    "Which one would you like?": "Bạn muốn chọn mục nào?",
+    "Choose a main course first; you can add other courses or add-ons afterward.": "Hãy chọn dịch vụ chính trước; sau đó bạn có thể thêm dịch vụ khác.",
+    "main course": "dịch vụ chính",
+    "optional add-on": "dịch vụ bổ sung",
+    "I still need: ": "Tôi còn cần: ",
+    "To find a slot, I need: ": "Để tìm giờ trống, tôi cần: ",
+    "Nearby available times: ": "Các giờ còn trống gần đó: ",
+    "Choose one or suggest another time.": "Hãy chọn một giờ hoặc đề xuất giờ khác.",
+    "Other available times: ": "Các giờ trống khác: ",
+    "Would another time or date work?": "Bạn có thể chọn giờ hoặc ngày khác không?",
+    "Which works for you?": "Giờ nào phù hợp với bạn?",
+    "Please choose another date.": "Vui lòng chọn ngày khác.",
+    "Shall I book it?": "Tôi xác nhận đặt lịch nhé?",
+    "Shall I submit this change?": "Tôi gửi yêu cầu thay đổi này nhé?",
+    "Please correct the details before confirming again.": "Vui lòng sửa thông tin trước khi xác nhận lại.",
+    "Assigned staff member: ": "Nhân viên được phân: ",
+    "Assigned staff members: ": "Các nhân viên được phân: ",
+    "Booking ID: ": "Mã nội bộ lịch hẹn: ",
+    "Status: ": "Trạng thái: ",
+    "Booked.": "Đã đặt lịch.",
+    "CheckedIn.": "Đã nhận khách.",
+    "CheckedOut.": "Đã hoàn tất.",
+    "Cancelled.": "Đã hủy.",
+    "The booking was not cancelled: ": "Chưa hủy được lịch hẹn: ",
+    "The booking was not updated: ": "Chưa cập nhật được lịch hẹn: ",
+    "Please confirm changing booking ": "Vui lòng xác nhận đổi lịch hẹn ",
+    "Please confirm cancellation of booking ": "Vui lòng xác nhận hủy lịch hẹn ",
+    " is no longer available.": " đã hết chỗ.",
+    " is unavailable.": " không còn trống.",
+    "Flask confirmed booking ": "Đã xác nhận lịch hẹn ",
+    " was cancelled.": " đã được hủy.",
+    " was updated.": " đã được cập nhật.",
+    "I'm not sure I understand. You can ask me things like:\n- 'Book a massage for 2 people tomorrow at 3pm'\n- 'Show me shops'\n- 'Help'\n- 'Goodbye'\nWhat would you like to do?": "Tôi chưa hiểu ý bạn. Bạn có thể hỏi, chẳng hạn:\n- 'Đặt massage cho 2 người vào 15:00 ngày mai'\n- 'Cho tôi xem các chi nhánh'\n- 'Giúp tôi'\nBạn muốn làm gì?",
+    "Booking not submitted. Choose a time to continue.": "Chưa gửi yêu cầu đặt lịch. Vui lòng chọn giờ để tiếp tục.",
+    "Choose an exact option for ": "Vui lòng chọn một thời lượng cụ thể cho ",
+    "Flask confirmed your booking. Code: ": "Đã xác nhận lịch hẹn. Mã: ",
+    "For local development, the six-digit verification code is in the Flask API terminal. Please reply with it.": "Trong môi trường phát triển, mã xác minh sáu chữ số nằm trong cửa sổ Flask API. Vui lòng nhập mã đó.",
+    "I couldn't check that booking right now. Please ask me to check again.": "Hiện chưa kiểm tra được lịch hẹn đó. Vui lòng yêu cầu tôi kiểm tra lại.",
+    "I couldn't find a current bookable price for that service at ": "Không tìm thấy giá hiện tại có thể đặt cho dịch vụ đó tại ",
+    "I couldn't find a time matching ": "Không tìm thấy giờ phù hợp với ",
+    "I couldn't find any shops available right now.": "Hiện không tìm thấy chi nhánh nào có thể đặt lịch.",
+    "I couldn't find that service.": "Không tìm thấy dịch vụ đó.",
+    "I couldn't find that shop.": "Không tìm thấy chi nhánh đó.",
+    "I couldn't verify a shop for that question right now.": "Hiện chưa xác minh được chi nhánh liên quan đến câu hỏi đó.",
+    "I couldn't verify that booking yet. Please contact the shop before trying to book the same visit again.": "Chưa xác minh được lịch hẹn đó. Vui lòng liên hệ chi nhánh trước khi đặt lại cùng lịch.",
+    "I couldn't verify whether your booking was created. Please ask me to check your booking by phone before trying again.": "Chưa xác minh được lịch hẹn đã tạo hay chưa. Hãy tra cứu bằng số điện thoại trước khi thử lại.",
+    "I found a booking matching those details, but I can't tell whether the timed-out request created it. Please use the booking code below or contact the shop before trying to book again.": "Tôi tìm thấy lịch hẹn phù hợp, nhưng chưa thể xác định yêu cầu hết thời gian chờ có tạo lịch này hay không. Hãy dùng mã bên dưới hoặc liên hệ chi nhánh trước khi đặt lại.",
+    "No main courses are bookable at that shop right now.": "Hiện chi nhánh đó không có dịch vụ chính nào có thể đặt.",
+    "Okay, choose a different time.": "Được, hãy chọn giờ khác.",
+    "Phone verification expired. Please ask me to check the booking again.": "Xác minh số điện thoại đã hết hạn. Vui lòng yêu cầu tôi tra cứu lại lịch hẹn.",
+    "Please check whether that booking was created before starting another. You can ask me to check your booking by phone.": "Vui lòng kiểm tra lịch hẹn đó đã được tạo hay chưa trước khi đặt lại. Tôi có thể tra cứu bằng số điện thoại.",
+    "Please choose an available time first.": "Vui lòng chọn giờ còn trống trước.",
+    "Please choose an available time or another date.": "Vui lòng chọn giờ còn trống hoặc ngày khác.",
+    "Please choose the booking code to ": "Vui lòng chọn mã đặt lịch để ",
+    "Please confirm cancellation of booking ": "Vui lòng xác nhận hủy lịch hẹn ",
+    "Please confirm changing booking ": "Vui lòng xác nhận đổi lịch hẹn ",
+    "Please confirm or cancel the pending action.": "Vui lòng xác nhận hoặc hủy yêu cầu đang chờ.",
+    "Please reply with the six-digit verification code sent to that phone.": "Vui lòng nhập mã xác minh sáu chữ số đã gửi đến số điện thoại đó.",
+    "Please use a number greater than zero.": "Vui lòng nhập số lớn hơn không.",
+    "Sorry, I couldn't check eligibility. ": "Xin lỗi, tôi chưa kiểm tra được điều kiện đặt lịch. ",
+    "Sorry, I couldn't fetch the courses. ": "Xin lỗi, tôi chưa tải được dịch vụ. ",
+    "Sorry, I couldn't fetch the shops right now. ": "Xin lỗi, hiện chưa tải được chi nhánh. ",
+    "Sorry, I couldn't find slots. ": "Xin lỗi, tôi chưa tìm được giờ trống. ",
+    "Sorry, I couldn't look that up. ": "Xin lỗi, tôi chưa tra cứu được thông tin đó. ",
+    "Tell me the new date or exact start time. For course, duration, or therapist changes, use the verified booking edit form.": "Hãy cho tôi biết ngày hoặc giờ bắt đầu mới. Để đổi dịch vụ, thời lượng hoặc nhân viên, hãy dùng biểu mẫu đổi lịch đã xác minh.",
+    "That could match more than one service.": "Có nhiều dịch vụ phù hợp với lựa chọn này.",
+    "That could match more than one shop.": "Có nhiều chi nhánh phù hợp với lựa chọn này.",
+    "That duration isn't available. ": "Thời lượng đó không có sẵn. ",
+    "That staff member is unavailable at the selected time.": "Nhân viên đã chọn không còn trống vào giờ này.",
+    "That time is no longer available.": "Giờ đó đã hết chỗ.",
+    "The booking was not created. Flask rejected the request: ": "Chưa tạo được lịch hẹn. Hệ thống từ chối yêu cầu: ",
+    "The current listing shows ": "Danh sách hiện tại cho thấy ",
+    "The selected slot could not be booked.": "Không thể đặt giờ đã chọn.",
+    "What duration would you like for ": "Bạn muốn chọn thời lượng nào cho ",
+    "What phone number should we use?": "Vui lòng cho biết số điện thoại.",
+    "What time or date would you prefer?": "Bạn muốn chọn ngày hoặc giờ nào?",
+    "Which of those available times works for you?": "Giờ trống nào phù hợp với bạn?",
+    "Which shop do you mean? Available shops: ": "Bạn muốn chọn chi nhánh nào? Các chi nhánh hiện có: ",
+    "Your selected courses total ": "Tổng thời lượng dịch vụ đã chọn là ",
+})
+
+
+def localize_reply(message: str, locale: str) -> str:
+    if locale != "vi":
+        return message
+    if message in VI_REPLIES:
+        return VI_REPLIES[message]
+    validation = re.fullmatch(r"The booking was not created: (.+) Please correct the details before confirming again\.", message)
+    if validation:
+        reason = unaccent(validation.group(1))
+        if "phone" in reason:
+            detail = "Số điện thoại không hợp lệ."
+        elif "date" in reason:
+            detail = "Ngày đặt lịch không hợp lệ."
+        elif "duration" in reason or "course" in reason or "service" in reason:
+            detail = "Vui lòng kiểm tra dịch vụ và thời lượng đã chọn."
+        elif "therapist" in reason or "staff" in reason:
+            detail = "Nhân viên đã chọn không còn phù hợp hoặc không còn trống lịch."
+        elif "people" in reason or "guest" in reason:
+            detail = "Số khách không hợp lệ."
+        else:
+            detail = "Vui lòng kiểm tra thông tin đặt lịch."
+        return f"Chưa tạo được lịch hẹn. {detail} Vui lòng sửa thông tin trước khi xác nhận lại."
+    slot_offer = re.fullmatch(r"(\d{2}:\d{2}) on (\d{4}-\d{2}-\d{2}) is available for (\d+) people and (\d+) minutes\. Confirm this slot\?", message)
+    if slot_offer:
+        start, day, people, minutes = slot_offer.groups()
+        return f"Giờ {start} ngày {day} còn trống cho {people} người trong {minutes} phút. Bạn xác nhận giờ này nhé?"
+    staff_offer = re.fullmatch(r"For (\d{2}:\d{2}), would you prefer any staff member, (.+), or one of: (.+)\?", message)
+    if staff_offer:
+        start, genders, names = staff_offer.groups()
+        genders = genders.replace("Female", "nữ").replace("Male", "nam")
+        return f"Lúc {start}, bạn muốn chọn nhân viên bất kỳ, nhân viên {genders}, hay một trong các nhân viên sau: {names}?"
+    if message.startswith("Please confirm booking: "):
+        result = message.replace("Please confirm booking: ", "Vui lòng xác nhận lịch hẹn: ", 1)
+        for source, target in (
+            (" at ", " tại "), (" on ", " ngày "), (" for ", " cho "),
+            (" people, ", " người, "), (" minutes, ", " phút, "),
+            ("total ", "tổng tiền "), ("staff member ", "nhân viên "),
+            ("phone ", "số điện thoại "), (" min", " phút"),
+        ):
+            result = result.replace(source, target)
+        return result.replace("Shall I book it?", "Tôi xác nhận đặt lịch nhé?")
+    slot_absent = re.fullmatch(r"No slots are available on (\d{4}-\d{2}-\d{2}) for (\d+) people\. Please choose another date\.", message)
+    if slot_absent:
+        day, people = slot_absent.groups()
+        return f"Không có giờ trống ngày {day} cho {people} người. Vui lòng chọn ngày khác."
+    preferred = re.fullmatch(r"Available (morning|afternoon|evening|tonight) times: (.+)\. Which works for you\?", message)
+    if preferred:
+        part, times = preferred.groups()
+        labels = {"morning": "buổi sáng", "afternoon": "buổi chiều", "evening": "buổi tối", "tonight": "tối nay"}
+        return f"Các giờ còn trống {labels[part]}: {times}. Giờ nào phù hợp với bạn?"
+    result = message
+    for english, vietnamese in sorted(VI_REPLIES.items(), key=lambda item: -len(item[0])):
+        result = result.replace(english, vietnamese)
+    return result

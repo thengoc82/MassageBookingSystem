@@ -35,7 +35,9 @@ class OpenAILLMService(LLMService):
                     "If they do not establish the answer, say that the information is not verified. "
                     "Do not invent medical effects, business policies, service details, prices, "
                     "live availability, booking status, or booking confirmations. "
-                    "Those live booking facts come only from the booking API. Be concise."
+                    "Those live booking facts come only from the booking API. "
+                    "Reply in the customer's question language (Vietnamese or English), "
+                    "including when Vietnamese is written without diacritics. Be concise."
                 )},
                 {"role": "user", "content": json.dumps(
                     {"question": question, "excerpts": excerpts}, ensure_ascii=False

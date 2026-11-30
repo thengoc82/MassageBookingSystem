@@ -110,6 +110,14 @@ class ConversationState(BaseModel):
             "time_preference": ctx.time_preference,
             "phone": ctx.phone_number,
             "booking_code": ctx.booking_code,
+            "status": "Booked" if stage == "complete" else None,
+            "total_price": (
+                sum(item["price"] for item in ctx.selected_course_options) * ctx.number_of_people
+                if ctx.number_of_people and ctx.selected_course_options
+                and all(isinstance(item.get("price"), int) for item in ctx.selected_course_options)
+                else ctx.primary_price * ctx.number_of_people
+                if ctx.number_of_people and ctx.primary_price is not None else None
+            ),
         }
         missing = [
             label for label, value in (
