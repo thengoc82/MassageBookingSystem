@@ -23,6 +23,7 @@ from chatbot.conversation.booking_details import (
     preference_rank,
     validated_llm_details,
 )
+from chatbot.conversation.alternatives import find_alternatives
 from chatbot.conversation.intent_extractor import IntentExtractor
 from chatbot.conversation.language import canonicalize_vietnamese, detect_language, localize_reply, unaccent
 from chatbot.conversation.planner import Planner
@@ -53,6 +54,7 @@ from chatbot.models import (
     ModifyBookingRequest,
     SearchAvailableSlotsRequest,
     SearchAvailableSlotsResponse,
+    SearchBookingSlotsRequest,
     SearchCoursesRequest,
     SearchCoursesResponse,
     SearchShopsRequest,
@@ -74,6 +76,7 @@ from chatbot.tools.search_tools import (
     GetTherapistsTool,
     LookupBookingTool,
     SearchAvailableSlotsTool,
+    SearchBookingSlotsTool,
     SearchCoursesTool,
     SearchShopsTool,
 )
@@ -444,6 +447,7 @@ class ChatEndpoint:
         self._tool_registry.register(
             "searchAvailableSlots", SearchAvailableSlotsTool(self._http_client)
         )
+        self._tool_registry.register("searchBookingSlots", SearchBookingSlotsTool(self._http_client))
         self._tool_registry.register("getTherapists", GetTherapistsTool(self._http_client))
         self._tool_registry.register("lookupBooking", LookupBookingTool(self._http_client))
         self._tool_registry.register("checkEligibility", CheckEligibilityTool(self._http_client))
@@ -586,6 +590,8 @@ class ChatEndpoint:
                 if state.lookup_pending_phone and re.fullmatch(r"\s*\d{6}\s*", message):
                     response = await self._verify_lookup_code(message.strip(), state, conversation, metrics)
                 elif (classified.intent in {IntentType.CANCEL_BOOKING, IntentType.MODIFY_BOOKING}
+                      and not (state.management_action == "modify"
+                               and classified.intent == IntentType.MODIFY_BOOKING)
                       and state.phase != ConversationPhase.CONFIRMING_ACTION
                       and not (classified.intent == IntentType.MODIFY_BOOKING
                                and state.phase in {
@@ -612,6 +618,8 @@ class ChatEndpoint:
                     response = IntentResponse(False, msg, state, conversation)
                 else:
                     response = await self._handle_management_reply(message, state, conversation, session)
+                    if response is None:
+                        response = await self._handle_alternative_reply(message, state, conversation)
                     if response is None:
                         response = await self._handle_extra_course_reply(message, state, conversation)
                     if response is None:
@@ -993,7 +1001,7 @@ class ChatEndpoint:
                 item.startTime.strftime("%H:%M") for item in self._available_slots(state)
             }:
                 state.slot_confirmed = False
-                return self._suggest_slot_reply(state, conversation, "That time is no longer available.")
+                return await self._recommend_alternatives(state, conversation, "That time is no longer available.")
             state.phase = ConversationPhase.SELECTING_THERAPIST
             return self._offer_therapist_choice(state, conversation)
 
@@ -1339,6 +1347,7 @@ class ChatEndpoint:
     ) -> IntentResponse:
         state.offered_slot_time = None
         state.slot_confirmed = False
+        state.suggested_alternatives = []
         preferred = state.booking_context.start_time or "00:00"
         alternatives = self._nearby_slots(state, preferred, excluded)
         state.suggested_slot_times = alternatives
@@ -1348,9 +1357,8 @@ class ChatEndpoint:
         else:
             ctx = state.booking_context
             msg = (
-                f"{prefix} No slots are available on {ctx.date} for "
-                f"{ctx.number_of_people} people. "
-                "Please choose another date."
+                f"{prefix} I couldn't find an eligible slot for these booking details "
+                f"at {ctx.shop_name} on {ctx.date}. Please choose another date or change a preference."
             )
         conversation.add_message("assistant", msg)
         return IntentResponse(True, msg, state, conversation)
@@ -1361,13 +1369,127 @@ class ChatEndpoint:
         state.offered_slot_time = selected
         state.slot_confirmed = False
         state.suggested_slot_times = []
+        state.suggested_alternatives = []
         ctx = state.booking_context
+        staff_suffix = ""
+        if ctx.therapist_preference_type == "specific":
+            try:
+                result = SearchAvailableSlotsResponse.model_validate(state.last_tool_result)
+                staff = next((item.name for item in result.therapists or []
+                              if item.therapistId == ctx.therapist_preference_value), None)
+                staff_suffix = f", with {staff}" if staff else ""
+            except ValueError:
+                pass
         msg = (
-            f"{selected} on {ctx.date} is available for {ctx.number_of_people} "
-            f"people and {ctx.duration} minutes. Confirm this slot?"
+            f"{ctx.course_name} at {ctx.shop_name}: {selected} on {ctx.date} "
+            f"is available for {ctx.number_of_people} people and {ctx.duration} minutes"
+            f"{staff_suffix}. Confirm this slot?"
         )
         conversation.add_message("assistant", msg)
         return IntentResponse(True, msg, state, conversation)
+
+    async def _recommend_alternatives(
+        self, state: ConversationState, conversation: Conversation, reason: str,
+    ) -> IntentResponse:
+        """Display Flask-verified options without changing the customer's draft."""
+        try:
+            current = SearchAvailableSlotsResponse.model_validate(state.last_tool_result)
+            if not current.success:
+                msg = "I couldn't verify availability right now. Please try again."
+                conversation.add_message("assistant", msg)
+                return IntentResponse(False, msg, state, conversation)
+            options = await find_alternatives(state.booking_context, current, self._tool_registry)
+        except (ValueError, TypeError):
+            options = []
+        if not options:
+            return self._suggest_slot_reply(state, conversation, reason)
+        state.offered_slot_time = None
+        state.slot_confirmed = False
+        state.suggested_slot_times = []
+        state.suggested_alternatives = options
+        lines = []
+        for index, item in enumerate(options, 1):
+            changes = "; ".join(item.tradeoffs) if item.tradeoffs else "same booking details; different time"
+            lines.append(
+                f"{index}. {item.start_time} on {item.date}, {item.shop_name}, "
+                f"{item.course_name}, {item.duration} minutes, {item.number_of_people} "
+                f"{'guest' if item.number_of_people == 1 else 'guests'}, "
+                f"{item.price:,} VND per guest "
+                f"({changes})"
+            )
+        msg = (
+            f"{reason} These choices were available when checked, but may change:\n"
+            + "\n".join(lines)
+            + "\nChoose an option number. I will recheck it before asking you to confirm."
+        )
+        conversation.add_message("assistant", msg)
+        return IntentResponse(True, msg, state, conversation)
+
+    async def _handle_alternative_reply(
+        self, message: str, state: ConversationState, conversation: Conversation,
+    ) -> IntentResponse | None:
+        if state.phase != ConversationPhase.SEARCHING_SLOTS or not state.suggested_alternatives:
+            return None
+        reply = message.casefold().strip().strip(".!?")
+        choice = re.fullmatch(r"(?:option\s*)?([1-3])", reply)
+        ordinal = re.fullmatch(r"(?:the\s+)?(first|second|third)(?:\s+(?:one|option))?", reply)
+        index = int(choice.group(1)) - 1 if choice else (
+            {"first": 0, "second": 1, "third": 2}[ordinal.group(1)] if ordinal else None
+        )
+        if index is None:
+            if _is_affirmative_reply(reply):
+                msg = "Please choose an option number so I can recheck the exact choice."
+                conversation.add_message("assistant", msg)
+                return IntentResponse(False, msg, state, conversation)
+            return None
+        if index >= len(state.suggested_alternatives):
+            msg = "That option wasn't listed. Please choose one of the option numbers shown."
+            conversation.add_message("assistant", msg)
+            return IntentResponse(False, msg, state, conversation)
+        option = state.suggested_alternatives[index]
+        old_context = state.booking_context.model_copy(deep=True)
+        state.invalidate_availability()
+        ctx = state.booking_context
+        state.select_shop(option.shop_id, option.shop_name)
+        ctx.course_id, ctx.course_name = option.course_id, option.course_name
+        ctx.course_duration_options = [option.duration]
+        ctx.catalog_courses = [CourseInfo(
+            courseId=option.course_id, courseName=option.course_name,
+            durations=[{"duration": option.duration, "price": option.price}],
+            courseType="main", status="Active",
+        ).model_dump(mode="json")]
+        ctx.selected_course_options = [{
+            "courseId": option.course_id, "courseName": option.course_name,
+            "courseType": "main", "duration": option.duration, "price": option.price,
+        }]
+        ctx.addon_ids = []
+        ctx.primary_price = option.price
+        ctx.duration, ctx.date = option.duration, option.date
+        ctx.start_time, ctx.time_preference = option.start_time, None
+        ctx.number_of_people = option.number_of_people
+        if option.therapist_id:
+            ctx.therapist_id = option.therapist_id
+            ctx.therapist_preference_type = "specific"
+            ctx.therapist_preference_value = option.therapist_id
+        elif option.number_of_people != old_context.number_of_people or option.shop_id != old_context.shop_id:
+            ctx.therapist_id = ctx.therapist_preference_type = ctx.therapist_preference_value = None
+        try:
+            fresh = await self._fetch_available_slots(state)
+        except ChatbotError:
+            state.booking_context = old_context
+            msg = "I couldn't recheck that option. Please ask me to check availability again."
+            conversation.add_message("assistant", msg)
+            return IntentResponse(False, msg, state, conversation)
+        state.last_tool_result = fresh.model_dump(mode="json")
+        if not fresh.success or option.start_time not in {
+            slot.startTime.strftime("%H:%M") for slot in self._available_slots(state)
+        }:
+            state.booking_context = old_context
+            state.invalidate_availability()
+            msg = "That option is no longer available. Please ask me to check availability again."
+            conversation.add_message("assistant", msg)
+            return IntentResponse(False, msg, state, conversation)
+        return self._offer_slot_reply(state, conversation, option.start_time)
 
     async def _handle_slot_reply(
         self, message: str, state: ConversationState, conversation: Conversation
@@ -1395,7 +1517,7 @@ class ChatEndpoint:
             if chosen not in {
                 slot.startTime.strftime("%H:%M") for slot in self._available_slots(state)
             }:
-                return self._suggest_slot_reply(
+                return await self._recommend_alternatives(
                     state, conversation, "That time is no longer available."
                 )
             state.booking_context.start_time = chosen
@@ -1570,7 +1692,7 @@ class ChatEndpoint:
         }:
             state.phase = ConversationPhase.SEARCHING_SLOTS
             state.slot_confirmed = False
-            return self._suggest_slot_reply(state, conversation, "That staff member is unavailable at the selected time.")
+            return await self._recommend_alternatives(state, conversation, "That staff member is unavailable at the selected time.")
         state.phase = ConversationPhase.COLLECTING_PHONE
         if ctx.phone_number:
             return self._prepare_booking_confirmation(state, conversation)
@@ -1706,7 +1828,7 @@ class ChatEndpoint:
         }:
             state.pending_action = None
             state.phase = ConversationPhase.SEARCHING_SLOTS
-            return self._suggest_slot_reply(
+            return await self._recommend_alternatives(
                 state, conversation, f"{selected} is no longer available."
             )
 
@@ -1738,7 +1860,7 @@ class ChatEndpoint:
                     msg = "The booking was not completed. I couldn't refresh availability; please try again."
                     conversation.add_message("assistant", msg)
                     return IntentResponse(False, msg, state, conversation)
-                return self._suggest_slot_reply(
+                return await self._recommend_alternatives(
                     state, conversation, "The selected slot could not be booked."
                 )
             if error.code in {
@@ -2204,17 +2326,10 @@ class ChatEndpoint:
                     f"{', '.join(matching)}. Which works for you?"
                 )
             else:
-                alternatives = sorted((
-                    slot.startTime.strftime("%H:%M") for slot in self._available_slots(state)
-                ), key=lambda value: preference_rank(value, ctx.time_preference))[:3]
-                state.suggested_slot_times = alternatives
-                msg = (
-                    f"I couldn't find a time matching {ctx.time_preference.split(':', 1)[0]} "
-                    f"on {ctx.date}."
+                return await self._recommend_alternatives(
+                    state, conversation,
+                    f"I couldn't find a time matching {ctx.time_preference.split(':', 1)[0]} on {ctx.date}.",
                 )
-                if alternatives:
-                    msg += f" Other available times: {', '.join(alternatives)}."
-                msg += " Would another time or date work?"
             conversation.add_message("assistant", msg)
             return IntentResponse(True, msg, state, conversation)
         available_times = {
@@ -2222,7 +2337,7 @@ class ChatEndpoint:
         }
         if preferred in available_times:
             return self._offer_slot_reply(state, conversation, preferred)
-        return self._suggest_slot_reply(
+        return await self._recommend_alternatives(
             state, conversation, f"{preferred} is unavailable."
         )
 
@@ -2294,8 +2409,59 @@ class ChatEndpoint:
         state.management_action = "cancel" if intent == IntentType.CANCEL_BOOKING else "modify"
         state.management_booking_id = None
         state.management_booking_code = None
+        state.management_booking_date = None
+        state.management_booking_start_time = None
+        state.management_proposed_date = None
+        state.management_suggested_slot_times = []
         state.phase = ConversationPhase.LOOKING_UP_BOOKING
         return await self._run_lookup_booking(message, state, conversation, metrics)
+
+    async def _check_management_slot(
+        self, state: ConversationState, target_date: str,
+    ) -> SearchAvailableSlotsResponse | None:
+        """Flask excludes the authorized booking's own reservation from this check."""
+        assert self._tool_registry is not None
+        try:
+            tool = self._tool_registry.get("searchBookingSlots")
+        except KeyError:
+            return None
+        if not tool or not state.lookup_access_token or not state.management_booking_id:
+            return None
+        try:
+            result = await tool.execute(SearchBookingSlotsRequest(
+                bookingId=state.management_booking_id,
+                date=date.fromisoformat(target_date),
+                accessToken=state.lookup_access_token,
+            ))
+        except (ChatbotError, ValueError):
+            return None
+        return result if result.success else None
+
+    def _management_unavailable_reply(
+        self, state: ConversationState, conversation: Conversation,
+        target_date: str, target_time: str, result: SearchAvailableSlotsResponse,
+    ) -> IntentResponse:
+        state.pending_action = None
+        state.phase = ConversationPhase.LOOKING_UP_BOOKING
+        state.management_proposed_date = target_date
+        state.management_suggested_slot_times = sorted({
+            slot.startTime.strftime("%H:%M") for slot in result.data
+            if slot.startTime.strftime("%H:%M") != target_time
+        }, key=lambda value: (
+            abs((time.fromisoformat(value).hour * 60 + time.fromisoformat(value).minute)
+                - (time.fromisoformat(target_time).hour * 60 + time.fromisoformat(target_time).minute)),
+            value,
+        ))[:3]
+        if state.management_suggested_slot_times:
+            choices = ", ".join(f"{index}. {value}" for index, value in
+                                enumerate(state.management_suggested_slot_times, 1))
+            msg = (f"{target_time} is unavailable for this booking on {target_date}. "
+                   f"Verified nearby times: {choices}. Choose an option number or another date/time.")
+        else:
+            msg = (f"{target_time} is unavailable for this booking on {target_date}. "
+                   "Please choose another date or time.")
+        conversation.add_message("assistant", msg)
+        return IntentResponse(True, msg, state, conversation)
 
     async def _handle_management_reply(
         self, message: str, state: ConversationState, conversation: Conversation,
@@ -2322,6 +2488,21 @@ class ChatEndpoint:
                 msg = "Please confirm or decline this booking change."
                 conversation.add_message("assistant", msg)
                 return IntentResponse(False, msg, state, conversation)
+            if state.pending_action.tool_name == "modifyBooking":
+                arguments = state.pending_action.arguments
+                target_date = arguments.get("bookingDate") or state.management_booking_date
+                target_time = arguments.get("startTime") or state.management_booking_start_time
+                if target_time:
+                    target_time = time.fromisoformat(target_time).strftime("%H:%M")
+                fresh = await self._check_management_slot(state, target_date) if target_date and target_time else None
+                if fresh is None:
+                    msg = "I couldn't recheck that booking change. Please confirm again later."
+                    conversation.add_message("assistant", msg)
+                    return IntentResponse(False, msg, state, conversation)
+                if target_time not in {slot.startTime.strftime("%H:%M") for slot in fresh.data}:
+                    return self._management_unavailable_reply(
+                        state, conversation, target_date, target_time, fresh,
+                    )
             assert self._tool_registry is not None
             orchestrator = self._tool_orchestrator or ToolOrchestrator(self._tool_registry)
             action = state.management_action
@@ -2379,6 +2560,24 @@ class ChatEndpoint:
         if state.management_action != "modify":
             return None
         changes = extract_booking_details(message)
+        reply = message.casefold().strip().strip(".!?")
+        if state.management_suggested_slot_times:
+            choice = re.fullmatch(r"(?:option\s*)?([1-3])", reply)
+            ordinal = re.fullmatch(r"(?:the\s+)?(first|second|third)(?:\s+(?:one|option))?", reply)
+            index = int(choice.group(1)) - 1 if choice else (
+                {"first": 0, "second": 1, "third": 2}[ordinal.group(1)] if ordinal else None
+            )
+            if index is not None:
+                if index >= len(state.management_suggested_slot_times):
+                    msg = "That option wasn't listed. Please choose one of the option numbers shown."
+                    conversation.add_message("assistant", msg)
+                    return IntentResponse(False, msg, state, conversation)
+                changes = {"date": state.management_proposed_date,
+                           "start_time": state.management_suggested_slot_times[index]}
+            elif _is_affirmative_reply(reply):
+                msg = "Please choose an option number so I can recheck the exact choice."
+                conversation.add_message("assistant", msg)
+                return IntentResponse(False, msg, state, conversation)
         patch: dict[str, Any] = {}
         if "date" in changes:
             patch["bookingDate"] = changes["date"]
@@ -2391,6 +2590,19 @@ class ChatEndpoint:
             )
             conversation.add_message("assistant", msg)
             return IntentResponse(False, msg, state, conversation)
+        target_date = patch.get("bookingDate") or state.management_booking_date
+        target_time = patch.get("startTime") or state.management_booking_start_time
+        fresh = await self._check_management_slot(state, target_date) if target_date and target_time else None
+        if fresh is None:
+            msg = "I couldn't verify availability for that booking change. Please try again."
+            conversation.add_message("assistant", msg)
+            return IntentResponse(False, msg, state, conversation)
+        if target_time not in {slot.startTime.strftime("%H:%M") for slot in fresh.data}:
+            return self._management_unavailable_reply(
+                state, conversation, target_date, target_time, fresh,
+            )
+        state.management_suggested_slot_times = []
+        state.management_proposed_date = None
         request = ModifyBookingRequest(
             bookingId=state.management_booking_id,
             accessToken=state.lookup_access_token,
@@ -2516,6 +2728,8 @@ class ChatEndpoint:
                 return IntentResponse(False, msg, state, conversation)
             state.management_booking_id = booking.bookingId
             state.management_booking_code = booking.bookingCode
+            state.management_booking_date = booking.bookingDate.isoformat()
+            state.management_booking_start_time = booking.startTime.strftime("%H:%M")
             if state.management_action == "cancel":
                 pending = CancelBookingRequest(
                     bookingId=booking.bookingId, accessToken=state.lookup_access_token,

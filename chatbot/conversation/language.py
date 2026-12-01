@@ -227,6 +227,10 @@ VI_REPLIES.update({
     "Phone verification expired. Please ask me to check the booking again.": "Xác minh số điện thoại đã hết hạn. Vui lòng yêu cầu tôi tra cứu lại lịch hẹn.",
     "Please check whether that booking was created before starting another. You can ask me to check your booking by phone.": "Vui lòng kiểm tra lịch hẹn đó đã được tạo hay chưa trước khi đặt lại. Tôi có thể tra cứu bằng số điện thoại.",
     "Please choose an available time first.": "Vui lòng chọn giờ còn trống trước.",
+    "Please choose an option number so I can recheck the exact choice.": "Vui lòng chọn số thứ tự để tôi kiểm tra lại lựa chọn đó.",
+    "That option wasn't listed. Please choose one of the option numbers shown.": "Lựa chọn đó không có trong danh sách. Vui lòng chọn một số thứ tự đã hiển thị.",
+    "That option is no longer available. Please ask me to check availability again.": "Lựa chọn đó không còn trống. Vui lòng yêu cầu tôi kiểm tra lại giờ trống.",
+    "I couldn't recheck that option. Please ask me to check availability again.": "Tôi chưa kiểm tra lại được lựa chọn đó. Vui lòng yêu cầu tôi kiểm tra lại giờ trống.",
     "Please choose an available time or another date.": "Vui lòng chọn giờ còn trống hoặc ngày khác.",
     "Please choose the booking code to ": "Vui lòng chọn mã đặt lịch để ",
     "Please confirm cancellation of booking ": "Vui lòng xác nhận hủy lịch hẹn ",
@@ -262,6 +266,31 @@ def localize_reply(message: str, locale: str) -> str:
         return message
     if message in VI_REPLIES:
         return VI_REPLIES[message]
+    marker = " These choices were available when checked, but may change:"
+    if marker in message:
+        reason, choices = message.split(marker, 1)
+        reason_vi = localize_reply(reason, "vi")
+        reason_vi = re.sub(
+            r"I couldn't find a time matching (.+) on (\d{4}-\d{2}-\d{2})\.",
+            r"Tôi chưa tìm thấy giờ phù hợp với \1 vào ngày \2.", reason_vi,
+        )
+        result = choices
+        for source, target in (
+            (" on ", " ngày "), (" minutes, ", " phút, "),
+            (" guests, ", " khách, "), (" guest, ", " khách, "),
+            (" VND per guest ", " VND mỗi khách "),
+            ("same booking details; different time", "giữ thông tin đặt lịch; đổi giờ"),
+            ("staff preference: ", "ưu tiên nhân viên: "),
+            ("branch: ", "chi nhánh: "), ("service: ", "dịch vụ: "),
+            ("date: ", "ngày: "), ("duration: ", "thời lượng: "),
+            ("guests: ", "số khách: "), ("staff: ", "nhân viên: "),
+            ("price: ", "giá: "), (" instead of ", " thay vì "),
+            (" minutes", " phút"),
+            ("Choose an option number. I will recheck it before asking you to confirm.",
+             "Vui lòng chọn số thứ tự. Tôi sẽ kiểm tra lại trước khi yêu cầu bạn xác nhận."),
+        ):
+            result = result.replace(source, target)
+        return reason_vi + " Các lựa chọn này còn trống khi kiểm tra nhưng có thể thay đổi:" + result
     validation = re.fullmatch(r"The booking was not created: (.+) Please correct the details before confirming again\.", message)
     if validation:
         reason = unaccent(validation.group(1))
@@ -278,6 +307,15 @@ def localize_reply(message: str, locale: str) -> str:
         else:
             detail = "Vui lòng kiểm tra thông tin đặt lịch."
         return f"Chưa tạo được lịch hẹn. {detail} Vui lòng sửa thông tin trước khi xác nhận lại."
+    detailed_offer = re.fullmatch(
+        r"(.+) at (.+): (\d{2}:\d{2}) on (\d{4}-\d{2}-\d{2}) is available for (\d+) people and (\d+) minutes(?:, with (.+))?\. Confirm this slot\?",
+        message,
+    )
+    if detailed_offer:
+        course, shop, start, day, people, minutes, staff = detailed_offer.groups()
+        staff_text = f", nhân viên {staff}" if staff else ""
+        return (f"{course} tại {shop}: Giờ {start} ngày {day} còn trống cho "
+                f"{people} người trong {minutes} phút{staff_text}. Bạn xác nhận giờ này nhé?")
     slot_offer = re.fullmatch(r"(\d{2}:\d{2}) on (\d{4}-\d{2}-\d{2}) is available for (\d+) people and (\d+) minutes\. Confirm this slot\?", message)
     if slot_offer:
         start, day, people, minutes = slot_offer.groups()

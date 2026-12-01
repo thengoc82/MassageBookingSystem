@@ -435,7 +435,7 @@ async def test_remaining_details_reach_slot_search() -> None:
     assert state.booking_context.duration == 15
     assert state.booking_context.number_of_people == 2
     assert state.booking_context.start_time == "15:00"
-    slot_request = registry.get("searchAvailableSlots").execute.await_args.args[0]
+    slot_request = registry.get("searchAvailableSlots").execute.await_args_list[0].args[0]
     assert slot_request.shopId == 1
     assert slot_request.courseIds == "1"
     assert slot_request.duration == 15

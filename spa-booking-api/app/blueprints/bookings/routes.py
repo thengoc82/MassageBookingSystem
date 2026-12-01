@@ -1,5 +1,6 @@
 from app.blueprints.bookings import bookings_bp
 from app.services.booking_service import BookingService
+from app.services.slot_service import SlotService
 from app.services.booking_access import booking_identity, require_booking_access, require_customer_phone
 from app.models.booking import Booking, BookingWriteOperation
 from app.utils import success_response
@@ -7,6 +8,7 @@ from app.utils.decorators import role_required
 from app.utils.errors import ResourceNotFound, ValidationError
 from flask import request
 import json
+from datetime import datetime
 
 
 @bookings_bp.route('', methods=['POST'])
@@ -65,6 +67,34 @@ def get_booking(booking_id):
     booking = BookingService.get_booking(booking_id)
 
     return success_response(booking)
+
+
+@bookings_bp.route('/<int:booking_id>/available-slots', methods=['GET'])
+def get_booking_available_slots(booking_id):
+    """Authorized availability check that excludes this booking's own reservation."""
+    booking = _authorized_booking(booking_id)
+    if booking.status != 'Booked':
+        raise ValidationError('Only Booked bookings can be changed')
+    duration = int((
+        datetime.combine(booking.booking_date, booking.end_time)
+        - datetime.combine(booking.booking_date, booking.start_time)
+    ).total_seconds() // 60)
+    course_ids = sorted({item.course_id for item in booking.services + booking.addons})
+    result = SlotService.get_available_slots(
+        shop_id=booking.shop_id,
+        date=request.args.get('date') or booking.booking_date.isoformat(),
+        duration=duration,
+        number_of_people=booking.number_of_people,
+        course_ids=','.join(str(item) for item in course_ids),
+        show_therapists=booking.number_of_people == 1,
+        exclude_booking_id=booking.id,
+    )
+    if booking.number_of_people == 1:
+        eligible = [item for item in result['slots']
+                    if item['availableCapacity'] >= booking.number_of_people]
+        return {'success': True, 'data': eligible,
+                'therapists': result['therapists'], 'message': 'Success'}, 200
+    return success_response(result)
 
 @bookings_bp.route('/<int:booking_id>', methods=['PATCH'])
 def update_booking(booking_id):

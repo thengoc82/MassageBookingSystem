@@ -15,6 +15,7 @@ from chatbot.models import (
     LookupBookingResponse,
     SearchAvailableSlotsRequest,
     SearchAvailableSlotsResponse,
+    SearchBookingSlotsRequest,
     SearchCoursesRequest,
     SearchCoursesResponse,
     SearchShopsRequest,
@@ -81,6 +82,22 @@ class SearchAvailableSlotsTool(BaseTool[SearchAvailableSlotsRequest, SearchAvail
         if request.showTherapists:
             params["show_therapists"] = "true"
         response = await self._client.get(path, params=params)
+        return SearchAvailableSlotsResponse(**response)
+
+
+class SearchBookingSlotsTool(BaseTool[SearchBookingSlotsRequest, SearchAvailableSlotsResponse]):
+    """Read availability for an authorized existing booking, excluding itself."""
+
+    def __init__(self, http_client: HTTPClient) -> None:
+        super().__init__("searchBookingSlots", SearchBookingSlotsRequest, SearchAvailableSlotsResponse)
+        self._client = http_client
+
+    async def execute(self, request: SearchBookingSlotsRequest) -> SearchAvailableSlotsResponse:
+        response = await self._client.get(
+            f"/bookings/{request.bookingId}/available-slots",
+            params={"date": request.date.isoformat()},
+            headers={"Authorization": f"Bearer {request.accessToken}"},
+        )
         return SearchAvailableSlotsResponse(**response)
 
 

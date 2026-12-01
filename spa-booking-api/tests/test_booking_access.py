@@ -293,6 +293,26 @@ def test_verified_customer_edit_and_cancel_preserve_booking_on_rejection(
     assert repeated.get_json()['error']['code'] == 'INVALID_CANCEL_STATUS'
 
 
+def test_authorized_booking_slots_exclude_own_reservation(client, sample_shop, sample_courses, sample_therapists):
+    booking_id = _create(client, sample_shop, sample_courses[0], guests=2)
+    day = (datetime.utcnow().date() + timedelta(days=7)).isoformat()
+    public = client.get(f'/api/shops/{sample_shop.id}/available-slots', query_string={
+        'date': day, 'duration': 60, 'numberOfPeople': 2, 'courseIds': str(sample_courses[0].id),
+    })
+    assert public.status_code == 200
+    assert '10:00' not in [slot['startTime'] for slot in public.get_json()['data']]
+
+    url = f'/api/bookings/{booking_id}/available-slots'
+    assert client.get(url, query_string={'date': day}).status_code == 401
+    assert client.get(url, query_string={'date': day}, headers=_headers(
+        _token('customer', phone='0901234568'))).status_code == 404
+    own = client.get(url, query_string={'date': day}, headers=_headers(
+        _token('customer', phone='0901234567')))
+    assert own.status_code == 200, own.get_json()
+    assert '10:00' in [slot['startTime'] for slot in own.get_json()['data']]
+    assert all(slot['availableCapacity'] >= 2 for slot in own.get_json()['data'])
+
+
 def test_public_availability_and_eligibility_do_not_expose_booking_details(client, sample_shop, sample_courses, sample_therapists):
     _create(client, sample_shop, sample_courses[0])
     params = {

@@ -16,7 +16,8 @@ from chatbot.gateway.client import HTTPClient
 from chatbot.session.store import SessionData
 from chatbot.tools.registry import ToolRegistry
 from chatbot.tools.search_tools import (
-    LookupBookingTool, SearchAvailableSlotsTool, SearchCoursesTool, SearchShopsTool,
+    LookupBookingTool, SearchAvailableSlotsTool, SearchBookingSlotsTool,
+    SearchCoursesTool, SearchShopsTool,
 )
 from chatbot.tools.write_tools import CancelBookingTool, CreateBookingTool, ModifyBookingTool
 
@@ -60,6 +61,7 @@ def make_chat(app):
         ("searchShops", SearchShopsTool(gateway)),
         ("searchCourses", SearchCoursesTool(gateway)),
         ("searchAvailableSlots", SearchAvailableSlotsTool(gateway)),
+        ("searchBookingSlots", SearchBookingSlotsTool(gateway)),
         ("lookupBooking", LookupBookingTool(gateway)),
         ("createBooking", CreateBookingTool(gateway)),
         ("modifyBooking", ModifyBookingTool(gateway)),
@@ -181,6 +183,9 @@ async def test_verified_chat_edit_and_cancel_use_flask_ownership(
     assert pending_cancel.phase == ConversationPhase.ACTION_COMPLETE
     assert Booking.query.one().status == "Cancelled"
     writes = [(method, path) for method, path, _, _ in calls if method == "PATCH"]
+    checks = [call for call in calls if call[:2] == (
+        "GET", f"/api/bookings/{created['bookingId']}/available-slots")]
+    assert len(checks) == 2 and all(call[3] == 200 for call in checks)
     assert writes == [("PATCH", f"/api/bookings/{created['bookingId']}"),
                       ("PATCH", f"/api/bookings/{created['bookingId']}/cancel")]
 

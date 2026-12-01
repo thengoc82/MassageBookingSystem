@@ -13,7 +13,7 @@ class SlotService:
     SLOT_INTERVAL = 15
 
     @staticmethod
-    def get_available_slots(shop_id, date, duration, number_of_people, start_time=None, course_ids=None, gender=None, show_therapists=False, include_booking_details=False):
+    def get_available_slots(shop_id, date, duration, number_of_people, start_time=None, course_ids=None, gender=None, show_therapists=False, include_booking_details=False, exclude_booking_id=None):
         if type(duration) is not int or duration <= 0:
             raise ValidationError('duration must be a positive integer')
         if type(number_of_people) is not int or number_of_people <= 0:
@@ -93,7 +93,7 @@ class SlotService:
             et = end_time.time()
 
             available_therapists = TherapistService.find_available_therapists(
-                shop_id, date_obj, st, et
+                shop_id, date_obj, st, et, exclude_booking_id=exclude_booking_id
             )
             available_therapists = TherapistService.qualified_for(available_therapists, ids)
             if gender:

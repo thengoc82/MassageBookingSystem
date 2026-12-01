@@ -57,6 +57,23 @@ class BookingContext(BaseModel):
     booking_code: str | None = None
 
 
+class BookingAlternative(BaseModel):
+    """A provisional choice assembled only from Flask catalog and slot responses."""
+
+    shop_id: int
+    shop_name: str
+    course_id: int
+    course_name: str
+    duration: int
+    price: int
+    date: str
+    start_time: str
+    number_of_people: int
+    therapist_id: int | None = None
+    therapist_name: str | None = None
+    tradeoffs: list[str] = Field(default_factory=list)
+
+
 class ConversationState(BaseModel):
     """Conversation state for deterministic flow."""
 
@@ -75,11 +92,16 @@ class ConversationState(BaseModel):
     management_action: str | None = None
     management_booking_id: int | None = None
     management_booking_code: str | None = None
+    management_booking_date: str | None = None
+    management_booking_start_time: str | None = None
+    management_proposed_date: str | None = None
+    management_suggested_slot_times: list[str] = Field(default_factory=list)
     last_tool_result: dict | None = None
     previous_shop_id: int | None = None
     offered_slot_time: str | None = None
     slot_confirmed: bool = False
     suggested_slot_times: list[str] = Field(default_factory=list)
+    suggested_alternatives: list[BookingAlternative] = Field(default_factory=list)
     error_message: str | None = None
     step_count: int = 0
 
@@ -99,6 +121,7 @@ class ConversationState(BaseModel):
         self.offered_slot_time = None
         self.slot_confirmed = False
         self.suggested_slot_times = []
+        self.suggested_alternatives = []
         self.last_tool_result = None
 
     def select_shop(self, shop_id: int, shop_name: str) -> None:
@@ -123,6 +146,8 @@ class ConversationState(BaseModel):
             raise ValueError("A selected service requires a selected shop")
         if self.slot_confirmed and (not ctx.start_time or not ctx.date or not ctx.duration):
             raise ValueError("A confirmed slot requires date, time and duration")
+        if self.suggested_alternatives and (self.phase != ConversationPhase.SEARCHING_SLOTS or self.slot_confirmed):
+            raise ValueError("Provisional alternatives require an unconfirmed slot search")
         if self.pending_action and self.pending_action.tool_name == "createBooking":
             if self.phase not in {ConversationPhase.CONFIRMING_ACTION, ConversationPhase.BOOKING_UNCERTAIN}:
                 raise ValueError("A create action requires confirmation or reconciliation")
@@ -140,6 +165,15 @@ class ConversationState(BaseModel):
                 "details": {"booking_code": self.management_booking_code} if self.management_booking_code else {},
                 "missing": [],
                 "requires_confirmation": self.pending_action.status == "pending",
+            }
+        if self.management_action == "modify" and self.management_booking_id:
+            return {
+                "active": True,
+                "stage": "time",
+                "details": {"booking_code": self.management_booking_code,
+                            "date": self.management_proposed_date or self.management_booking_date},
+                "missing": [],
+                "requires_confirmation": False,
             }
         stages = {
             ConversationPhase.SEARCHING_SHOPS: "shop",

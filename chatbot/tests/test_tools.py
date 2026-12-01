@@ -115,6 +115,24 @@ async def test_search_available_slots_tool() -> None:
 
 
 @pytest.mark.asyncio
+async def test_search_booking_slots_tool_uses_verified_booking_route() -> None:
+    from chatbot.models import SearchBookingSlotsRequest
+    from chatbot.tools.search_tools import SearchBookingSlotsTool
+
+    client = make_client_mock({"success": True, "data": [], "message": "Success"})
+    tool = SearchBookingSlotsTool(client)
+    result = await tool.execute(SearchBookingSlotsRequest(
+        bookingId=91, date=date(2030, 1, 4), accessToken="verified-token",
+    ))
+    assert result.success
+    client.get.assert_awaited_once_with(
+        "/bookings/91/available-slots",
+        params={"date": "2030-01-04"},
+        headers={"Authorization": "Bearer verified-token"},
+    )
+
+
+@pytest.mark.asyncio
 async def test_search_available_slots_with_therapists() -> None:
     client = make_client_mock({"success": True, "data": [], "message": "Success"})
     tool = SearchAvailableSlotsTool(client)

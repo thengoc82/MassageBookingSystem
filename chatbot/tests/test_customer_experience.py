@@ -383,17 +383,18 @@ async def test_transcript_duration_time_and_repeated_date_replay() -> None:
     assert "how many people" in time_reply.message.lower()
     assert saved(sessions).booking_context.start_time == "23:00"
     no_slots = await send(endpoint, "1 person")
-    assert "no slots" in no_slots.message.lower()
-    assert slots_tool.execute.await_count == 1
+    assert "2026" in no_slots.message and "Choose an option number" in no_slots.message
+    assert saved(sessions).booking_context.date != tomorrow
+    assert slots_tool.execute.await_count > 1
 
     changed = await send(endpoint, "tomorrow")
     assert saved(sessions).booking_context.date == tomorrow
     assert "12:00" in changed.message
-    assert slots_tool.execute.await_count == 2
+    queries_after_change = slots_tool.execute.await_count
     repeated = await send(endpoint, "tomorrow")
     assert "12:00" in repeated.message
     assert "confirm the offered slot" not in repeated.message.lower()
-    assert slots_tool.execute.await_count == 3
+    assert slots_tool.execute.await_count > queries_after_change
 
     noon = await send(endpoint, "12pm")
     assert "12:00" in noon.message and tomorrow in noon.message

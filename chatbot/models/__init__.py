@@ -84,6 +84,12 @@ class SearchAvailableSlotsResponse(BaseModel):
     therapists: list[TherapistInfo] | None = None
 
 
+class SearchBookingSlotsRequest(BaseModel):
+    bookingId: int = Field(gt=0)
+    date: date
+    accessToken: str = Field(min_length=1, repr=False)
+
+
 # GetTherapists
 class GetTherapistsRequest(BaseModel):
     shopId: int
