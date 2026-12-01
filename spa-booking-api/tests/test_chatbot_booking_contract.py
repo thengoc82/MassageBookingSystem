@@ -195,6 +195,9 @@ async def test_group_courses_and_addon_survive_chat_confirmation(
     )
     db.session.add(addon)
     db.session.commit()
+    for therapist in sample_therapists:
+        therapist.qualified_courses.append(addon)
+    db.session.commit()
     chat, _, calls = make_chat(app)
     booking_date = (datetime.utcnow().date() + timedelta(days=7)).isoformat()
 

@@ -7,12 +7,20 @@ import BookingForm from '@/components/booking/BookingForm';
 
 function ReservationForm() {
   const params = useSearchParams();
+  let selectedCourses: { courseId: number; duration: number; price: number }[] | undefined;
+  if (params.has('selectedCourses')) {
+    try {
+      const parsed = JSON.parse(params.get('selectedCourses') || '');
+      selectedCourses = Array.isArray(parsed) ? parsed : [];
+    } catch { selectedCourses = []; }
+  }
   const context = {
     shopId: Number(params.get('shopId')),
     bookingDate: params.get('date') || '',
     startTime: params.get('time') || '',
     duration: Number(params.get('duration')),
     numberOfPeople: Number(params.get('people')),
+    selectedCourses,
     therapistId: Number(params.get('people')) === 1 && params.get('therapistId') ? Number(params.get('therapistId')) : undefined,
     therapistGender: Number(params.get('people')) === 1 && ['Male', 'Female'].includes(params.get('therapistGender') || '')
       ? params.get('therapistGender') as 'Male' | 'Female' : undefined,

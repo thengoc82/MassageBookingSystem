@@ -116,6 +116,21 @@ test('sends add-ons and exact catalog prices for every guest', async () => {
   })));
 });
 
+test('uses courses chosen before the slot without asking for them again', async () => {
+  render(<BookingForm context={{ ...context, selectedCourses: [
+    { courseId: 11, duration: 30, price: 3000 },
+    { courseId: 12, duration: 30, price: 3000 },
+  ] }} />);
+  await screen.findByText('Shinjuku Store');
+  expect(screen.queryByRole('region', { name: 'Select Courses' })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText(/Phone Number/), { target: { value: '0901234567' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm Booking' }));
+  await waitFor(() => expect(api.shops.getAvailableSlots).toHaveBeenCalledWith(7, expect.objectContaining({ courseIds: '11,12' })));
+  await waitFor(() => expect(api.bookings.create).toHaveBeenCalledWith(expect.objectContaining({ duration: 60,
+    selectedCourses: [{ courseId: 11, duration: 30, price: 3000 }, { courseId: 12, duration: 30, price: 3000 }],
+  })));
+});
+
 test('does not submit when the selected slot is gone', async () => {
   (api.shops.getAvailableSlots as jest.Mock).mockResolvedValue({ data: [] });
   render(<BookingForm context={context} />);

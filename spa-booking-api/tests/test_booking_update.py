@@ -292,6 +292,7 @@ def test_concurrent_create_and_modify_cannot_take_same_therapist(tmp_path, monke
                               gender='Female', status='active')
         db.session.add_all([course, therapist])
         db.session.flush()
+        therapist.qualified_courses.append(course)
         db.session.add(TherapistShift(
             therapist_id=therapist.id, day_of_week=date.fromisoformat(_date()).strftime('%A'),
             start_time=time(9, 0), end_time=time(21, 0), effective_from=date(2026, 1, 1),

@@ -19,6 +19,8 @@ interface Props {
   shopId: number;
   date: string;
   duration: number;
+  courseIds?: number[];
+  specificTherapistId?: number;
   numberOfPeople: number;
   startTime?: string;
   gender?: string;
@@ -95,7 +97,7 @@ function buildBookingDetailsMap(
   return map;
 }
 
-export default function TherapistGantt({ shopId, date, duration, numberOfPeople, startTime, gender, selectionMode, onSelectSlot, showDetails }: Props) {
+export default function TherapistGantt({ shopId, date, duration, courseIds, specificTherapistId, numberOfPeople, startTime, gender, selectionMode, onSelectSlot, showDetails }: Props) {
   const { t } = useLocale();
   const translate = t;
   const [therapists, setTherapists] = useState<TherapistInfo[]>([]);
@@ -104,6 +106,8 @@ export default function TherapistGantt({ shopId, date, duration, numberOfPeople,
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [profileId, setProfileId] = useState<number | null>(null);
+  const courseKey = courseIds?.join(',') || '';
   const [nowMin, setNowMin] = useState<number>(() => {
     const d = new Date();
     return d.getHours() * 60 + d.getMinutes();
@@ -132,6 +136,7 @@ export default function TherapistGantt({ shopId, date, duration, numberOfPeople,
     };
     if (startTime) slotParams.startTime = startTime;
     if (gender) slotParams.gender = gender;
+    if (courseKey) slotParams.courseIds = courseKey;
 
     const bookingParams: Record<string, string> = {
       shopId: String(shopId),
@@ -147,9 +152,12 @@ export default function TherapistGantt({ shopId, date, duration, numberOfPeople,
       .then(([slotRes, bookingsRes]: any[]) => {
         if (cancelled) return;
         const slotsData = slotRes?.data ?? slotRes ?? [];
-        const tList = slotRes?.therapists ?? [];
+        const tList = (slotRes?.therapists ?? []).filter((item: TherapistInfo) => !specificTherapistId || item.therapistId === specificTherapistId);
         setTherapists(tList);
-        setSlots(Array.isArray(slotsData) ? slotsData : []);
+        setSlots(Array.isArray(slotsData) ? slotsData.map((slot: TimeSlot) => specificTherapistId
+          ? { ...slot, availableCapacity: slot.availableTherapistIds?.includes(specificTherapistId) ? 1 : 0,
+            availableTherapistIds: slot.availableTherapistIds?.filter(id => id === specificTherapistId) }
+          : slot) : []);
 
         const courseById: Record<number, string> = {};
         const details = slotRes?.therapistBookingDetails ?? {};
@@ -172,7 +180,7 @@ export default function TherapistGantt({ shopId, date, duration, numberOfPeople,
       });
 
     return () => { cancelled = true; };
-  }, [shopId, date, duration, numberOfPeople, startTime, gender, showDetails, reloadKey]);
+  }, [shopId, date, duration, courseKey, specificTherapistId, numberOfPeople, startTime, gender, showDetails, reloadKey]);
 
   const isToday = date === localDateStr();
   const firstMin = slots.length ? timeToMin(slots[0].startTime) : 0;
@@ -234,24 +242,24 @@ export default function TherapistGantt({ shopId, date, duration, numberOfPeople,
   }, [slots, getBookingForSlot, showDetails]);
 
   if (loading) {
-    return <div className="py-8 text-center text-ink-soft">{t("Loading therapist availability…")}</div>;
+    return <div className="py-5 text-center text-sm text-ink-soft">{t("Loading therapist availability…")}</div>;
   }
 
   if (error) {
-    return <div className="py-8 text-center"><p role="alert" className="text-red-700">{t("Could not load availability:")} {error}</p>
+    return <div className="py-5 text-center"><p role="alert" className="text-red-700">{t("Could not load availability:")} {error}</p>
       <button type="button" onClick={() => setReloadKey(value => value + 1)} className="mt-3 rounded border border-line px-3 py-2 text-sm">{t("Try again")}</button></div>;
   }
 
   if (!slots.length) {
-    return <div className="py-8 text-center text-ink-soft">{t("No time slots are available for this shop, date, and duration.")}</div>;
+    return <div className="py-5 text-center text-sm text-ink-soft">{t("No time slots are available for this shop, date, and duration.")}</div>;
   }
 
   if (!therapists.length) {
-    return <div className="py-8 text-center text-ink-soft">{t("No therapists match this selection.")}</div>;
+    return <div className="py-5 text-center text-sm text-ink-soft">{t("No therapists match this selection.")}</div>;
   }
 
-  const rowH = showDetails ? 64 : 40;
-  const nameColW = showDetails ? 176 : 148;
+  const rowH = showDetails ? 64 : 44;
+  const nameColW = showDetails ? 176 : 160;
 
   const isAvailable = (therapistId: number, slot: TimeSlot) =>
     slot.availableTherapistIds?.includes(therapistId) ?? false;
@@ -265,7 +273,7 @@ export default function TherapistGantt({ shopId, date, duration, numberOfPeople,
     (isToday && timeToMin(start) <= nowMin);
   if (!showDetails && !slots.some(slot => !timeHasPassed(slot.startTime) &&
     (capacityMode ? slot.availableCapacity >= numberOfPeople : !!slot.availableTherapistIds?.length))) {
-    return <div className="py-8 text-center text-ink-soft">{t("No available times match this selection. Choose another date or preference.")}</div>;
+    return <div className="py-5 text-center text-sm text-ink-soft">{t("No available times match this selection. Choose another date or preference.")}</div>;
   }
 
   const nowLine = showNow ? (
@@ -277,12 +285,14 @@ export default function TherapistGantt({ shopId, date, duration, numberOfPeople,
   ) : null;
 
   return (
-    <div className="flex h-full min-h-0">
-      {!capacityMode && (
+    <div className="relative flex min-h-0 w-full">
+      {(!capacityMode || !showDetails) && (
         <div className="shrink-0 border-r border-line bg-linen" style={{ width: nameColW }}>
           <div className="sticky top-0 z-20 flex h-10 items-center border-b border-line bg-linen px-4 text-xs font-semibold text-ink-soft">
-            {t("Therapist")}</div>
-          {therapists.map(t => (
+            {t(capacityMode ? 'Time' : 'Therapist')}</div>
+          {capacityMode ? <div className="flex items-center border-b border-line/60 px-4 text-xs font-semibold text-basalt" style={{ height: rowH }}>
+            {t('Available staff')}
+          </div> : therapists.map(t => (
             <div
               key={t.therapistId}
               className="flex items-center gap-2.5 border-b border-line/60 px-4 text-sm font-medium text-basalt"
@@ -292,6 +302,7 @@ export default function TherapistGantt({ shopId, date, duration, numberOfPeople,
                 {initials(t.name)}
               </span>
               <span className="truncate">{t.name}</span>
+              {!showDetails && <button type="button" aria-label={`Profile ${t.name}`} onClick={() => setProfileId(profileId === t.therapistId ? null : t.therapistId)} className="ml-auto text-xs underline">i</button>}
             </div>
           ))}
         </div>
@@ -336,12 +347,12 @@ export default function TherapistGantt({ shopId, date, duration, numberOfPeople,
                       disabled={!enough}
                       onClick={() => enough && handleCellClick(slot.startTime, 0)}
                       aria-label={enough ? t('Book {time}', { time: slot.startTime }) : t('{time} unavailable', { time: slot.startTime })}
-                      className={`h-full w-full border-b border-r border-line/60 transition-colors ${
+                      className={`h-full w-full border-b border-r border-line/60 font-display text-base font-bold tabular-nums transition-colors ${
                         enough
                           ? 'cursor-pointer bg-celadon-soft hover:bg-[#BFDBD3]'
                           : 'cursor-default bg-linen'
                       }`}
-                    />
+                    >{slot.availableCapacity}</button>
                   </div>
                 );
               })}
@@ -400,6 +411,15 @@ export default function TherapistGantt({ shopId, date, duration, numberOfPeople,
           )}
         </div>
       </div>
+      {profileId && therapists.some(item => item.therapistId === profileId) && <div role="dialog" aria-label={t('Therapist profile')} className="absolute bottom-4 left-4 z-30 rounded-lg border bg-white p-4 shadow-lg text-sm text-gray-800">
+        {(() => { const item = therapists.find(value => value.therapistId === profileId)!; return <>
+          <strong>{item.name}</strong><p>{t(item.gender)}</p>
+          {item.experienceYears != null && <p>{item.experienceYears} {t('years of experience')}</p>}
+          {item.specialties && <p>{item.specialties}</p>}
+          <a className="underline" href={`/therapists/${item.therapistId}`}>{t('View profile')}</a>
+        </>; })()}
+        <button type="button" className="ml-4 underline" onClick={() => setProfileId(null)}>{t('Close')}</button>
+      </div>}
     </div>
   );
 }

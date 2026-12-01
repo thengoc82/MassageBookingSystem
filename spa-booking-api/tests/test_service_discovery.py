@@ -36,9 +36,13 @@ def test_discovered_main_and_addon_options_create_group_booking(client, sample_s
     addon.set_durations([{'duration': 15, 'price': 500}])
     db.session.add_all([main, addon])
     db.session.commit()
+    for therapist in sample_therapists:
+        therapist.qualified_courses.extend([main, addon])
+    db.session.commit()
 
     catalog = client.get(f'/api/shops/{sample_shop.id}/courses').json['data']
-    choices = [{'courseId': item['courseId'], **item['durations'][0]} for item in catalog]
+    choices = [{'courseId': item['courseId'], **item['durations'][0]} for item in catalog
+               if item['courseId'] in (main.id, addon.id)]
     booking_date = (datetime.utcnow().date() + timedelta(days=2)).isoformat()
     response = client.post('/api/bookings', json={
         'shopId': sample_shop.id, 'phoneNumber': '0901234567',

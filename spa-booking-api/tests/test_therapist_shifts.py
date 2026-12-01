@@ -138,6 +138,8 @@ def test_shift_changes_recalculate_slot_capacity_and_effective_date(client, samp
 
 def test_edit_or_delete_cannot_uncover_future_booking(client, sample_shop, sample_courses):
     therapist = _therapist(sample_shop)
+    therapist.qualified_courses = sample_courses
+    db.session.commit()
     headers = _headers()
     created = client.post('/api/admin/therapist-shifts', json=_payload(therapist), headers=headers)
     shift_id = created.get_json()['data']['shiftId']

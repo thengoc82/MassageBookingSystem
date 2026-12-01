@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 
 from app.models.booking import Booking, BookingTherapist
+from app.models.course import Course
 from app.models.shop import Shop
 from app.models.therapist import Therapist
 from app.services.therapist_service import TherapistService
@@ -21,6 +22,18 @@ class SlotService:
             raise ValidationError('gender must be Male or Female')
         if gender and number_of_people != 1:
             raise ValidationError('gender is only available for one guest')
+        if course_ids is not None:
+            try:
+                ids = [int(part) for part in course_ids.split(',')]
+            except (AttributeError, TypeError, ValueError):
+                raise ValidationError('courseIds must be comma-separated course IDs')
+            if not ids or len(set(ids)) != len(ids) or any(item <= 0 for item in ids):
+                raise ValidationError('courseIds must contain distinct positive IDs')
+            courses = Course.query.filter(Course.id.in_(ids)).all()
+            if len(courses) != len(ids) or any(c.shop_id != shop_id or c.status != 'active' for c in courses) or not any(c.course_type == 'main' for c in courses):
+                raise ValidationError('Selected courses are unavailable at this shop')
+        else:
+            ids = []
         try:
             date_obj = datetime.strptime(date, '%Y-%m-%d').date()
             if date_obj.isoformat() != date:
@@ -50,10 +63,13 @@ class SlotService:
             ).all()
             if gender:
                 all_therapists = [t for t in all_therapists if t.gender == gender]
+            all_therapists = TherapistService.qualified_for(all_therapists, ids)
             therapist_list = [{
                 'therapistId': t.id,
                 'name': t.name,
                 'gender': t.gender,
+                'experienceYears': t.experience_years,
+                'specialties': t.specialties,
             } for t in all_therapists]
 
         slots = []
@@ -79,6 +95,7 @@ class SlotService:
             available_therapists = TherapistService.find_available_therapists(
                 shop_id, date_obj, st, et
             )
+            available_therapists = TherapistService.qualified_for(available_therapists, ids)
             if gender:
                 available_therapists = [t for t in available_therapists if t.gender == gender]
             available_capacity = len(available_therapists)

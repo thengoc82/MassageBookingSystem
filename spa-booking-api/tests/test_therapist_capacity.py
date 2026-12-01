@@ -230,6 +230,7 @@ def test_concurrent_requests_cannot_book_the_final_therapist(tmp_path, monkeypat
                               gender='Female', status='active')
         db.session.add_all([course, therapist])
         db.session.flush()
+        therapist.qualified_courses.append(course)
         db.session.add(TherapistShift(
             therapist_id=therapist.id,
             day_of_week=_booking_date().strftime('%A'),

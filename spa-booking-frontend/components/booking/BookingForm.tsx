@@ -15,6 +15,7 @@ export interface BookingContext {
   numberOfPeople: number;
   therapistId?: number;
   therapistGender?: 'Male' | 'Female';
+  selectedCourses?: { courseId: number; duration: number; price: number }[];
 }
 
 type Selection = Record<number, CourseDuration>;
@@ -50,7 +51,7 @@ interface BookingFormProps {
 export default function BookingForm(props: BookingFormProps) {
   const context = props.context;
   const key = context ? [context.shopId, context.bookingDate, context.startTime,
-    context.duration, context.numberOfPeople, context.therapistId, context.therapistGender].join(':') : 'missing';
+    context.duration, context.numberOfPeople, context.therapistId, context.therapistGender, JSON.stringify(context.selectedCourses)].join(':') : 'missing';
   return <BookingFormContent key={key} {...props} />;
 }
 
@@ -60,7 +61,9 @@ function BookingFormContent({ context, onConfirmed }: BookingFormProps) {
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
-  const [selected, setSelected] = useState<Selection>({});
+  const [selected, setSelected] = useState<Selection>(() => Object.fromEntries(
+    (context?.selectedCourses || []).filter(item => Number.isInteger(item.courseId) && Number.isInteger(item.duration) && Number.isInteger(item.price))
+      .map(item => [item.courseId, { duration: item.duration, price: item.price }])));
   const [phone, setPhone] = useState('');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -112,6 +115,7 @@ function BookingFormContent({ context, onConfirmed }: BookingFormProps) {
       date: booking.bookingDate,
       duration: booking.duration,
       numberOfPeople: booking.numberOfPeople,
+      ...(chosen.length ? { courseIds: chosen.map(item => item.course.courseId).join(',') } : {}),
       ...(specificTherapistId ? { show_therapists: true } : {}),
       ...(therapistGender ? { gender: therapistGender } : {}),
     };
@@ -275,7 +279,7 @@ function BookingFormContent({ context, onConfirmed }: BookingFormProps) {
         </div>}
       </section>
 
-      <section aria-labelledby="select-courses" className="rounded-2xl border border-line bg-linen p-5 sm:p-6">
+      {context?.selectedCourses === undefined && <section aria-labelledby="select-courses" className="rounded-2xl border border-line bg-linen p-5 sm:p-6">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="select-courses" className="text-lg font-bold text-basalt">{t("Select Courses")}</h2>
           <span className="text-xs font-semibold text-celadon">{t("Required")}</span>
@@ -312,7 +316,7 @@ function BookingFormContent({ context, onConfirmed }: BookingFormProps) {
         {chosenMain.length === 0 ? <p className="mt-3 text-sm text-red-700">{t("Select at least one main course.")}</p>
           : remaining !== 0 ? <p className="mt-3 text-sm text-red-700">{remaining > 0 ? t('Select {minutes} more minutes to match your reserved duration.', { minutes: remaining }) : t('Remove {minutes} minutes to match your reserved duration.', { minutes: Math.abs(remaining) })}</p>
           : <p className="mt-3 text-sm text-celadon-deep">{t("Your courses fill the reserved duration exactly.")}</p>}
-      </section>
+      </section>}
 
       <section aria-labelledby="customer-information" className="rounded-2xl border border-line bg-linen p-5 sm:p-6">
         <h2 id="customer-information" className="text-lg font-bold text-basalt">{t("Customer Information")}</h2>
@@ -341,6 +345,8 @@ function BookingFormContent({ context, onConfirmed }: BookingFormProps) {
             <div><dt className="text-ink-soft">{t("Special Requests")}</dt><dd className="font-semibold whitespace-pre-wrap">{notes.trim() || t('None')}</dd></div>
           </dl>
           {!contextValid && <p role="alert" className="mt-4 text-sm text-red-700">{t("Booking details are incomplete. Please select a slot again.")}</p>}
+          {contextValid && context?.selectedCourses !== undefined && !loading && (chosenMain.length === 0 || chosen.length !== context.selectedCourses.length || remaining !== 0) &&
+            <p role="alert" className="mt-4 text-sm text-red-700">{t('A selected course or price is no longer available. Choose your services and time again.')} <a className="underline" href={`/dashboard?shopId=${context.shopId}`}>{t('Change services and time')}</a></p>}
           {!loading && contextValid && !shop?.shopName && !loadError && <p role="alert" className="mt-4 text-sm text-red-700">{t("Shop information is unavailable.")}</p>}
           {!loading && shop?.status === 'Closed' && <p role="alert" className="mt-4 text-sm text-red-700">{t("This shop is closed. Choose another shop.")}</p>}
           {!phoneValid && <p className="mt-4 text-sm text-red-700">{t("Enter a valid phone number to confirm.")}</p>}

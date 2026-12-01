@@ -103,6 +103,8 @@ class BookingService:
             available_therapists = TherapistService.find_available_therapists(
                 shop_id, booking_date, start_time, end_time
             )
+            required_courses = {item['courseId'] for item in service_data + addon_data}
+            available_therapists = TherapistService.qualified_for(available_therapists, required_courses)
 
             if number_of_people == 1 and therapist_preference_type == 'specific' and therapist_preference_value:
                 therapist_id = int(therapist_preference_value)
@@ -500,6 +502,8 @@ class BookingService:
                 booking.shop_id, booking_date, start_time, end_time,
                 exclude_booking_id=booking.id,
             )
+            required_courses = {item['courseId'] for item in service_data + addon_data}
+            available = TherapistService.qualified_for(available, required_courses)
             available_by_id = {therapist.id: therapist for therapist in available}
             if preference_type == 'specific':
                 chosen = [available_by_id[preference_value]] if preference_value in available_by_id else []

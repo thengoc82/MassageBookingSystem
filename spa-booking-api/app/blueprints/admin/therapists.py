@@ -1,6 +1,7 @@
 from app.blueprints.admin import admin_bp
 from app.extensions import db
 from app.models.shop import Shop
+from app.models.course import Course
 from app.models.therapist import Therapist
 from app.utils import success_response
 from app.utils.decorators import role_required
@@ -29,7 +30,10 @@ def get_therapists(shop_id):
         'name': t.name,
         'gender': t.gender,
         'phoneNumber': t.phone_number,
-        'status': t.status
+        'status': t.status,
+        'courseIds': [course.id for course in t.qualified_courses],
+        'experienceYears': t.experience_years,
+        'specialties': t.specialties,
     } for t in therapists]
 
     return success_response(data)
@@ -55,13 +59,25 @@ def create_therapist(shop_id):
     if not data.get('password'):
         raise ValidationError('password is required')
 
+    course_ids = data.get('courseIds')
+    if course_ids is not None and (not isinstance(course_ids, list) or any(type(value) is not int for value in course_ids)):
+        raise ValidationError('courseIds must be an array of integers')
+    courses = Course.query.filter_by(shop_id=shop_id, status='active').all()
+    if course_ids is not None and (len(set(course_ids)) != len(course_ids) or not set(course_ids).issubset({course.id for course in courses})):
+        raise ValidationError('courseIds must refer to active courses at this shop')
+    experience = data.get('experienceYears')
+    if experience is not None and (type(experience) is not int or experience < 0):
+        raise ValidationError('experienceYears must be a nonnegative integer')
     therapist = Therapist(
         shop_id=shop_id,
         name=data['name'],
         gender=data['gender'],
         phone_number=data.get('phoneNumber'),
-        username=data['username']
+        username=data['username'],
+        experience_years=experience,
+        specialties=data.get('specialties'),
     )
+    therapist.qualified_courses = [course for course in courses if course_ids is None or course.id in course_ids]
     therapist.set_password(data['password'])
 
     db.session.add(therapist)
@@ -72,6 +88,33 @@ def create_therapist(shop_id):
         message='Therapist created',
         status_code=201
     )
+
+
+@admin_bp.route('/shops/<int:shop_id>/therapists/<int:therapist_id>/qualifications', methods=['PUT'])
+@role_required('admin')
+def update_therapist_qualifications(shop_id, therapist_id):
+    therapist = Therapist.query.filter_by(id=therapist_id, shop_id=shop_id).first()
+    if not therapist:
+        raise ResourceNotFound('Therapist')
+    data = request.get_json() or {}
+    ids = data.get('courseIds')
+    if not isinstance(ids, list) or any(type(value) is not int for value in ids) or len(set(ids)) != len(ids):
+        raise ValidationError('courseIds must be an array of distinct integers')
+    courses = Course.query.filter_by(shop_id=shop_id, status='active').all()
+    if not set(ids).issubset({course.id for course in courses}):
+        raise ValidationError('courseIds must refer to active courses at this shop')
+    therapist.qualified_courses = [course for course in courses if course.id in ids]
+    if 'experienceYears' in data:
+        years = data['experienceYears']
+        if years is not None and (type(years) is not int or years < 0):
+            raise ValidationError('experienceYears must be a nonnegative integer')
+        therapist.experience_years = years
+    if 'specialties' in data:
+        if data['specialties'] is not None and not isinstance(data['specialties'], str):
+            raise ValidationError('specialties must be text')
+        therapist.specialties = data['specialties']
+    db.session.commit()
+    return success_response({'therapistId': therapist.id, 'courseIds': ids})
 
 
 @admin_bp.route('/therapists/<int:therapist_id>/schedule', methods=['GET'])

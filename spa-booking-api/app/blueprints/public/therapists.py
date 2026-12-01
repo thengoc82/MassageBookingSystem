@@ -1,8 +1,25 @@
 from app.blueprints.public import public_bp
 from app.services.therapist_service import TherapistService
+from app.models.therapist import Therapist
 from app.utils import success_response
-from app.utils.errors import ValidationError
+from app.utils.errors import ResourceNotFound, ValidationError
 from flask import request
+
+
+@public_bp.route('/therapists/<int:therapist_id>', methods=['GET'])
+def get_therapist_profile(therapist_id):
+    therapist = Therapist.query.filter_by(id=therapist_id, status='active').first()
+    if not therapist:
+        raise ResourceNotFound('Therapist')
+    return success_response({
+        'therapistId': therapist.id,
+        'shopId': therapist.shop_id,
+        'name': therapist.name,
+        'gender': therapist.gender,
+        'experienceYears': therapist.experience_years,
+        'specialties': therapist.specialties,
+        'courseIds': [course.id for course in therapist.qualified_courses if course.status == 'active'],
+    })
 
 
 @public_bp.route('/shops/<int:shop_id>/available-therapists', methods=['GET'])

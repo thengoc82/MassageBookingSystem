@@ -87,6 +87,10 @@ export const api = {
     }
   },
 
+  therapists: {
+    getProfile: (id: number) => fetch(`${API_BASE_URL}/therapists/${id}`).then(handleResponse),
+  },
+
   bookings: {
     requestAccessCode: (phoneNumber: string) => fetch(`${API_BASE_URL}/booking-access/challenges`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phoneNumber })
@@ -160,6 +164,8 @@ export const api = {
       return authFetch(`${API_BASE_URL}/admin/shops/${shopId}/therapists?${queryString}`);
     },
     createTherapist: (shopId: number, data: any) => authFetch(`${API_BASE_URL}/admin/shops/${shopId}/therapists`, { method: 'POST', body: JSON.stringify(data) }),
+    updateTherapistQualifications: (shopId: number, therapistId: number, data: { courseIds: number[]; experienceYears?: number | null; specialties?: string | null }) =>
+      authFetch(`${API_BASE_URL}/admin/shops/${shopId}/therapists/${therapistId}/qualifications`, { method: 'PUT', body: JSON.stringify(data) }),
     getTherapistSchedule: (therapistId: number, dateFrom: string, dateTo: string) =>
       authFetch(`${API_BASE_URL}/admin/therapists/${therapistId}/schedule?dateFrom=${dateFrom}&dateTo=${dateTo}`),
     getTherapistShifts: (shopId: number, params?: { therapistId?: number; dayOfWeek?: string }) => {

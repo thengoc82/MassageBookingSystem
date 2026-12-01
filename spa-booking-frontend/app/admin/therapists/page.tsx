@@ -12,6 +12,8 @@ function AdminTherapists() {
   const [shops, setShops] = useState<any[]>([]);
   const [shopId, setShopId] = useState<number | ''>('');
   const [therapists, setTherapists] = useState<any[]>([]);
+  const [courses, setCourses] = useState<any[]>([]);
+  const [saveError, setSaveError] = useState('');
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({ name: '', gender: 'Female', phoneNumber: '', username: '', password: '' });
 
@@ -32,6 +34,22 @@ function AdminTherapists() {
   };
 
   useEffect(() => { load(); }, [shopId]);
+  useEffect(() => {
+    if (!shopId) return;
+    api.admin.getCourses(Number(shopId)).then(res => setCourses(res.data?.data || res.data || [])).catch(() => setSaveError('Could not load courses.'));
+  }, [shopId]);
+
+  const saveQualifications = async (therapist: any) => {
+    try {
+      setSaveError('');
+      await api.admin.updateTherapistQualifications(Number(shopId), therapist.therapistId, {
+        courseIds: therapist.courseIds || [],
+        experienceYears: therapist.experienceYears == null || therapist.experienceYears === '' ? null : Number(therapist.experienceYears),
+        specialties: therapist.specialties || null,
+      });
+      await load();
+    } catch (error: any) { setSaveError(error.message || 'Could not save qualifications.'); }
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,6 +85,7 @@ function AdminTherapists() {
           <button type="submit" className="md:col-span-2 bg-[#1F2B2A] text-white py-2.5 rounded-lg hover:bg-[#1a2a6b]">{t("Create Therapist")}</button>
         </form>
 
+        {saveError && <p role="alert" className="mb-3 text-red-700">{t(saveError)}</p>}
         {loading ? <div className="text-gray-400">{t("Loading...")}</div> : (
           <div className="space-y-3">
             {therapists.map((t: any) => (
@@ -74,6 +93,17 @@ function AdminTherapists() {
                 <div className="font-semibold text-gray-900">{t.name}</div>
                 <div className="text-sm text-gray-600">{translate(t.gender)} · {t.phoneNumber || '—'}</div>
                 <div className="text-xs text-gray-400 mt-1">{translate(t.status)} · @{t.username || translate('no login')}</div>
+                <fieldset className="mt-3"><legend className="text-sm font-semibold">{translate('Qualified courses')}</legend>
+                  <div className="mt-2 flex flex-wrap gap-3">{courses.map(course => <label key={course.courseId} className="text-sm">
+                    <input type="checkbox" checked={(t.courseIds || []).includes(course.courseId)} onChange={event => setTherapists(current => current.map(item => item.therapistId === t.therapistId
+                      ? { ...item, courseIds: event.target.checked ? [...(item.courseIds || []), course.courseId] : (item.courseIds || []).filter((id: number) => id !== course.courseId) } : item))} /> {course.courseName}
+                  </label>)}</div>
+                </fieldset>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <input aria-label={translate('Years of experience')} type="number" min="0" placeholder={translate('Years of experience')} value={t.experienceYears ?? ''} onChange={event => setTherapists(current => current.map(item => item.therapistId === t.therapistId ? { ...item, experienceYears: event.target.value } : item))} className="rounded border px-2 py-1 text-sm" />
+                  <input aria-label={translate('Specialties')} placeholder={translate('Specialties')} value={t.specialties || ''} onChange={event => setTherapists(current => current.map(item => item.therapistId === t.therapistId ? { ...item, specialties: event.target.value } : item))} className="rounded border px-2 py-1 text-sm" />
+                  <button type="button" onClick={() => void saveQualifications(t)} className="rounded bg-[#1F2B2A] px-3 py-1 text-sm text-white">{translate('Save qualifications')}</button>
+                </div>
               </div>
             ))}
           </div>

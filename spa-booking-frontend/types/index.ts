@@ -32,6 +32,8 @@ export interface TherapistInfo {
   therapistId: number;
   name: string;
   gender: string;
+  experienceYears?: number | null;
+  specialties?: string | null;
 }
 
 export interface Therapist {

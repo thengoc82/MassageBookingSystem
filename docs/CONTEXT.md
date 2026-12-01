@@ -12,7 +12,7 @@ This file is the single canonical domain source of truth. Read it first when sta
 A person who books massage services, identified by phone number. Created automatically on first booking. Can be blocked via the NG List.
 
 **Therapist**
-Staff member who performs massage services. Assigned to exactly one Shop. Works according to Shifts. Can be requested by name for single-person Bookings only.
+Staff member who performs massage services. Assigned to exactly one Shop. Works according to Shifts. Can be requested by name for single-person Bookings only. A therapist is qualified only for courses explicitly linked through `therapist_courses`; both main courses and add-ons require qualification. Public profiles may include gender, years of experience, and specialties.
 
 **Shop**
 A branch location offering massage services. Has opening hours, Courses, Therapists, and receives Bookings.
@@ -162,11 +162,11 @@ Booking access code verification issues a short-lived token scoped to the normal
 
 ## Booking Flow (Optimistic Availability)
 
-1. Customer selects a shop, date, guests, reserved duration, and (for one guest) any therapist, a therapist gender, or a specific therapist.
-2. System returns available slots (capacity = active therapists on shift − overlapping bookings). A gender choice counts only eligible therapists of that gender; group choices require one distinct therapist per guest.
+1. Customer selects a shop, date, main course, its duration, optional add-ons, guests, and (for one guest) any therapist, a therapist gender, or a specific therapist. The total reserved duration is the sum of the selected options.
+2. System returns available slots (capacity = qualified active therapists whose shift covers the full appointment and who have no overlapping booking). Qualification requires every selected main course and add-on. A gender choice counts only eligible therapists of that gender; group choices require one distinct qualified therapist per guest.
    With `show_therapists=true` it also returns the therapist list + per-slot `availableTherapistIds`.
 3. Customer picks a valid time slot (optionally a specific therapist, e.g. via the dashboard Gantt).
-4. Customer selects courses whose combined duration equals the reserved duration, then enters a phone number and optional special requests. A therapist selected on the schedule stays in booking context.
+4. Customer enters a phone number and optional special requests, then reviews the courses selected before the slot. A therapist selected on the schedule stays in booking context.
 5. Customer confirms
 6. System immediately calls `POST /api/bookings` — **no reservation hold**
 7. If successful: booking code returned
@@ -181,6 +181,7 @@ In chat, a one-guest customer can choose no therapist preference, an available g
 The chat accepts Vietnamese and English slot confirmations and staff preferences. A specific staff member may be selected by an offered ID, full name, or an unambiguous partial name; choices are checked against that slot's available staff IDs and rechecked before booking. The customer-facing Vietnamese term is **nhân viên**. Booking creation validates and canonicalizes phone numbers using the same rules as phone-scoped booking access.
 
 Availability is **optimistic** — shown as it was at query time. Creation rechecks therapist availability inside a database transaction. SQLite creation acquires a write transaction before reading availability; see [ADR 0003](adr/0003-atomic-therapist-assignment.md).
+Creation and modification also recheck therapist qualification for every selected course and add-on. Existing therapist and course pairs at the same shop are backfilled as qualified during migration; admins can narrow those assignments. The public booking controls use four compact rows: branch/date, service/duration, add-ons/guests, and therapist preference. The Gantt follows immediately below. Its capacity row shows qualified available staff counts by time; choosing someone shows individual qualified therapist rows. A profile-linked booking preselects the therapist and only offers compatible main courses.
 Customer booking dates and start times use the Asia/Ho_Chi_Minh clock. Elapsed same-day start times are excluded from slot suggestions and rejected at creation.
 
 ---

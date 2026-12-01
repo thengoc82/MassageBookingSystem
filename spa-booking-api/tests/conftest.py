@@ -56,13 +56,14 @@ def sample_courses(sample_shop):
     return courses
 
 @pytest.fixture
-def sample_therapists(sample_shop):
+def sample_therapists(sample_shop, sample_courses):
     therapists = [
         Therapist(shop_id=sample_shop.id, name='Therapist A', gender='Female', status='active'),
         Therapist(shop_id=sample_shop.id, name='Therapist B', gender='Male', status='active'),
         Therapist(shop_id=sample_shop.id, name='Therapist C', gender='Female', status='active'),
     ]
     for t in therapists:
+        t.qualified_courses = sample_courses
         db.session.add(t)
     db.session.flush()
 

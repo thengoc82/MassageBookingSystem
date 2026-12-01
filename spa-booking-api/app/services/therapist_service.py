@@ -10,6 +10,15 @@ from sqlalchemy import or_
 class TherapistService:
 
     @staticmethod
+    def qualified_for(therapists, course_ids):
+        """Keep only staff trained for every requested main course and add-on."""
+        required = set(course_ids)
+        if not required:
+            return therapists
+        return [therapist for therapist in therapists
+                if required.issubset({course.id for course in therapist.qualified_courses})]
+
+    @staticmethod
     def find_available_therapists(shop_id, date, start_time, end_time, exclude_booking_id=None):
         available_ids = TherapistService._available_therapist_ids(
             shop_id, date, start_time, end_time, exclude_booking_id

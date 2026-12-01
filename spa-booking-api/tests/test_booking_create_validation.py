@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from app.extensions import db
-from app.models import Booking, Course, Shop
+from app.models import Booking, Course, Shop, Therapist
 
 
 @pytest.fixture
@@ -153,6 +153,9 @@ def test_create_preserves_multi_main_and_addon_contract(client, booking_payload,
     addon = Course(shop_id=booking_payload['shopId'], name='Aroma', duration=15,
                    price=1000, course_type='addon')
     db.session.add(addon)
+    db.session.commit()
+    for therapist in Therapist.query.all():
+        therapist.qualified_courses.append(addon)
     db.session.commit()
     main_ids = [sample_courses[0].id, sample_courses[1].id]
     response = client.post('/api/bookings', json={
