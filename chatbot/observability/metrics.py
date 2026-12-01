@@ -5,7 +5,9 @@ from typing import Any
 
 from fastapi import Request
 
-from chatbot.observability.tracing import generate_trace_id, get_trace_id, set_trace_id
+from chatbot.observability.tracing import generate_trace_id, get_trace_id, set_trace_id, set_operation_id
+from chatbot.observability.events import record, summary
+from uuid import UUID
 
 
 class MetricsCollector:
@@ -77,20 +79,29 @@ def get_metrics() -> MetricsCollector:
 
 async def tracing_middleware(request: Request, call_next: Any) -> Any:
     incoming = request.headers.get("X-Request-ID")
-    trace_id = incoming or generate_trace_id()
+    try:
+        trace_id = str(UUID(incoming)) if incoming else generate_trace_id()
+    except ValueError:
+        trace_id = generate_trace_id()
     set_trace_id(trace_id)
+    set_operation_id("")
     start = perf_counter()
+    status = 500
     try:
         response = await call_next(request)
+        status = response.status_code
     finally:
         duration = perf_counter() - start
         get_metrics().incr("http_requests_total", labels={"path": request.url.path})
         get_metrics().observe(
             "http_request_duration_seconds", duration, labels={"path": request.url.path}
         )
+        if request.url.path == "/chat":
+            record("request", "chat", "ok" if status < 400 else "error", duration * 1000)
         # contextvar reset is handled by context propagation; explicit clear
         # to avoid leaking between requests when running in the same task
         set_trace_id("")
+        set_operation_id("")
     response.headers["X-Request-ID"] = trace_id
     return response
 

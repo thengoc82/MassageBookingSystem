@@ -3,6 +3,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
+from uuid import uuid4
+from chatbot.observability.tracing import set_trace_id
 from chatbot.gateway.client import HTTPClient
 from chatbot.gateway.config import GatewayConfig
 from chatbot.gateway.errors import (
@@ -153,6 +155,23 @@ async def test_post_success(client: HTTPClient) -> None:
     with patch.object(client, "_get_client", return_value=mock_http_client):
         result = await client.post("/test", json={"key": "value"})
         assert result == {"success": True, "data": {}}
+
+
+@pytest.mark.asyncio
+async def test_write_forwards_correlation_ids_without_request_contents(client: HTTPClient) -> None:
+    request_id, operation_id = str(uuid4()), str(uuid4())
+    mock_http_client = AsyncMock()
+    mock_http_client.request = AsyncMock(return_value=make_response(201, {"success": True}))
+    set_trace_id(request_id)
+    try:
+        with patch.object(client, "_get_client", return_value=mock_http_client):
+            await client.post("/bookings", json={"idempotencyKey": operation_id,
+                                                 "phoneNumber": "0901234567"})
+    finally:
+        set_trace_id("")
+    headers = mock_http_client.request.await_args.kwargs["headers"]
+    assert headers == {"X-Request-ID": request_id, "X-Operation-ID": operation_id}
+    assert "0901234567" not in str(headers)
 
 
 @pytest.mark.asyncio

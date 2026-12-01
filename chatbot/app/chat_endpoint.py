@@ -66,6 +66,8 @@ from chatbot.models.conversation import Conversation
 from chatbot.models.intent import Intent, IntentType
 from chatbot.observability.logging import configure_logging, get_logger
 from chatbot.observability.metrics import get_metrics, tracing_middleware
+from chatbot.observability.events import record, summary
+from chatbot.observability.tracing import set_operation_id
 from chatbot.observability.rate_limit import RateLimitExceeded, TokenBucketRateLimiter
 from chatbot.recovery.handler import RecoveryHandler
 from chatbot.session.store import RedisSessionStore, SessionData
@@ -459,7 +461,8 @@ class ChatEndpoint:
                     "Set CHATBOT_PG_DSN to enable knowledge base features."
                 )
             else:
-                embedding_service = SentenceTransformerEmbeddingService(
+                embedding_service = await asyncio.to_thread(
+                    SentenceTransformerEmbeddingService,
                     model_name=self._settings.embedding_model,
                     embedding_dim=self._settings.embedding_dim,
                 )
@@ -508,6 +511,7 @@ class ChatEndpoint:
                         return await self._process_message_unlocked(request)
                 return await self._process_message_unlocked(request)
             except TimeoutError:
+                record("result", "chat", "error")
                 return ChatResponse(
                     success=False,
                     message=localize_reply("Your previous message is still being processed. Please try again.", request.locale or "en"),
@@ -546,6 +550,9 @@ class ChatEndpoint:
 
             state_dict = session.conversation_state or {}
             state = ConversationState(**state_dict)
+            prior_write_status = state.last_write_status
+            if state.pending_action and state.pending_action.status == "in_progress":
+                set_operation_id(str(state.pending_action.arguments.get("idempotencyKey") or ""))
             if (state.lookup_access_verified_at is not None
                     and time_module.time() - state.lookup_access_verified_at >= 1800):
                 state.lookup_access_token = None
@@ -674,6 +681,21 @@ class ChatEndpoint:
             if not state.pending_action or state.pending_action.status != "in_progress":
                 write_checkpointed = bool(session.context.pop("write_in_progress", None))
             await session_store.save_session(session)
+            if state.last_write_status != prior_write_status and state.last_write_status in {"committed", "rejected"}:
+                record("write", "booking", state.last_write_status,
+                       operation_id=state.last_write_operation_id)
+            if prior_write_status == "in_progress":
+                recovery_outcome = (state.last_write_status if state.last_write_status in {"committed", "rejected"}
+                                    else "uncertain")
+                record("recovery", "reconcile", recovery_outcome,
+                       operation_id=state.last_write_operation_id)
+                if recovery_outcome == "uncertain":
+                    record("write", "booking", "uncertain",
+                           operation_id=state.last_write_operation_id)
+            elif state.phase == ConversationPhase.BOOKING_UNCERTAIN:
+                record("write", "booking", "uncertain",
+                       operation_id=state.last_write_operation_id)
+            record("result", "chat", "ok" if response_success else "error")
 
             return ChatResponse(
                 success=response_success,
@@ -685,6 +707,7 @@ class ChatEndpoint:
                 booking_progress=state.booking_progress(),
             )
         except WriteCheckpointError:
+            record("result", "chat", "error")
             msg = "The change was not submitted because I couldn't save its operation ID. Please confirm again."
             return ChatResponse(
                 success=False, message=localize_reply(msg, reply_locale),
@@ -694,6 +717,7 @@ class ChatEndpoint:
                 booking_progress=state.booking_progress() if state else None,
             )
         except RateLimitExceeded as e:
+            record("result", "chat", "error")
             metrics.incr("rate_limit_exceeded_total")
             self._logger.warning("Rate limit exceeded", extra={"session_ref": hashlib.sha256(request.session_id.encode()).hexdigest()[:12]})
             return ChatResponse(
@@ -705,6 +729,7 @@ class ChatEndpoint:
                 booking_progress=state.booking_progress() if state else None,
             )
         except Exception as e:
+            record("result", "chat", "error")
             metrics.incr("chat_errors_total", labels={"error_type": type(e).__name__})
             if session and (write_checkpointed or session.context.get("write_in_progress")):
                 msg = "I couldn't save the write result. Please ask me to check it before another change."
@@ -723,6 +748,7 @@ class ChatEndpoint:
                 session.conversation_state = new_state.model_dump()
                 assert self._session_store is not None
                 await self._session_store.save_session(session)
+                record("recovery", "handler", "activated")
                 return ChatResponse(
                     success=False,
                     message=localize_reply(user_message, reply_locale),
@@ -833,6 +859,8 @@ class ChatEndpoint:
         session.conversation_history = conversation.history
         try:
             await self._session_store.save_session(session)
+            set_operation_id(state.pending_action.arguments["idempotencyKey"])
+            record("write", state.pending_action.tool_name, "in_progress")
         except Exception as error:
             state.pending_action.status = "pending"
             state.set_write_status("not_started")
@@ -2983,6 +3011,6 @@ def create_app() -> FastAPI:
 
     @app.get("/metrics")
     async def metrics() -> dict:
-        return get_metrics().render()
+        return {**get_metrics().render(), "durable": summary()}
 
     return app

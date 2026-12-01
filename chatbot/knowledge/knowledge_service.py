@@ -7,6 +7,7 @@ Handles embedding of user queries and vector search.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from threading import Lock
 from typing import Any, List
 
 import numpy as np
@@ -44,6 +45,7 @@ class KnowledgeService:
         self._vector_store = vector_store
         self._embedding_service = embedding_service or vector_store.get_embedding_service()
         self._min_score = min_score
+        self._query_lock = Lock()
 
     @property
     def vector_store(self) -> VectorStore:
@@ -67,6 +69,13 @@ class KnowledgeService:
         if not query_text or not query_text.strip():
             return []
 
+        # PgVectorStore owns a single psycopg2 connection. FAQ calls run in
+        # worker threads; serialize embedding/search on this service instance.
+        with self._query_lock:
+            return self._query_locked(query_text, top_k, filter)
+
+    def _query_locked(self, query_text: str, top_k: int,
+                      filter: dict[str, Any] | None) -> List[KnowledgeResult]:
         query_embeddings = self._embedding_service.embed_texts([query_text])
         if len(query_embeddings) == 0:
             return []

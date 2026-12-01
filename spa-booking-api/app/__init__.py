@@ -65,6 +65,9 @@ def create_app(config_name=None):
     app.register_blueprint(therapist_bp, url_prefix='/api/therapists')
     app.register_blueprint(voice_bp, url_prefix='/api/voice')
 
+    from app.observability import install as install_observability
+    install_observability(app)
+
     from app.utils.errors import register_error_handlers
     register_error_handlers(app)
 

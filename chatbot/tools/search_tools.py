@@ -1,7 +1,9 @@
 # chatbot/tools/search_tools.py
+import asyncio
 from chatbot.gateway.client import HTTPClient
 from chatbot.gateway.errors import ChatbotError, ChatbotErrorCode
 from chatbot.knowledge.knowledge_service import KnowledgeService
+from chatbot.observability.events import span
 from chatbot.models import (
     CheckEligibilityRequest,
     CheckEligibilityResponse,
@@ -197,9 +199,19 @@ class FAQSearchTool(BaseTool[FAQSearchRequest, FAQSearchResponse]):
                 "language": request.language,
             }.items() if value is not None
         }
-        results = self._knowledge_service.query(
-            request.query, top_k=request.topK, filter=filters
-        ) if filters else self._knowledge_service.query(request.query, top_k=request.topK)
+        # Embedding and psycopg2 are synchronous. Keep the whole query on one
+        # worker thread so the store's connection is never used concurrently.
+        with span("retrieval", "faq"):
+            if filters:
+                results = await asyncio.to_thread(
+                    self._knowledge_service.query,
+                    request.query, top_k=request.topK, filter=filters,
+                )
+            else:
+                results = await asyncio.to_thread(
+                    self._knowledge_service.query,
+                    request.query, top_k=request.topK,
+                )
 
         items = [
             FAQItem(

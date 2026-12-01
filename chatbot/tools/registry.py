@@ -1,5 +1,6 @@
 
 from .base import BaseTool
+from chatbot.observability.events import span
 
 
 class ToolRegistry:
@@ -7,6 +8,13 @@ class ToolRegistry:
         self._tools: dict[str, BaseTool] = {}
 
     def register(self, name: str, tool: BaseTool) -> None:
+        execute = tool.execute
+
+        async def measured(request):
+            with span("tool", name):
+                return await execute(request)
+
+        tool.execute = measured
         self._tools[name] = tool
 
     def get(self, name: str) -> BaseTool:

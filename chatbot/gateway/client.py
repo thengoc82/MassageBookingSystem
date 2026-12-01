@@ -1,10 +1,13 @@
 import asyncio
 import logging
+import re
 from typing import Any
 
 import httpx
 
 from chatbot.gateway.config import GatewayConfig
+from chatbot.observability.events import span
+from chatbot.observability.tracing import get_operation_id, get_trace_id
 from chatbot.gateway.errors import (
     ChatbotError,
     ChatbotErrorCode,
@@ -65,27 +68,34 @@ class HTTPClient:
 
         for attempt in range(retry_budget + 1):
             try:
-                response = await client.request(
-                    method=method,
-                    url=path,
-                    params=params,
-                    json=json,
-                    headers=headers,
-                )
+                outbound_headers = dict(headers or {})
+                if get_trace_id():
+                    outbound_headers["X-Request-ID"] = get_trace_id()
+                operation_id = (json or {}).get("idempotencyKey") or get_operation_id()
+                if operation_id:
+                    outbound_headers["X-Operation-ID"] = str(operation_id)
+                route = re.sub(r"/\d+(?=/|$)", "/:id", path)
+                with span("flask_api", f"{method.upper()} {route}", str(operation_id) if operation_id else None):
+                    response = await client.request(
+                        method=method,
+                        url=path,
+                        params=params,
+                        json=json,
+                        headers=outbound_headers or None,
+                    )
+                    if response.status_code >= 400:
+                        error_data: dict[str, Any] = {}
+                        try:
+                            error_data = response.json()
+                        except Exception as json_err:  # noqa: BLE001
+                            logger.debug("Failed to parse error response: %s", json_err)
 
-                if response.status_code >= 400:
-                    error_data: dict[str, Any] = {}
-                    try:
-                        error_data = response.json()
-                    except Exception as json_err:  # noqa: BLE001
-                        logger.debug("Failed to parse error response: %s", json_err)
+                        error_code = error_data.get("error", {}).get("code", "UNKNOWN_ERROR")
+                        error_message = error_data.get("error", {}).get("message", response.text)
 
-                    error_code = error_data.get("error", {}).get("code", "UNKNOWN_ERROR")
-                    error_message = error_data.get("error", {}).get("message", response.text)
+                        raise map_flask_error(response.status_code, error_code, error_message)
 
-                    raise map_flask_error(response.status_code, error_code, error_message)
-
-                return response.json()
+                    return response.json()
 
             except httpx.TimeoutException as e:
                 last_exception = e

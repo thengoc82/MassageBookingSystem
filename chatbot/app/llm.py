@@ -5,6 +5,7 @@ import openai
 
 from chatbot.app.interfaces import LLMService
 from chatbot.prompts.intent import INTENT_EXTRACTION_PROMPT
+from chatbot.observability.events import span
 
 
 class OpenAILLMService(LLMService):
@@ -12,8 +13,12 @@ class OpenAILLMService(LLMService):
         self.client = openai.AsyncOpenAI(api_key=api_key)
         self.model = model
 
+    async def _create(self, name: str, **kwargs: Any) -> Any:
+        with span("llm", name):
+            return await self.client.chat.completions.create(**kwargs)
+
     async def generate_response(self, prompt: str, context: dict) -> str:
-        response = await self.client.chat.completions.create(
+        response = await self._create("generate_response",
             model=self.model,
             messages=[
                 {"role": "system", "content": "You are a helpful massage booking assistant."},
@@ -26,7 +31,7 @@ class OpenAILLMService(LLMService):
         self, question: str, excerpts: list[dict[str, str]]
     ) -> str:
         """Answer an informational question from untrusted knowledge excerpts."""
-        response = await self.client.chat.completions.create(
+        response = await self._create("grounded_answer",
             model=self.model,
             messages=[
                 {"role": "system", "content": (
@@ -47,7 +52,7 @@ class OpenAILLMService(LLMService):
         return response.choices[0].message.content or ""
 
     async def extract_intent(self, text: str, context: dict) -> dict:
-        response = await self.client.chat.completions.create(
+        response = await self._create("extract_intent",
             model=self.model,
             messages=[
                 {
@@ -77,7 +82,7 @@ class OpenAILLMService(LLMService):
             "Respond in JSON matching the requested schema."
         )
         user_msg = f"{prompt}\n\nConversation:\n{history_text}\n\nRespond in JSON."
-        response = await self.client.chat.completions.create(
+        response = await self._create("json_completion",
             model=self.model,
             messages=[
                 {"role": "system", "content": system_msg},
