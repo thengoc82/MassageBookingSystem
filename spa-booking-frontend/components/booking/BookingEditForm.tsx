@@ -176,7 +176,7 @@ export default function BookingEditForm({ booking, onSaved, onStatusChanged, onA
     }
   }
 
-  return <form onSubmit={submit} className="rounded-xl border border-celadon bg-white p-6 space-y-5">
+  return <form onSubmit={submit} className="rounded-xl border border-bronze bg-white p-6 space-y-5">
     <div>
       <h2 className="text-lg font-bold text-gray-900">{t("Edit booking")}</h2>
       <p className="mt-1 text-sm text-gray-600">{t("You can change the date, time, courses, duration, and one-guest therapist preference. Shop, guests, phone, and special requests stay as booked.")}</p>
@@ -195,12 +195,12 @@ export default function BookingEditForm({ booking, onSaved, onStatusChanged, onA
     </div>
     <div className="text-sm text-gray-700">{t("Reserved duration:")} <strong>{duration || savedDuration(booking)} {t("minutes")}</strong>{t(". Change courses to change duration.")}</div>
     <div>
-      <button type="button" onClick={() => { if (servicesOpen) setServicesOpen(false); else void openServices(); }} className="text-sm font-semibold text-celadon-deep underline">
+      <button type="button" onClick={() => { if (servicesOpen) setServicesOpen(false); else void openServices(); }} className="text-sm font-semibold text-bronze-deep underline">
         {t(servicesOpen ? 'Keep saved courses' : 'Change courses and duration')}
       </button>
       {servicesOpen && <div className="mt-3 space-y-3">
         {catalogLoading && <p className="text-sm">{t("Loading courses...")}</p>}
-        {catalogError && <p role="alert" className="text-sm text-red-700">{t(catalogError)}</p>}
+        {catalogError && <p role="alert" className="text-sm text-booked-deep">{t(catalogError)}</p>}
         {courses.map(course => <div key={course.courseId} className="rounded-lg border border-gray-200 p-3">
           <p className="font-medium text-gray-900">{course.courseName} <span className="text-xs text-gray-500">({t(course.courseType === 'main' ? 'main' : 'add-on')})</span></p>
           <div className="mt-2 flex flex-wrap gap-2">{bookableOptions(course).map(option => {
@@ -211,7 +211,7 @@ export default function BookingEditForm({ booking, onSaved, onStatusChanged, onA
                 if (selected) delete next[course.courseId]; else next[course.courseId] = option;
                 return next;
               })}
-              className={`rounded-lg border px-3 py-2 text-sm ${selected ? 'border-celadon bg-celadon-soft text-gray-900' : 'border-gray-300 text-gray-700'}`}>
+              className={`rounded-lg border px-3 py-2 text-sm ${selected ? 'border-bronze bg-bronze-soft text-gray-900' : 'border-gray-300 text-gray-700'}`}>
               {option.duration} {t("min ·")} {option.price.toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US')} VND
             </button>;
           })}</div>
@@ -234,15 +234,15 @@ export default function BookingEditForm({ booking, onSaved, onStatusChanged, onA
       <span className="mt-1 block text-xs font-normal text-gray-500">{t("The current therapist is")} {booking.therapistName || t('not listed')}{t(". An “any” choice may keep this assignment when it remains eligible.")}</span>
     </label>}
     <div>
-      <button type="button" onClick={() => void refreshSlots()} disabled={slotLoading || duration <= 0} className="text-sm font-semibold text-celadon-deep underline disabled:opacity-50">{t(slotLoading ? 'Checking times...' : 'See available times')}</button>
-      {slotError && <p role="alert" className="mt-2 text-sm text-red-700">{t(slotError)}</p>}
+      <button type="button" onClick={() => void refreshSlots()} disabled={slotLoading || duration <= 0} className="text-sm font-semibold text-bronze-deep underline disabled:opacity-50">{t(slotLoading ? 'Checking times...' : 'See available times')}</button>
+      {slotError && <p role="alert" className="mt-2 text-sm text-booked-deep">{t(slotError)}</p>}
       {slots.length > 0 && <div className="mt-2 flex flex-wrap gap-2">{slots.filter(slot => date > localDateStr() || timeToMin(slot.startTime) > new Date().getHours() * 60 + new Date().getMinutes()).slice(0, 24).map(slot =>
-        <button type="button" key={slot.startTime} onClick={() => setTime(slot.startTime)} className="rounded-lg border border-gray-300 px-2 py-1 text-sm text-gray-800 hover:border-celadon">{slot.startTime}</button>)}</div>}
+        <button type="button" key={slot.startTime} onClick={() => setTime(slot.startTime)} className="rounded-lg border border-gray-300 px-2 py-1 text-sm text-gray-800 hover:border-bronze">{slot.startTime}</button>)}</div>}
       <p className="mt-1 text-xs text-gray-500">{t("The availability list includes your current booking as occupied. You can keep its time; the final update checks availability without counting this booking.")}</p>
     </div>
-    {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{t(error)}</p>}
+    {error && <p role="alert" className="rounded-lg bg-booked-soft p-3 text-sm text-booked-deep">{t(error)}</p>}
     <div className="flex gap-3">
-      <button type="submit" disabled={saving || !changed || (servicesOpen && (catalogLoading || !!catalogError))} className="rounded-lg bg-celadon px-4 py-2 font-semibold text-white disabled:opacity-50">{t(saving ? 'Saving...' : 'Save changes')}</button>
+      <button type="submit" disabled={saving || !changed || (servicesOpen && (catalogLoading || !!catalogError))} className="rounded-lg bg-bronze px-4 py-2 font-semibold text-white disabled:opacity-50">{t(saving ? 'Saving...' : 'Save changes')}</button>
       <button type="button" onClick={onClose} disabled={saving} className="rounded-lg border border-gray-300 px-4 py-2 text-gray-700">{t("Close")}</button>
     </div>
   </form>;

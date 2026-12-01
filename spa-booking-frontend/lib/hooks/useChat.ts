@@ -27,6 +27,13 @@ type ChatResponse = {
   booking_progress?: BookingProgress | null;
 };
 
+export type SlotSuggestion = {
+  date: string;
+  startTime: string;
+  endTime: string;
+  therapists?: string[];
+};
+
 export type BookingProgress = {
   active: boolean;
   stage: string | null;
@@ -64,6 +71,7 @@ export const useChat = (userId: string | null) => {
   // Confirmation state
   const [pendingConfirmation, setPendingConfirmation] = useState(false);
   const [bookingProgress, setBookingProgress] = useState<BookingProgress | null>(null);
+  const [suggestions, setSuggestions] = useState<SlotSuggestion[]>([]);
 
   const addMessage = useCallback(
     (message: Omit<Message, "id" | "timestamp">) => {
@@ -83,6 +91,7 @@ export const useChat = (userId: string | null) => {
 
       setIsLoading(true);
       setError(null);
+      setSuggestions([]);
       if (!isConfirmation) {
         addMessage({ role: "user", content: text });
       }
@@ -122,6 +131,9 @@ export const useChat = (userId: string | null) => {
           content: data.message,
         });
 
+        const offered = data.data?.suggestions;
+        setSuggestions(Array.isArray(offered) ? (offered as SlotSuggestion[]) : []);
+
         if (data.booking_progress) {
           setBookingProgress(data.booking_progress);
           setPendingConfirmation(data.booking_progress.requires_confirmation);
@@ -155,6 +167,13 @@ export const useChat = (userId: string | null) => {
     [addMessage, locale, pendingConfirmation, sessionId, t, userId]
   );
 
+  const chooseSuggestion = useCallback(
+    (slot: SlotSuggestion) => {
+      sendMessage(t("Book {time} on {date}", { time: slot.startTime, date: slot.date }));
+    },
+    [sendMessage, t]
+  );
+
   const confirm = useCallback(
     (text: "yes" | "Yes") => {
       sendMessage(text, true);
@@ -178,6 +197,8 @@ export const useChat = (userId: string | null) => {
     error,
     pendingConfirmation,
     bookingProgress,
+    suggestions,
+    chooseSuggestion,
     confirm,
     cancel,
   };

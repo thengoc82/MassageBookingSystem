@@ -19,6 +19,8 @@ from chatbot.models import (
     SearchCoursesResponse,
     SearchShopsRequest,
     SearchShopsResponse,
+    SuggestSlotsRequest,
+    SuggestSlotsResponse,
 )
 from chatbot.tools.base import BaseTool
 
@@ -82,6 +84,32 @@ class SearchAvailableSlotsTool(BaseTool[SearchAvailableSlotsRequest, SearchAvail
             params["show_therapists"] = "true"
         response = await self._client.get(path, params=params)
         return SearchAvailableSlotsResponse(**response)
+
+
+class SuggestSlotsTool(BaseTool[SuggestSlotsRequest, SuggestSlotsResponse]):
+    """Nearest free slots to a requested time, computed by Flask (therapist and bed aware)."""
+
+    def __init__(self, http_client: HTTPClient) -> None:
+        super().__init__("suggestSlots", SuggestSlotsRequest, SuggestSlotsResponse)
+        self._client = http_client
+
+    async def execute(self, request: SuggestSlotsRequest) -> SuggestSlotsResponse:
+        params: dict[str, str | int] = {
+            "date": request.date.isoformat(),
+            "startTime": request.startTime.strftime("%H:%M"),
+            "duration": request.duration,
+            "numberOfPeople": request.numberOfPeople,
+            "limit": request.limit,
+            "searchDays": request.searchDays,
+        }
+        if request.gender:
+            params["gender"] = request.gender
+        if request.therapistId is not None:
+            params["therapistId"] = request.therapistId
+        if request.courseIds:
+            params["courseIds"] = request.courseIds
+        response = await self._client.get(f"/shops/{request.shopId}/suggest-slots", params=params)
+        return SuggestSlotsResponse(**response)
 
 
 class GetTherapistsTool(BaseTool[GetTherapistsRequest, GetTherapistsResponse]):

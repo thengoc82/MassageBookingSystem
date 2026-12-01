@@ -1,38 +1,41 @@
 @import "tailwindcss";
 
 :root {
-  --background: #EDF1EF;
-  --foreground: #1F2B2A;
-  --primary: #1F2B2A;
-  --primary-light: #2B3A38;
-  --accent-available: #FBFCFB;
-  --accent-unavailable: #DE9A2E;
-  --border-color: #D5DDDA;
-  --card-bg: #FBFCFB;
-  --text-muted: #4F615E;
+  --background: #F8F2E9;
+  --foreground: #2B1E16;
+  --primary: #946033;
+  --border-color: #E7DACA;
+  --card-bg: #FFFCF7;
+  --text-muted: #6A5848;
   --danger: #B42318;
-  --success: #3E7F72;
+  --success: #2E8B57;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
 
-  /* Palette: basalt, celadon, mist, linen, hot-stone amber */
-  --color-basalt: #1F2B2A;
-  --color-basalt-2: #2B3A38;
-  --color-celadon: #3E7F72;
-  --color-celadon-deep: #2C6A5D;
-  --color-celadon-soft: #D9E9E4;
-  --color-mist: #EDF1EF;
-  --color-linen: #FBFCFB;
-  --color-line: #D5DDDA;
-  --color-ink-soft: #4F615E;
-  --color-amber: #DE9A2E;
+  /* Warm spa palette: espresso, bronze, cream, ivory, candle gold */
+  --color-espresso: #2B1E16;
+  --color-espresso-2: #3B2A1F;
+  --color-bronze: #946033;
+  --color-bronze-deep: #774A22;
+  --color-bronze-soft: #F4E6D4;
+  --color-cream: #F8F2E9;
+  --color-ivory: #FFFCF7;
+  --color-line: #E7DACA;
+  --color-ink-soft: #6A5848;
+  --color-amber: #D9A441;
 
-  /* Course colours on the schedule board */
-  --color-course-slate: #4A6585;
-  --color-course-plum: #7A4E6D;
+  /* Schedule status: free is green, booked is red, off shift is sand, no bed left is orange */
+  --color-free: #2E8B57;
+  --color-free-soft: #DCF0E3;
+  --color-booked: #C0392B;
+  --color-booked-deep: #A32E22;
+  --color-booked-soft: #F8D9D4;
+  --color-off: #E9E2D7;
+  --color-nobed: #E08A1E;
+  --color-nobed-soft: #FBE6C8;
 
   --font-sans: var(--font-body);
   --font-display: var(--font-display);
@@ -40,6 +43,10 @@
 
 * {
   box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
@@ -51,7 +58,7 @@ body {
 }
 
 h1, h2, h3 {
-  font-family: var(--font-display), var(--font-body), sans-serif;
+  font-family: var(--font-display), var(--font-body), serif;
 }
 
 ::-webkit-scrollbar {
@@ -62,21 +69,30 @@ h1, h2, h3 {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #BBC8C4;
+  background: #D6C5AF;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #98ABA6;
+  background: #BBA486;
 }
 
 input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible {
-  outline: 2px solid #3E7F72;
+  outline: 2px solid #946033;
   outline-offset: 2px;
+}
+
+/* Diagonal hatch for cells that cannot be booked for a reason other than an existing booking. */
+.hatch-off {
+  background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgb(0 0 0 / 0.05) 6px 8px);
+}
+.hatch-nobed {
+  background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgb(224 138 30 / 0.28) 6px 8px);
 }
 
 @media (prefers-reduced-motion: reduce) {
   * {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

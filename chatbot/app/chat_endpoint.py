@@ -55,6 +55,9 @@ from chatbot.models import (
     SearchShopsResponse,
     ShopInfo,
     SlotInfo,
+    SuggestedSlot,
+    SuggestSlotsRequest,
+    SuggestSlotsResponse,
 )
 from chatbot.models.conversation import Conversation
 from chatbot.models.intent import Intent, IntentType
@@ -72,6 +75,7 @@ from chatbot.tools.search_tools import (
     SearchAvailableSlotsTool,
     SearchCoursesTool,
     SearchShopsTool,
+    SuggestSlotsTool,
 )
 from chatbot.tools.write_tools import (
     CancelBookingTool,
@@ -422,6 +426,7 @@ class ChatEndpoint:
         self._tool_registry.register(
             "searchAvailableSlots", SearchAvailableSlotsTool(self._http_client)
         )
+        self._tool_registry.register("suggestSlots", SuggestSlotsTool(self._http_client))
         self._tool_registry.register("getTherapists", GetTherapistsTool(self._http_client))
         self._tool_registry.register("lookupBooking", LookupBookingTool(self._http_client))
         self._tool_registry.register("checkEligibility", CheckEligibilityTool(self._http_client))
@@ -809,7 +814,7 @@ class ChatEndpoint:
                 item.startTime.strftime("%H:%M") for item in self._available_slots(state)
             }:
                 state.slot_confirmed = False
-                return self._suggest_slot_reply(state, conversation, "That time is no longer available.")
+                return await self._suggest_alternatives(state, conversation, "That time is no longer available.")
             state.phase = ConversationPhase.SELECTING_THERAPIST
             return self._offer_therapist_choice(state, conversation)
 
@@ -1175,12 +1180,117 @@ class ChatEndpoint:
         conversation.add_message("assistant", msg)
         return IntentResponse(True, msg, state, conversation)
 
+    @staticmethod
+    def _booking_date_iso(ctx: BookingContext) -> str | None:
+        if ctx.date in {"today", "tomorrow"}:
+            from datetime import timedelta
+
+            return (local_today() + timedelta(days=1 if ctx.date == "tomorrow" else 0)).isoformat()
+        return ctx.date
+
+    async def _fetch_suggested_slots(self, state: ConversationState) -> list[SuggestedSlot]:
+        """Ask Flask for the nearest free slots (same day first, then later days).
+
+        Flask owns availability, so a failure here only means the caller falls back to
+        the same-day list it already has.
+        """
+        ctx = state.booking_context
+        booking_date = self._booking_date_iso(ctx)
+        if (
+            self._tool_registry is None or not ctx.shop_id or not booking_date
+            or not ctx.duration or not ctx.number_of_people
+        ):
+            return []
+        try:
+            request = SuggestSlotsRequest(
+                shopId=ctx.shop_id,
+                date=date.fromisoformat(booking_date),
+                startTime=time.fromisoformat(ctx.start_time or "12:00"),
+                duration=ctx.duration,
+                numberOfPeople=ctx.number_of_people,
+                gender=ctx.therapist_preference_value if ctx.therapist_preference_type == "gender" else None,
+                therapistId=int(ctx.therapist_preference_value) if ctx.therapist_preference_type == "specific" else None,
+                courseIds=",".join(str(item["courseId"]) for item in ctx.selected_course_options) or None,
+            )
+            result = await self._tool_registry.get("suggestSlots").execute(request)
+        except Exception:
+            self._logger.warning("suggestSlots unavailable; using same-day times only", exc_info=True)
+            return []
+        get_metrics().incr("tools_executed_total", labels={"tool": "suggestSlots"})
+        if not isinstance(result, SuggestSlotsResponse) or not result.success:
+            return []
+        return result.data
+
+    @staticmethod
+    def _suggestions_from_error(error: ChatbotError) -> list[SuggestedSlot] | None:
+        """Flask attaches the nearest free slots to a busy-slot rejection."""
+        raw = error.details.get("suggestedSlots") if isinstance(error.details, dict) else None
+        if not isinstance(raw, list):
+            return None
+        parsed: list[SuggestedSlot] = []
+        for item in raw:
+            try:
+                parsed.append(SuggestedSlot.model_validate(item))
+            except ValueError:
+                continue
+        return parsed or None
+
+    async def _suggest_alternatives(
+        self,
+        state: ConversationState,
+        conversation: Conversation,
+        prefix: str,
+        excluded: set[str] | None = None,
+        flask_suggestions: list[SuggestedSlot] | None = None,
+    ) -> IntentResponse:
+        """Offer Flask's nearest free slots, which may fall on later days."""
+        suggestions = (
+            flask_suggestions if flask_suggestions is not None
+            else await self._fetch_suggested_slots(state)
+        )
+        ctx = state.booking_context
+        day = self._booking_date_iso(ctx)
+        options = [
+            item for item in suggestions
+            if not (
+                item.date.isoformat() == day
+                and item.startTime.strftime("%H:%M") in (excluded or set())
+            )
+        ][:3]
+        if not options:
+            return self._suggest_slot_reply(state, conversation, prefix, excluded)
+
+        state.offered_slot_time = None
+        state.slot_confirmed = False
+        state.suggested_slots = [
+            {
+                "date": item.date.isoformat(),
+                "startTime": item.startTime.strftime("%H:%M"),
+                "endTime": item.endTime.strftime("%H:%M"),
+                "therapists": [person.name for person in item.availableTherapists],
+            }
+            for item in options
+        ]
+        if all(item["date"] == day for item in state.suggested_slots):
+            times = [item["startTime"] for item in state.suggested_slots]
+            state.suggested_slot_times = times
+            msg = f"{prefix} Nearby available times: {', '.join(times)}. Choose one or suggest another time."
+        else:
+            state.suggested_slot_times = []
+            listed = ", ".join(f"{item['date']} {item['startTime']}" for item in state.suggested_slots)
+            msg = f"{prefix} Nearest available times: {listed}. Choose one or suggest another time."
+        conversation.add_message("assistant", msg)
+        return IntentResponse(
+            True, msg, state, conversation, data={"suggestions": state.suggested_slots}
+        )
+
     def _offer_slot_reply(
         self, state: ConversationState, conversation: Conversation, selected: str
     ) -> IntentResponse:
         state.offered_slot_time = selected
         state.slot_confirmed = False
         state.suggested_slot_times = []
+        state.suggested_slots = []
         ctx = state.booking_context
         msg = (
             f"{selected} on {ctx.date} is available for {ctx.number_of_people} "
@@ -1290,6 +1400,10 @@ class ChatEndpoint:
                 }[ordinal.group(1)]
                 if index < len(state.suggested_slot_times):
                     selected = state.suggested_slot_times[index]
+                elif not state.suggested_slot_times and index < len(state.suggested_slots):
+                    chosen_slot = state.suggested_slots[index]
+                    state.booking_context.date = chosen_slot["date"]
+                    selected = chosen_slot["startTime"]
         if not selected:
             msg = (
                 "Please enter a valid time, such as 12pm or 23:00."
@@ -1386,7 +1500,7 @@ class ChatEndpoint:
         }:
             state.phase = ConversationPhase.SEARCHING_SLOTS
             state.slot_confirmed = False
-            return self._suggest_slot_reply(state, conversation, "That staff member is unavailable at the selected time.")
+            return await self._suggest_alternatives(state, conversation, "That staff member is unavailable at the selected time.")
         state.phase = ConversationPhase.COLLECTING_PHONE
         if ctx.phone_number:
             return self._prepare_booking_confirmation(state, conversation)
@@ -1512,7 +1626,7 @@ class ChatEndpoint:
         }:
             state.pending_action = None
             state.phase = ConversationPhase.SEARCHING_SLOTS
-            return self._suggest_slot_reply(
+            return await self._suggest_alternatives(
                 state, conversation, f"{selected} is no longer available."
             )
 
@@ -1540,8 +1654,9 @@ class ChatEndpoint:
                     msg = "The booking was not completed. I couldn't refresh availability; please try again."
                     conversation.add_message("assistant", msg)
                     return IntentResponse(False, msg, state, conversation)
-                return self._suggest_slot_reply(
-                    state, conversation, "The selected slot could not be booked."
+                return await self._suggest_alternatives(
+                    state, conversation, "The selected slot could not be booked.",
+                    flask_suggestions=self._suggestions_from_error(error),
                 )
             if error.code in {
                 ChatbotErrorCode.GATEWAY_TIMEOUT,
@@ -2016,7 +2131,7 @@ class ChatEndpoint:
         }
         if preferred in available_times:
             return self._offer_slot_reply(state, conversation, preferred)
-        return self._suggest_slot_reply(
+        return await self._suggest_alternatives(
             state, conversation, f"{preferred} is unavailable."
         )
 

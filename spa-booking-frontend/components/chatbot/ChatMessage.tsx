@@ -17,7 +17,7 @@ function Citation({ url, number }: { url: string; number: number }) {
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      className="ml-1 inline-block h-5 w-5 rounded-full bg-celadon-soft text-center text-xs font-semibold leading-5 text-[#1F4A41] ring-1 ring-line transition hover:bg-[#BFDBD3]"
+      className="ml-1 inline-block h-5 w-5 rounded-full bg-bronze-soft text-center text-xs font-semibold leading-5 text-bronze-deep ring-1 ring-line transition hover:bg-line"
       title={t('Source: {url}', { url })}
     >
       {number}
@@ -29,7 +29,7 @@ function Citation({ url, number }: { url: string; number: number }) {
  * ChatMessage
  *
  * Renders a user or assistant message bubble with timestamp, content,
- * and citations. User messages are right-aligned celadon; assistant
+ * and citations. User messages are right-aligned bronze; assistant
  * messages are left-aligned white.
  */
 export default function ChatMessage({ message }: Props) {
@@ -37,8 +37,8 @@ export default function ChatMessage({ message }: Props) {
   const isUser = message.role === "user";
   const alignment = isUser ? "items-end" : "items-start";
   const bubbleColor = isUser
-    ? "bg-celadon text-white"
-    : "bg-white text-basalt ring-1 ring-line";
+    ? "bg-bronze text-white"
+    : "bg-white text-espresso ring-1 ring-line";
 
   return (
     <div className={`flex flex-col ${alignment}`}>

@@ -1,0 +1,33 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["success", "data", "message"],
+  "properties": {
+    "success": {"type": "boolean"},
+    "message": {"type": "string"},
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["date", "startTime", "endTime", "availableCapacity"],
+        "properties": {
+          "date": {"type": "string", "format": "date"},
+          "startTime": {"type": "string", "format": "time"},
+          "endTime": {"type": "string", "format": "time"},
+          "availableCapacity": {"type": "integer", "minimum": 1},
+          "availableTherapists": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["therapistId", "name"],
+              "properties": {
+                "therapistId": {"type": "integer"},
+                "name": {"type": "string"}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -5,11 +5,11 @@ import { localDateStr } from '@/lib/dates';
 
 const mockPush = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush }) }));
-jest.mock('@/components/TherapistGantt', () => function MockGantt({ shopId, date, duration, gender, selectionMode, courseIds, specificTherapistId, onSelectSlot }: {
-  shopId: number; date: string; duration: number; gender?: string; selectionMode: string; courseIds?: number[]; specificTherapistId?: number;
+jest.mock('@/components/TherapistGantt', () => function MockGantt({ shopId, date, duration, gender, selectionMode, courseIds, selectedTherapistIds, onSelectSlot }: {
+  shopId: number; date: string; duration: number; gender?: string; selectionMode: string; courseIds?: number[]; selectedTherapistIds?: number[];
   onSelectSlot: (time: string, therapistId: number) => void;
 }) {
-  return <div data-testid="gantt">{shopId}: {duration}, {date}, {gender || 'any'}, {selectionMode}, {courseIds?.join(',')}, {specificTherapistId}
+  return <div data-testid="gantt">{shopId}: {duration}, {date}, {gender || 'any'}, {selectionMode}, {courseIds?.join(',')}, {selectedTherapistIds?.join('+')}
     <button onClick={() => onSelectSlot('10:00', selectionMode === 'therapist' ? 9 : 0)}>Choose 10:00</button>
   </div>;
 });
@@ -33,7 +33,7 @@ test('profile entry keeps a chosen therapist until an incompatible add-on is exp
   expect(screen.getByTestId('gantt')).toHaveTextContent('1,2');
 });
 
-test('profile-linked group booking requires an explicit switch to any qualified staff', async () => {
+test('a profile-linked therapist stays selected when the guest count grows', async () => {
   window.history.pushState({}, '', '/dashboard?shopId=7&therapistId=9');
   (api.shops.getAll as jest.Mock).mockResolvedValue({ data: [{ shopId: 7, shopName: 'Shop', openTime: '09:00', closeTime: '21:00' }] });
   (api.shops.getCourses as jest.Mock).mockResolvedValue({ data: [
@@ -42,13 +42,15 @@ test('profile-linked group booking requires an explicit switch to any qualified 
   (api.therapists.getProfile as jest.Mock).mockResolvedValue({ data: { therapistId: 9, shopId: 7, name: 'Anna', courseIds: [1] } });
   render(<DashboardPage />);
   await waitFor(() => expect(screen.getByTestId('gantt')).toHaveTextContent('therapist, 1, 9'));
-  fireEvent.change(screen.getByRole('combobox', { name: 'Guests' }), { target: { value: '2' } });
-  expect(screen.getByRole('alert')).toHaveTextContent('only be selected for one guest');
-  expect(screen.queryByTestId('gantt')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Use any qualified therapists for this group' }));
-  expect(screen.getByTestId('gantt')).toHaveTextContent('capacity, 1,');
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Guests' }), { target: { value: '2' } });
+  expect(screen.getByTestId('gantt')).toHaveTextContent('therapist, 1, 9');
   fireEvent.click(screen.getByRole('button', { name: 'Choose 10:00' }));
+  expect(mockPush.mock.calls.at(-1)?.[0]).toContain('therapistIds=9');
   expect(mockPush.mock.calls.at(-1)?.[0]).not.toContain('therapistId=');
+  fireEvent.click(screen.getByRole('radio', { name: 'Any qualified therapist' }));
+  expect(screen.getByTestId('gantt')).toHaveTextContent('capacity');
+  fireEvent.click(screen.getByRole('button', { name: 'Choose 10:00' }));
+  expect(mockPush.mock.calls.at(-1)?.[0]).not.toContain('therapistId');
 });
 jest.mock('@/lib/api', () => ({ api: { shops: { getAll: jest.fn(), getCourses: jest.fn() }, therapists: { getProfile: jest.fn() } } }));
 
@@ -99,7 +101,40 @@ test('sends the local date and intended preference to the reservation page', asy
   fireEvent.click(screen.getByRole('radio', { name: 'Choose someone' }));
   fireEvent.click(screen.getByRole('button', { name: 'Choose 10:00' }));
   expect(mockPush).toHaveBeenLastCalledWith(expect.stringContaining('therapistId=9'));
-  fireEvent.change(screen.getByRole('combobox', { name: 'Guests' }), { target: { value: '2' } });
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Guests' }), { target: { value: '2' } });
   fireEvent.click(screen.getByRole('button', { name: 'Choose 10:00' }));
   expect(mockPush.mock.calls.at(-1)?.[0]).not.toContain('therapistId=');
+  expect(mockPush.mock.calls.at(-1)?.[0]).toContain('people=2');
+});
+
+test('guests above the branch bed count get a notice and can book the rest later', async () => {
+  window.history.pushState({}, '', '/dashboard?shopId=7');
+  (api.shops.getAll as jest.Mock).mockResolvedValue({ data: [{ shopId: 7, shopName: 'Shop', openTime: '09:00', closeTime: '21:00', bedCount: 3 }] });
+  (api.shops.getCourses as jest.Mock).mockResolvedValue({ data: [
+    { courseId: 1, courseName: 'Main', courseType: 'main', durations: [{ duration: 60, price: 100 }] },
+  ] });
+  render(<DashboardPage />);
+  await screen.findByTestId('gantt');
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Guests' }), { target: { value: '5' } });
+  expect(screen.getByRole('alert')).toHaveTextContent('3 beds');
+  expect(screen.queryByTestId('gantt')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Book 3 guests now' }));
+  expect(screen.getByTestId('gantt')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Choose 10:00' }));
+  const params = new URL(mockPush.mock.calls.at(-1)?.[0], 'http://localhost').searchParams;
+  expect(params.get('people')).toBe('3');
+  expect(params.get('remaining')).toBe('2');
+});
+
+test('rejects a non-numeric guest count', async () => {
+  window.history.pushState({}, '', '/dashboard?shopId=7');
+  (api.shops.getAll as jest.Mock).mockResolvedValue({ data: [{ shopId: 7, shopName: 'Shop', openTime: '09:00', closeTime: '21:00' }] });
+  (api.shops.getCourses as jest.Mock).mockResolvedValue({ data: [
+    { courseId: 1, courseName: 'Main', courseType: 'main', durations: [{ duration: 60, price: 100 }] },
+  ] });
+  render(<DashboardPage />);
+  await screen.findByTestId('gantt');
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Guests' }), { target: { value: '0' } });
+  expect(screen.getByRole('alert')).toHaveTextContent('whole number of guests');
+  expect(screen.queryByTestId('gantt')).not.toBeInTheDocument();
 });

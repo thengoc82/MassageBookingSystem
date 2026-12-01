@@ -287,3 +287,11 @@ Never:
 - change architecture without approval
 
 All code must be production quality.
+
+---
+
+## Addendum: slot suggestions
+
+- Tool `suggestSlots` is an HTTP wrapper over `GET /api/shops/{id}/suggest-slots`. Flask computes the nearest free slots (same day first, then later days) from therapist shifts, bookings and beds; the chatbot only relays them.
+- A busy-slot rejection from `POST /api/bookings` (SLOT_UNAVAILABLE, INSUFFICIENT_THERAPISTS, NO_BED_AVAILABLE) carries `error.details.suggestedSlots`; the chatbot offers those slots instead of its own guesses.
+- If `suggestSlots` fails, the chatbot falls back to the same-day times from the last `searchAvailableSlots` response. It still never holds a slot or books without explicit confirmation.

@@ -83,7 +83,11 @@ class HTTPClient:
                     error_code = error_data.get("error", {}).get("code", "UNKNOWN_ERROR")
                     error_message = error_data.get("error", {}).get("message", response.text)
 
-                    raise map_flask_error(response.status_code, error_code, error_message)
+                    error_details = error_data.get("error", {}).get("details")
+                    raise map_flask_error(
+                        response.status_code, error_code, error_message,
+                        error_details if isinstance(error_details, dict) else None,
+                    )
 
                 return response.json()
 

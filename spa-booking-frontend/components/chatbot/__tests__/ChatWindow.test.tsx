@@ -109,4 +109,22 @@ describe("ChatWindow", () => {
     expect(screen.getByLabelText("Booking progress")).toHaveTextContent("••••4567");
     expect(screen.getByRole("button", { name: "Confirm" })).toBeInTheDocument();
   });
+
+  it("shows suggested free times as quick replies", async () => {
+    const user = userEvent.setup();
+    const chooseSuggestion = jest.fn();
+    const slot = { date: "2026-12-05", startTime: "14:30", endTime: "15:30", therapists: ["Tanaka Yuki"] };
+    mockUseChat.mockReturnValue({
+      messages: [], input: "", setInput: mockSetInput,
+      sendMessage: mockSendMessage, isLoading: false, error: null,
+      pendingConfirmation: false, confirm: jest.fn(), cancel: jest.fn(),
+      suggestions: [slot], chooseSuggestion,
+    });
+    render(<ChatWindow onClose={() => {}} />);
+
+    const chip = screen.getByRole("button", { name: /14:30/ });
+    expect(chip).toHaveTextContent("Tanaka Yuki");
+    await user.click(chip);
+    expect(chooseSuggestion).toHaveBeenCalledWith(slot);
+  });
 });

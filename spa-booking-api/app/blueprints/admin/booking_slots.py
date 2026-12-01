@@ -29,6 +29,10 @@ def get_admin_available_slots(shop_id):
         'success': True,
         'data': result['slots'],
         'therapists': result['therapists'],
+        'therapistShifts': result['therapistShifts'],
+        'therapistBusy': result['therapistBusy'],
+        'beds': result['beds'],
+        'bedBusy': result['bedBusy'],
         'therapistBookingDetails': result['therapistBookingDetails'],
         'message': 'Success',
     })

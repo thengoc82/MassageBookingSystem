@@ -6,6 +6,10 @@ export interface Shop {
   status: string;
   openTime: string;
   closeTime: string;
+  imageUrl?: string | null;
+  description?: string | null;
+  /** Active beds at this branch; 0 means the bed limit is not enforced. */
+  bedCount?: number;
 }
 
 export interface CourseDuration {
@@ -26,14 +30,57 @@ export interface TimeSlot {
   endTime: string;
   availableCapacity: number;
   availableTherapistIds?: number[];
+  /** null when the shop has no beds configured (bed limit not enforced). */
+  availableBedCount?: number | null;
 }
 
 export interface TherapistInfo {
   therapistId: number;
   name: string;
   gender: string;
+  photoUrl?: string | null;
   experienceYears?: number | null;
   specialties?: string | null;
+  languages?: string | null;
+  bio?: string | null;
+}
+
+export interface AdminTherapist extends TherapistInfo {
+  phoneNumber?: string | null;
+  employeeCode?: string | null;
+  username?: string | null;
+  status: string;
+  shopId: number;
+  courseIds: number[];
+}
+
+export interface Bed {
+  bedId: number;
+  shopId: number;
+  name: string;
+  status: 'active' | 'inactive';
+}
+
+export interface BedAvailability extends Bed {
+  isAvailable: boolean;
+}
+
+export interface ShiftWindow {
+  startTime: string;
+  endTime: string;
+}
+
+export interface Interval {
+  startTime: string;
+  endTime: string;
+}
+
+export interface SuggestedSlot {
+  date: string;
+  startTime: string;
+  endTime: string;
+  availableCapacity: number;
+  availableTherapists: { therapistId: number; name: string }[];
 }
 
 export interface Therapist {
@@ -71,6 +118,8 @@ export interface TherapistAssignment {
   personIndex: number;
   therapistId: number;
   therapistName: string;
+  bedId?: number | null;
+  bedName?: string | null;
 }
 
 export interface BookingServiceDetail {

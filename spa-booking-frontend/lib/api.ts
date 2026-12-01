@@ -9,6 +9,7 @@ async function handleResponse(r: Response) {
     err.status = r.status;
     err.code = errBody.code || errBody.message || msg;
     err.data = data;
+    err.details = errBody.details;
     throw err;
   }
   return data;
@@ -80,6 +81,15 @@ export const api = {
     getAvailableSlots: (shopId: number, params: any) => {
       const queryString = new URLSearchParams(params).toString();
       return fetch(`${API_BASE_URL}/shops/${shopId}/available-slots?${queryString}`).then(handleResponse);
+    },
+    getTherapists: (shopId: number) => fetch(`${API_BASE_URL}/shops/${shopId}/therapists`).then(handleResponse),
+    suggestSlots: (shopId: number, params: Record<string, string>) => {
+      const queryString = new URLSearchParams(params).toString();
+      return fetch(`${API_BASE_URL}/shops/${shopId}/suggest-slots?${queryString}`).then(handleResponse);
+    },
+    getBedAvailability: (shopId: number, params: { date: string; startTime: string; duration: string }) => {
+      const queryString = new URLSearchParams(params).toString();
+      return fetch(`${API_BASE_URL}/shops/${shopId}/bed-availability?${queryString}`).then(handleResponse);
     },
     getAvailableTherapists: (shopId: number, params: any) => {
       const queryString = new URLSearchParams(params).toString();
@@ -163,6 +173,13 @@ export const api = {
       const queryString = params ? new URLSearchParams(params).toString() : '';
       return authFetch(`${API_BASE_URL}/admin/shops/${shopId}/therapists?${queryString}`);
     },
+    updateTherapist: (therapistId: number, data: any) => authFetch(`${API_BASE_URL}/admin/therapists/${therapistId}`, { method: 'PATCH', body: JSON.stringify(data) }),
+
+    getBeds: (shopId: number) => authFetch(`${API_BASE_URL}/admin/shops/${shopId}/beds`),
+    createBed: (shopId: number, data: { name: string }) => authFetch(`${API_BASE_URL}/admin/shops/${shopId}/beds`, { method: 'POST', body: JSON.stringify(data) }),
+    updateBed: (bedId: number, data: { name?: string; status?: string }) => authFetch(`${API_BASE_URL}/admin/beds/${bedId}`, { method: 'PATCH', body: JSON.stringify(data) }),
+    deleteBed: (bedId: number) => authFetch(`${API_BASE_URL}/admin/beds/${bedId}`, { method: 'DELETE' }),
+
     createTherapist: (shopId: number, data: any) => authFetch(`${API_BASE_URL}/admin/shops/${shopId}/therapists`, { method: 'POST', body: JSON.stringify(data) }),
     updateTherapistQualifications: (shopId: number, therapistId: number, data: { courseIds: number[]; experienceYears?: number | null; specialties?: string | null }) =>
       authFetch(`${API_BASE_URL}/admin/shops/${shopId}/therapists/${therapistId}/qualifications`, { method: 'PUT', body: JSON.stringify(data) }),

@@ -5,7 +5,7 @@ import { LocaleProvider } from '@/contexts/LocaleContext';
 import LanguageSelector from '@/components/LanguageSelector';
 
 jest.mock('@/lib/api', () => ({ api: {
-  shops: { getById: jest.fn(), getCourses: jest.fn(), getAvailableSlots: jest.fn() },
+  shops: { getById: jest.fn(), getCourses: jest.fn(), getAvailableSlots: jest.fn(), getTherapists: jest.fn(), getBedAvailability: jest.fn() },
   bookings: { create: jest.fn() },
 } }));
 
@@ -22,6 +22,8 @@ beforeEach(() => {
   (api.shops.getCourses as jest.Mock).mockResolvedValue({ data: courses });
   (api.shops.getAvailableSlots as jest.Mock).mockResolvedValue({ data: [{ startTime: '10:00', endTime: '11:00', availableCapacity: 2 }] });
   (api.bookings.create as jest.Mock).mockResolvedValue({ data: { bookingCode: 'BK123' } });
+  (api.shops.getTherapists as jest.Mock).mockResolvedValue({ data: [] });
+  (api.shops.getBedAvailability as jest.Mock).mockResolvedValue({ data: [] });
 });
 
 function fillBooking() {
@@ -164,12 +166,18 @@ test('offers another time after precheck loss without clearing booking details',
 
 test('recovers from two consecutive POST slot losses with a specific therapist', async () => {
   const slot = (startTime: string, ids: number[]) => ({ startTime, endTime: '11:00', availableCapacity: ids.length, availableTherapistIds: ids });
-  (api.shops.getAvailableSlots as jest.Mock)
-    .mockResolvedValueOnce({ data: [slot('10:00', [9]), slot('10:30', [9])] })
-    .mockResolvedValueOnce({ data: [slot('10:30', [9])] })
-    .mockResolvedValueOnce({ data: [slot('10:30', [9])] })
-    .mockResolvedValueOnce({ data: [slot('11:30', [9])] })
-    .mockResolvedValueOnce({ data: [slot('11:30', [9])] });
+  // The therapist chooser asks for availability with string params; the submit precheck uses its own, ordered answers.
+  const precheck = [
+    { data: [slot('10:00', [9]), slot('10:30', [9])] },
+    { data: [slot('10:30', [9])] },
+    { data: [slot('10:30', [9])] },
+    { data: [slot('11:30', [9])] },
+    { data: [slot('11:30', [9])] },
+  ];
+  (api.shops.getAvailableSlots as jest.Mock).mockImplementation((_shop: number, query: Record<string, unknown>) =>
+    query.show_therapists === 'true'
+      ? Promise.resolve({ data: [slot(String(query.startTime), [9])] })
+      : Promise.resolve(precheck.shift()));
   (api.bookings.create as jest.Mock)
     .mockRejectedValueOnce(Object.assign(new Error('Taken'), { code: 'SLOT_UNAVAILABLE' }))
     .mockRejectedValueOnce(Object.assign(new Error('Taken again'), { code: 'SLOT_UNAVAILABLE' }));
@@ -251,4 +259,306 @@ test('shows a blocked booking rejection without a confirmation and can retry aft
   expect(screen.getByRole('button', { name: 'Confirm Booking' })).toBeEnabled();
   fireEvent.click(screen.getByRole('button', { name: 'Confirm Booking' }));
   expect(await screen.findByText('Booking confirmed')).toBeInTheDocument();
+});
+
+test('blocks submit and explains an invalid phone number inline', async () => {
+  render(<BookingForm context={context} />);
+  await screen.findByText('Shinjuku Store');
+  fireEvent.click(screen.getByRole('button', { name: 'Full Body Massage, 30 minutes, 3,000 VND' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Dry Head Spa, 30 minutes, 3,000 VND' }));
+  const phone = screen.getByLabelText(/Phone Number/);
+  fireEvent.change(phone, { target: { value: '12345' } });
+  fireEvent.blur(phone);
+  expect(phone).toHaveAttribute('aria-invalid', 'true');
+  expect(screen.getByText('The phone number must have 10-11 digits and start with 0 (or +84).')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Confirm Booking' })).toBeDisabled();
+  fireEvent.change(phone, { target: { value: 'abc' } });
+  expect(screen.getByText('The phone number can only contain digits.')).toBeInTheDocument();
+  fireEvent.change(phone, { target: { value: '+84 901 234 567' } });
+  expect(phone).toHaveAttribute('aria-invalid', 'false');
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm Booking' }));
+  await waitFor(() => expect(api.bookings.create).toHaveBeenCalledWith(expect.objectContaining({ phoneNumber: '0901234567' })));
+});
+
+test('blocks a booking date or time that is invalid for the branch', async () => {
+  (api.shops.getById as jest.Mock).mockResolvedValue({ data: { shopId: 7, shopName: 'Shinjuku Store', status: 'Open', openTime: '10:00', closeTime: '20:00' } });
+  render(<BookingForm context={{ ...context, startTime: '19:30' }} />);
+  await screen.findByText('Shinjuku Store');
+  fillBooking();
+  expect(await screen.findByText('The session must end before 20:00.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Confirm Booking' })).toBeDisabled();
+});
+
+test('warns that the time is busy and offers the nearest free times', async () => {
+  const onRetarget = jest.fn();
+  (api.bookings.create as jest.Mock).mockRejectedValueOnce(Object.assign(new Error('No beds'), {
+    code: 'NO_BED_AVAILABLE',
+    details: { suggestedSlots: [
+      { date: '2026-12-10', startTime: '11:00', endTime: '12:00', availableCapacity: 2, availableTherapists: [{ therapistId: 4, name: 'Yuki' }, { therapistId: 5, name: 'Mei' }] },
+      { date: '2026-12-11', startTime: '10:00', endTime: '11:00', availableCapacity: 2, availableTherapists: [] },
+    ] },
+  }));
+  render(<BookingForm context={context} onRetarget={onRetarget} />);
+  await screen.findByText('Shinjuku Store');
+  fillBooking();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm Booking' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('No beds are left at this time. Please choose another time.');
+  expect(api.shops.getAvailableSlots).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText(/Phone Number/)).toHaveValue('0901234567');
+  fireEvent.click(screen.getByRole('button', { name: /11:00–12:00.*with Yuki, Mei/ }));
+  expect(onRetarget).toHaveBeenCalledWith({ date: '2026-12-10', startTime: '11:00', therapistIds: [4, 5] });
+});
+
+test('says when no free times are nearby and links back to the schedule', async () => {
+  (api.bookings.create as jest.Mock).mockRejectedValueOnce(Object.assign(new Error('Taken'), {
+    code: 'SLOT_UNAVAILABLE', details: { suggestedSlots: [] },
+  }));
+  render(<BookingForm context={context} />);
+  await screen.findByText('Shinjuku Store');
+  fillBooking();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm Booking' }));
+  expect(await screen.findByText(/No free times nearby/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Back to the schedule' })).toHaveAttribute('href', '/dashboard?shopId=7');
+});
+
+test('shows the chosen therapist and the assigned bed after confirming', async () => {
+  (api.shops.getTherapists as jest.Mock).mockResolvedValue({ data: [
+    { therapistId: 9, name: 'Yuki Tanaka', gender: 'Female', experienceYears: 6, specialties: 'Aromatherapy, Shiatsu' },
+  ] });
+  (api.shops.getAvailableSlots as jest.Mock).mockResolvedValue({ data: [{ startTime: '10:00', endTime: '11:00', availableCapacity: 1, availableTherapistIds: [9] }] });
+  (api.bookings.create as jest.Mock).mockResolvedValue({ data: {
+    bookingCode: 'BK777', therapistName: 'Yuki Tanaka', therapistAssignments: [{ personIndex: 1, therapistName: 'Yuki Tanaka', bedName: 'Bed 2' }],
+  } });
+  render(<BookingForm context={{ ...context, numberOfPeople: 1, therapistId: 9 }} />);
+  const summary = await screen.findByTestId('staff-summary');
+  expect(summary).toHaveTextContent('Yuki Tanaka');
+  expect(summary).toHaveTextContent('6 years of experience');
+  expect(summary).toHaveTextContent('Aromatherapy, Shiatsu');
+  fillBooking();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm Booking' }));
+  expect(await screen.findByText('BK777')).toBeInTheDocument();
+  expect(screen.getByText(/Bed:/)).toHaveTextContent('Bed: Bed 2');
+});
+
+test('keeps typed details when the form is re-targeted to another time', async () => {
+  const { rerender } = render(<BookingForm context={context} />);
+  await screen.findByText('Shinjuku Store');
+  fillBooking();
+  fireEvent.change(screen.getByLabelText(/Special Requests/), { target: { value: 'Quiet room' } });
+  rerender(<BookingForm context={{ ...context, startTime: '11:00' }} />);
+  expect(await screen.findByRole('button', { name: 'Full Body Massage, 30 minutes, 3,000 VND' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText('11:00')).toBeInTheDocument();
+  expect(screen.getByLabelText(/Phone Number/)).toHaveValue('0901234567');
+  expect(screen.getByLabelText(/Special Requests/)).toHaveValue('Quiet room');
+});
+
+const bedMap = [
+  { bedId: 1, shopId: 7, name: 'Bed 1', status: 'active', isAvailable: true },
+  { bedId: 2, shopId: 7, name: 'Bed 2', status: 'active', isAvailable: false },
+  { bedId: 3, shopId: 7, name: 'Bed 3', status: 'active', isAvailable: true },
+];
+
+test('sends the chosen staff of a group as a list and shows who is chosen', async () => {
+  (api.shops.getTherapists as jest.Mock).mockResolvedValue({ data: [
+    { therapistId: 4, name: 'Yuki', gender: 'Female', experienceYears: 6, specialties: 'Aromatherapy' },
+    { therapistId: 5, name: 'Mei', gender: 'Female' },
+  ] });
+  (api.shops.getAvailableSlots as jest.Mock).mockResolvedValue({ data: [{ startTime: '10:00', endTime: '11:00', availableCapacity: 3, availableTherapistIds: [4, 5, 6] }] });
+  render(<BookingForm context={{ ...context, numberOfPeople: 3, therapistIds: [4, 5] }} />);
+  const summaries = await screen.findAllByTestId('staff-summary');
+  expect(summaries).toHaveLength(2);
+  expect(screen.getByText('The other 1 guests are assigned automatically.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Full Body Massage, 60 minutes, 6,000 VND' }));
+  fireEvent.change(screen.getByLabelText(/Phone Number/), { target: { value: '0901234567' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm Booking' }));
+  await waitFor(() => expect(api.bookings.create).toHaveBeenCalledTimes(1));
+  expect(api.shops.getAvailableSlots).toHaveBeenCalledWith(7, expect.objectContaining({ numberOfPeople: 3, show_therapists: true }));
+  expect(api.bookings.create).toHaveBeenCalledWith(expect.objectContaining({
+    numberOfPeople: 3, therapistPreferenceType: 'specific', therapistPreferenceValue: [4, 5],
+  }));
+});
+
+test('drops a chosen therapist who is busy at this time and says so', async () => {
+  const staff = [
+    { therapistId: 4, name: 'Yuki', gender: 'Female' },
+    { therapistId: 5, name: 'Mei', gender: 'Female' },
+    { therapistId: 6, name: 'Rin', gender: 'Female' },
+  ];
+  (api.shops.getAvailableSlots as jest.Mock).mockResolvedValue({
+    therapists: staff,
+    data: [{ startTime: '10:00', endTime: '11:00', availableCapacity: 3, availableTherapistIds: [4, 6] }],
+  });
+  render(<BookingForm context={{ ...context, numberOfPeople: 3, therapistIds: [4, 5] }} />);
+  await screen.findByText('Shinjuku Store');
+  fireEvent.click(screen.getByRole('button', { name: 'Full Body Massage, 60 minutes, 6,000 VND' }));
+  expect(await screen.findByText('Some chosen therapists are busy at this time and were removed from your choice.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Mei/ })).toBeDisabled();
+  expect(screen.getByRole('button', { name: /Mei/ })).toHaveTextContent('Busy at this time');
+  expect(screen.getByRole('button', { name: /Yuki/ })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.change(screen.getByLabelText(/Phone Number/), { target: { value: '0901234567' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm Booking' }));
+  await waitFor(() => expect(api.bookings.create).toHaveBeenCalledTimes(1));
+  expect(api.bookings.create).toHaveBeenCalledWith(expect.objectContaining({ therapistPreferenceType: 'specific', therapistPreferenceValue: [4] }));
+});
+
+test('offers every qualified therapist, blocks busy ones, and sends the free one chosen', async () => {
+  (api.shops.getAvailableSlots as jest.Mock).mockResolvedValue({
+    therapists: [
+      { therapistId: 4, name: 'Yuki', gender: 'Female', experienceYears: 6, specialties: 'Aromatherapy' },
+      { therapistId: 5, name: 'Mei', gender: 'Female' },
+    ],
+    data: [{ startTime: '10:00', endTime: '11:00', availableCapacity: 1, availableTherapistIds: [5] }],
+  });
+  render(<BookingForm context={{ ...context, numberOfPeople: 1 }} />);
+  await screen.findByText('Shinjuku Store');
+  expect(screen.getByRole('radio', { name: 'Any qualified therapist' })).toBeChecked();
+  expect(screen.queryByRole('button', { name: /Yuki/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('radio', { name: 'Choose someone' }));
+  expect(screen.getByText('Choose your courses first to see which therapists are free.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Full Body Massage, 60 minutes, 6,000 VND' }));
+  const yuki = await screen.findByRole('button', { name: /Yuki/ });
+  expect(yuki).toBeDisabled();
+  expect(yuki).toHaveAttribute('title', 'Busy at this time');
+  expect(api.shops.getAvailableSlots).toHaveBeenCalledWith(7, expect.objectContaining({ startTime: '10:00', duration: '60', courseIds: '11', show_therapists: 'true' }));
+  fireEvent.click(screen.getByRole('button', { name: /Mei/ }));
+  expect(screen.getByRole('button', { name: /Mei/ })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.change(screen.getByLabelText(/Phone Number/), { target: { value: '0901234567' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm Booking' }));
+  await waitFor(() => expect(api.bookings.create).toHaveBeenCalledWith(expect.objectContaining({
+    therapistPreferenceType: 'specific', therapistPreferenceValue: '5',
+  })));
+});
+
+test('a group picks at most one therapist per guest and sends them as a list', async () => {
+  (api.shops.getAvailableSlots as jest.Mock).mockResolvedValue({
+    therapists: [4, 5, 6].map(id => ({ therapistId: id, name: `Staff ${id}`, gender: 'Female' })),
+    data: [{ startTime: '10:00', endTime: '11:00', availableCapacity: 3, availableTherapistIds: [4, 5, 6] }],
+  });
+  render(<BookingForm context={context} />);
+  await screen.findByText('Shinjuku Store');
+  fireEvent.click(screen.getByRole('radio', { name: 'Choose someone' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Full Body Massage, 60 minutes, 6,000 VND' }));
+  fireEvent.click(await screen.findByRole('button', { name: /Staff 6/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Staff 4/ }));
+  expect(screen.getByRole('button', { name: /Staff 5/ })).toBeDisabled();
+  expect(screen.getByText('2 of 2 chosen. Guests without a choice get a therapist automatically.')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText(/Phone Number/), { target: { value: '0901234567' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm Booking' }));
+  await waitFor(() => expect(api.bookings.create).toHaveBeenCalledWith(expect.objectContaining({ therapistPreferenceValue: [6, 4] })));
+});
+
+test('beds chosen on the schedule start selected and busy ones are dropped with a notice', async () => {
+  (api.shops.getById as jest.Mock).mockResolvedValue({ data: { shopId: 7, shopName: 'Shinjuku Store', status: 'Open', bedCount: 3 } });
+  (api.shops.getBedAvailability as jest.Mock).mockResolvedValue({ data: bedMap });
+  render(<BookingForm context={{ ...context, bedIds: [1, 2] }} />);
+  await screen.findByText('Choose your bed');
+  await waitFor(() => expect(screen.getByRole('button', { name: /Bed 1/ })).toHaveAttribute('aria-pressed', 'true'));
+  expect(screen.getByRole('button', { name: /Bed 2/ })).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.getByText('Some beds you chose are no longer free at this time and were removed.')).toBeInTheDocument();
+  fillBooking();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm Booking' }));
+  await waitFor(() => expect(api.bookings.create).toHaveBeenCalledWith(expect.objectContaining({ bedIds: [1] })));
+});
+
+test('keeps preselected free beds without a notice', async () => {
+  (api.shops.getById as jest.Mock).mockResolvedValue({ data: { shopId: 7, shopName: 'Shinjuku Store', status: 'Open', bedCount: 3 } });
+  (api.shops.getBedAvailability as jest.Mock).mockResolvedValue({ data: bedMap });
+  render(<BookingForm context={{ ...context, bedIds: [3, 1] }} />);
+  await screen.findByText('Choose your bed');
+  await waitFor(() => expect(screen.getByRole('button', { name: /Bed 3/ })).toHaveAttribute('aria-pressed', 'true'));
+  expect(screen.queryByText('Some beds you chose are no longer free at this time and were removed.')).not.toBeInTheDocument();
+});
+
+test('rejects more preselected beds than guests as incomplete booking details', async () => {
+  render(<BookingForm context={{ ...context, numberOfPeople: 1, bedIds: [1, 2] }} />);
+  await screen.findByText('Shinjuku Store');
+  expect(screen.getByText('Booking details are incomplete. Please select a slot again.')).toBeInTheDocument();
+});
+
+test('lets the customer pick free beds, blocks taken ones, and sends bedIds', async () => {
+  (api.shops.getById as jest.Mock).mockResolvedValue({ data: { shopId: 7, shopName: 'Shinjuku Store', status: 'Open', bedCount: 3 } });
+  (api.shops.getBedAvailability as jest.Mock).mockResolvedValue({ data: bedMap });
+  render(<BookingForm context={context} />);
+  await screen.findByText('Shinjuku Store');
+  expect(await screen.findByText('Choose your bed')).toBeInTheDocument();
+  expect(api.shops.getBedAvailability).toHaveBeenCalledWith(7, { date: '2026-12-10', startTime: '10:00', duration: '60' });
+  expect(screen.getByRole('button', { name: /Bed 2/ })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: /Bed 3/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Bed 1/ }));
+  expect(screen.getByRole('button', { name: /Bed 3/ })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Full Body Massage, 60 minutes, 6,000 VND' }));
+  fireEvent.change(screen.getByLabelText(/Phone Number/), { target: { value: '0901234567' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm Booking' }));
+  await waitFor(() => expect(api.bookings.create).toHaveBeenCalledTimes(1));
+  expect(api.bookings.create).toHaveBeenCalledWith(expect.objectContaining({ bedIds: [3, 1] }));
+});
+
+test('does not send bedIds when no bed is chosen, and a single guest picks one bed at a time', async () => {
+  (api.shops.getById as jest.Mock).mockResolvedValue({ data: { shopId: 7, shopName: 'Shinjuku Store', status: 'Open', bedCount: 3 } });
+  (api.shops.getBedAvailability as jest.Mock).mockResolvedValue({ data: bedMap });
+  render(<BookingForm context={{ ...context, numberOfPeople: 1 }} />);
+  await screen.findByText('Choose your bed');
+  fireEvent.click(screen.getByRole('button', { name: /Bed 1/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Bed 3/ }));
+  expect(screen.getByRole('button', { name: /Bed 1/ })).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(screen.getByRole('button', { name: /Bed 3/ }));
+  fillBooking();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm Booking' }));
+  await waitFor(() => expect(api.bookings.create).toHaveBeenCalledTimes(1));
+  expect((api.bookings.create as jest.Mock).mock.calls[0][0]).not.toHaveProperty('bedIds');
+});
+
+test('refreshes the bed map after the chosen bed is taken', async () => {
+  (api.shops.getById as jest.Mock).mockResolvedValue({ data: { shopId: 7, shopName: 'Shinjuku Store', status: 'Open', bedCount: 3 } });
+  (api.shops.getBedAvailability as jest.Mock)
+    .mockResolvedValueOnce({ data: bedMap })
+    .mockResolvedValue({ data: bedMap.map(bed => bed.bedId === 1 ? { ...bed, isAvailable: false } : bed) });
+  (api.bookings.create as jest.Mock).mockRejectedValueOnce(Object.assign(new Error('Bed taken'), { code: 'NO_BED_AVAILABLE', details: { suggestedSlots: [] } }));
+  render(<BookingForm context={{ ...context, numberOfPeople: 1 }} />);
+  await screen.findByText('Choose your bed');
+  fireEvent.click(screen.getByRole('button', { name: /Bed 1/ }));
+  fillBooking();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm Booking' }));
+  expect(await screen.findByText('No beds are left at this time. Please choose another time.')).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole('button', { name: /Bed 1/ })).toBeDisabled());
+  expect(screen.getByRole('button', { name: /Bed 1/ })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('explains that the branch has too few beds for the guests and blocks the booking', async () => {
+  (api.shops.getById as jest.Mock).mockResolvedValue({ data: { shopId: 7, shopName: 'Shinjuku Store', status: 'Open', bedCount: 2 } });
+  render(<BookingForm context={{ ...context, numberOfPeople: 5 }} />);
+  const notice = await screen.findByTestId('over-capacity');
+  expect(notice).toHaveTextContent('This branch has 2 beds, so at most 2 guests can be served at the same time.');
+  expect(screen.getByRole('link', { name: 'Choose a time for 2 guests' })).toHaveAttribute('href', '/dashboard?shopId=7&people=2&date=2026-12-10');
+  fireEvent.click(screen.getByRole('button', { name: 'Full Body Massage, 30 minutes, 3,000 VND' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Dry Head Spa, 30 minutes, 3,000 VND' }));
+  fireEvent.change(screen.getByLabelText(/Phone Number/), { target: { value: '0901234567' } });
+  expect(screen.getByRole('button', { name: 'Confirm Booking' })).toBeDisabled();
+});
+
+test('lists each guest with staff and bed, and offers to book the remaining guests', async () => {
+  (api.shops.getById as jest.Mock).mockResolvedValue({ data: { shopId: 7, shopName: 'Shinjuku Store', status: 'Open', bedCount: 2 } });
+  (api.bookings.create as jest.Mock).mockResolvedValue({ data: {
+    bookingCode: 'BK900',
+    therapistAssignments: [
+      { personIndex: 2, therapistName: 'Mei', bedName: 'Bed 2' },
+      { personIndex: 1, therapistName: 'Yuki', bedName: 'Bed 1' },
+    ],
+  } });
+  render(<BookingForm context={{ ...context, remaining: 3 }} />);
+  await screen.findByText('Shinjuku Store');
+  fillBooking();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm Booking' }));
+  expect(await screen.findByText('BK900')).toBeInTheDocument();
+  expect(screen.getByTestId('guest-assignments').textContent).toMatch(/Guest 1.*Yuki.*Bed 1.*Guest 2.*Mei.*Bed 2/);
+  const card = screen.getByTestId('remaining-guests');
+  expect(card).toHaveTextContent('Book the remaining 3 guests');
+  expect(card).toHaveTextContent('BK900');
+  expect(screen.getByRole('link', { name: 'Choose a time for 3 guests' })).toHaveAttribute('href', '/dashboard?shopId=7&people=3&date=2026-12-10');
+});
+
+test('rejects a duplicated group staff list as incomplete booking details', async () => {
+  render(<BookingForm context={{ ...context, numberOfPeople: 2, therapistIds: [4, 4] }} />);
+  await screen.findByText('Shinjuku Store');
+  expect(screen.getByText('Booking details are incomplete. Please select a slot again.')).toBeInTheDocument();
 });

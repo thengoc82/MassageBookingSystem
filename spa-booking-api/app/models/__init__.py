@@ -1,4 +1,5 @@
-from app.models.booking import Booking, BookingAddon, BookingService
+from app.models.bed import Bed
+from app.models.booking import Booking, BookingAddon, BookingService, BookingTherapist
 from app.models.course import Course
 from app.models.customer import Customer
 from app.models.customer_restriction import CustomerRestriction
@@ -11,11 +12,13 @@ __all__ = [
     'User',
     'Customer',
     'Shop',
+    'Bed',
     'Course',
     'Therapist',
     'TherapistShift',
     'Booking',
     'BookingService',
     'BookingAddon',
+    'BookingTherapist',
     'CustomerRestriction'
 ]

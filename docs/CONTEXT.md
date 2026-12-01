@@ -12,10 +12,13 @@ This file is the single canonical domain source of truth. Read it first when sta
 A person who books massage services, identified by phone number. Created automatically on first booking. Can be blocked via the NG List.
 
 **Therapist**
-Staff member who performs massage services. Assigned to exactly one Shop. Works according to Shifts. Can be requested by name for single-person Bookings only. A therapist is qualified only for courses explicitly linked through `therapist_courses`; both main courses and add-ons require qualification. Public profiles may include gender, years of experience, and specialties.
+Staff member who performs massage services. Assigned to exactly one Shop. Works according to Shifts. Can be requested by name for single-person Bookings only. A therapist is qualified only for courses explicitly linked through `therapist_courses`; both main courses and add-ons require qualification. Public profiles may include gender, photo, years of experience, specialties, languages, and a short bio; phone number and employee code are admin-only.
 
 **Shop**
-A branch location offering massage services. Has opening hours, Courses, Therapists, and receives Bookings.
+A branch location offering massage services. Has opening hours, a display image and description, Courses, Therapists, Beds, and receives Bookings.
+
+**Bed**
+A massage bed in a Shop (e.g. "Bed 2"). Every guest of a Booking occupies one Bed for the whole appointment, in addition to one Therapist. Admins manage Beds per Shop and can set them `inactive`. A Shop with no active Beds does not enforce the bed limit (not set up yet).
 
 **Course**
 A massage service offered at a Shop. Two types: `main` (primary service) or `addon` (supplementary service). Has duration and price.
@@ -53,7 +56,13 @@ A block preventing a Customer from making new Bookings. Placed by Admin with a r
 | shopId        | Assigned shop                |
 | name          | Full name                    |
 | gender        | Male / Female                |
-| phoneNumber   | Contact number               |
+| phoneNumber   | Contact number (admin-only)  |
+| employeeCode  | Staff code (admin-only)      |
+| photoUrl      | Profile photo                |
+| experienceYears | Years of experience        |
+| specialties   | Comma-separated specialties  |
+| languages     | Comma-separated languages    |
+| bio           | Short introduction           |
 | status        | Active / Inactive            |
 
 ### Therapist Shift
@@ -78,6 +87,19 @@ A block preventing a Customer from making new Bookings. Placed by Admin with a r
 | status        | Open / Closed                |
 | openTime      | Daily opening time (HH:MM)   |
 | closeTime     | Daily closing time (HH:MM)   |
+| imageUrl      | Branch photo                 |
+| description   | Short branch description     |
+
+### Bed
+
+| Attribute     | Description                  |
+|---------------|------------------------------|
+| bedId         | Unique ID                    |
+| shopId        | Owning shop                  |
+| name          | Label shown to customers     |
+| status        | `active` / `inactive`        |
+
+Each per-guest `BookingTherapist` row carries the `bedId` the guest occupies.
 
 ### Course
 
@@ -164,7 +186,8 @@ Booking access code verification issues a short-lived token scoped to the normal
 
 1. Customer selects a shop, date, main course, its duration, optional add-ons, guests, and (for one guest) any therapist, a therapist gender, or a specific therapist. The total reserved duration is the sum of the selected options.
 2. System returns available slots (capacity = qualified active therapists whose shift covers the full appointment and who have no overlapping booking). Qualification requires every selected main course and add-on. A gender choice counts only eligible therapists of that gender; group choices require one distinct qualified therapist per guest.
-   With `show_therapists=true` it also returns the therapist list + per-slot `availableTherapistIds`.
+   With `show_therapists=true` it also returns the therapist list + per-slot `availableTherapistIds` and `availableBedCount`, plus shifts, beds and anonymous busy intervals so the schedule board can colour every cell (green free, red booked, orange no beds left, sand off shift).
+   When a shop has beds, capacity is also limited by free beds: `capacity = min(free qualified therapists, free beds)`.
 3. Customer picks a valid time slot (optionally a specific therapist, e.g. via the dashboard Gantt).
 4. Customer enters a phone number and optional special requests, then reviews the courses selected before the slot. A therapist selected on the schedule stays in booking context.
 5. Customer confirms
@@ -172,7 +195,7 @@ Booking access code verification issues a short-lived token scoped to the normal
 7. If successful: booking code returned
 8. If slot is gone (therapist taken by another booking during the flow):
    - System refreshes availability
-   - Suggests nearby slots that satisfy the same guest count and therapist preference
+   - Suggests nearby slots that satisfy the same guest count and therapist preference. The 422 error (`SLOT_UNAVAILABLE`, `INSUFFICIENT_THERAPISTS`, or `NO_BED_AVAILABLE`) carries `details.suggestedSlots`; `GET /api/shops/{id}/suggest-slots` returns the same list on demand (nearest to the requested time first, then following days). The chatbot reads these suggestions from Flask and never computes availability itself.
    - Customer chooses again on the booking form without losing courses, contact details, or notes
    - The new choice is checked again on submission; a second loss follows the same recovery path
 
@@ -201,6 +224,7 @@ Customer booking dates and start times use the Asia/Ho_Chi_Minh clock. Elapsed s
 - Therapist must belong to the same Shop as the Booking.
 - Therapist must be on an active Shift covering the Booking time.
 - Therapist must have no overlapping Booking.
+- Each guest also gets a distinct free Bed (lowest ID first); if fewer Beds than guests are free the booking fails with `NO_BED_AVAILABLE`. Editing a booking re-checks Beds, ignoring the booking's own current Beds.
 - Slot capacity and creation use distinct active therapists with covering Shifts, excluding therapists occupied by overlapping `Booked` or `CheckedIn` Bookings. Occupancy includes per-guest assignments and the legacy `Booking.therapist_id` pointer without double-counting.
 - A single Shift must cover the whole Booking interval. Changes to Shifts are serialized with booking writes for the same Shop; successful changes affect subsequent availability queries immediately.
 
@@ -232,6 +256,8 @@ Public service discovery lists active Courses at open Shops only when they have 
 | Shop                | Booking              | 1 : N       |
 | Shop                | Therapist            | 1 : N       |
 | Shop                | Course               | 1 : N       |
+| Shop                | Bed                  | 1 : N       |
+| Bed                 | Booking guest        | 1 : N (over time) |
 | Therapist           | Booking              | 1 : N       |
 | Therapist           | Therapist Shift      | 1 : N       |
 | Customer            | Customer Restriction | 1 : N       |

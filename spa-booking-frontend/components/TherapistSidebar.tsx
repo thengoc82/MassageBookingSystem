@@ -13,5 +13,5 @@ const links = [
 
 export default function TherapistSidebar() {
   const { t } = useLocale();
-  return <SidebarNav links={links} label={t("Therapist")} />;
+  return <SidebarNav links={links.map(link => ({ ...link, label: t(link.label) }))} label={t("Therapist")} />;
 }

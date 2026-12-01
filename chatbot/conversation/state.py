@@ -74,6 +74,7 @@ class ConversationState(BaseModel):
     offered_slot_time: str | None = None
     slot_confirmed: bool = False
     suggested_slot_times: list[str] = Field(default_factory=list)
+    suggested_slots: list[dict[str, Any]] = Field(default_factory=list)
     error_message: str | None = None
     step_count: int = 0
 
@@ -320,6 +321,7 @@ class ConversationManager:
         state.offered_slot_time = None
         state.slot_confirmed = False
         state.suggested_slot_times = []
+        state.suggested_slots = []
         state.error_message = None
         state.step_count = 0
         return state

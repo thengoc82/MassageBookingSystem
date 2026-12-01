@@ -108,7 +108,7 @@ function AdminDashboard() {
             id="shop"
             value={shopId}
             onChange={e => setShopId(Number(e.target.value))}
-            className="h-11 rounded-[10px] border border-[#C5D0CC] bg-linen px-3 text-sm font-medium"
+            className="h-11 rounded-[10px] border border-line bg-ivory px-3 text-sm font-medium"
           >
             {shops.map((s: any) => (
               <option key={s.shopId || s.id} value={s.shopId || s.id}>{s.shopName}</option>
@@ -116,7 +116,7 @@ function AdminDashboard() {
           </select>
           <div className="flex items-center gap-1">
             <button type="button" onClick={() => shiftDay(-1)} aria-label={t("Previous day")}
-              className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-[#C5D0CC] bg-linen hover:bg-celadon-soft">
+              className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-line bg-ivory hover:bg-bronze-soft">
               <ChevronLeft size={16} aria-hidden="true" />
             </button>
             <label className="sr-only" htmlFor="date">{t("Date")}</label>
@@ -125,15 +125,15 @@ function AdminDashboard() {
               type="date"
               value={date}
               onChange={e => e.target.value && setDate(e.target.value)}
-              className="h-11 rounded-[10px] border border-[#C5D0CC] bg-linen px-3 text-sm font-medium"
+              className="h-11 rounded-[10px] border border-line bg-ivory px-3 text-sm font-medium"
             />
             <button type="button" onClick={() => shiftDay(1)} aria-label={t("Next day")}
-              className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-[#C5D0CC] bg-linen hover:bg-celadon-soft">
+              className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-line bg-ivory hover:bg-bronze-soft">
               <ChevronRight size={16} aria-hidden="true" />
             </button>
             {!isToday && (
               <button type="button" onClick={() => setDate(today)}
-                className="h-11 rounded-[10px] px-3 text-sm font-semibold text-celadon-deep hover:bg-celadon-soft">
+                className="h-11 rounded-[10px] px-3 text-sm font-semibold text-bronze-deep hover:bg-bronze-soft">
                 {t("Today")}</button>
             )}
           </div>
@@ -141,7 +141,7 @@ function AdminDashboard() {
           <button
             type="button"
             onClick={() => router.push('/dashboard')}
-            className="h-11 rounded-[10px] bg-celadon px-5 text-sm font-semibold text-white hover:bg-celadon-deep"
+            className="h-11 rounded-[10px] bg-bronze px-5 text-sm font-semibold text-white hover:bg-bronze-deep"
           >
             {t("New booking")}</button>
         </div>
@@ -150,16 +150,16 @@ function AdminDashboard() {
           <div>
             <h1 className="text-[34px] font-bold leading-[1.1] tracking-tight">{headline}</h1>
             <p className="mt-2 text-sm text-ink-soft">
-              {t("Green cells are free. Bars are bookings, coloured by course.")}</p>
+              {t("Green cells are free. Red bars are bookings with the bed used. Orange cells mean no bed is left.")}</p>
           </div>
         </section>
 
-        {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{t(error)}</div>}
+        {error && <div role="alert" className="rounded-lg border border-booked/30 bg-booked-soft p-3 text-sm text-booked-deep">{t(error)}</div>}
 
         <div className="flex flex-wrap items-start gap-5">
           <section
             aria-label={t("Therapist schedule")}
-            className="min-w-0 flex-[999_1_560px] overflow-hidden rounded-[14px] border border-line bg-linen"
+            className="min-w-0 flex-[999_1_560px] overflow-hidden rounded-[14px] border border-line bg-ivory"
           >
             {shopId && (
               <TherapistGantt
@@ -201,7 +201,7 @@ function AdminDashboard() {
                       <button
                         type="button"
                         onClick={() => checkIn(b.bookingId)}
-                        className="h-11 shrink-0 rounded-[10px] border border-celadon px-3.5 text-[13px] font-semibold text-celadon-deep hover:bg-celadon-soft"
+                        className="h-11 shrink-0 rounded-[10px] border border-bronze px-3.5 text-[13px] font-semibold text-bronze-deep hover:bg-bronze-soft"
                       >
                         {t("Check in")}</button>
                     </li>
