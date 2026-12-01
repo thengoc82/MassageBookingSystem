@@ -4,6 +4,8 @@ import re
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from chatbot.conversation.language import unaccent
+
 LOCAL_ZONE = ZoneInfo("Asia/Ho_Chi_Minh")
 
 
@@ -24,29 +26,50 @@ def _clock(hour_text: str, minute_text: str | None, meridiem: str | None) -> str
     return time(hour, minute).strftime("%H:%M")
 
 
+def ambiguous_booking_fields(message: str) -> set[str]:
+    """Find incompatible explicit values without choosing one by accident."""
+    text = unaccent(message)
+    if re.search(r"\bfrom\b.+\bto\b|\bnot\b.+\bbut\b", text):
+        return set()
+    ambiguous = set()
+    dates = set(re.findall(r"\b\d{4}-\d{2}-\d{2}\b|\b(?:today|tomorrow|hom nay|ngay mai)\b", text))
+    if len(dates) > 1:
+        ambiguous.add("date")
+    clocks = set(re.findall(
+        r"\b\d{1,2}(?::\d{2})?\s*(?:am|pm|gio|h)\b|\b\d{1,2}:\d{2}\b", text
+    ))
+    if len(clocks) > 1:
+        ambiguous.add("time")
+    durations = set(re.findall(r"\b\d+[\s-]*(?:minutes?|mins?|phut|hours?|hrs?)\b", text))
+    if len(durations) > 1:
+        ambiguous.add("duration")
+    return ambiguous
+
+
 def extract_booking_details(message: str) -> dict[str, str | int]:
     """Extract only values that appear in the customer's current message."""
-    text = message.casefold()
+    text = unaccent(message)
     details: dict[str, str | int] = {}
     today = local_today()
 
-    if re.search(r"\btomorrow\b", text):
+    if re.search(r"\b(?:tomorrow|ngay mai)\b", text):
         details["date"] = (today + timedelta(days=1)).isoformat()
-    elif re.search(r"\btoday\b", text):
+    elif re.search(r"\b(?:today|hom nay)\b", text):
         details["date"] = today.isoformat()
-    iso_date = re.search(r"\b\d{4}-\d{2}-\d{2}\b", text)
+    iso_dates = list(re.finditer(r"\b\d{4}-\d{2}-\d{2}\b", text))
+    iso_date = (iso_dates[-1] if re.search(r"\bfrom\b.+\bto\b", text) else iso_dates[0]) if iso_dates else None
     if iso_date:
         try:
             details["date"] = date.fromisoformat(iso_date.group()).isoformat()
         except ValueError:
             pass
 
-    people = re.search(r"\b(\d+)\s*(?:people|persons?|ppl|guests?)\b", text)
+    people = re.search(r"\b(\d+)\s*(?:people|persons?|ppl|guests?|nguoi)\b", text)
     if people and int(people.group(1)) > 0:
         details["number_of_people"] = int(people.group(1))
-    elif re.search(r"\b(?:couple|couples|both of us|two of us)\b", text):
+    elif re.search(r"\b(?:both of us|two of us|hai nguoi|for a couple\b(?!\s+(?:massage|service|treatment))|for the two of us)\b", text):
         details["number_of_people"] = 2
-    elif re.search(r"\b(?:just me|only me|myself)\b", text):
+    elif re.search(r"\b(?:just me|only me|myself|mot nguoi)\b", text):
         details["number_of_people"] = 1
     else:
         of_us = re.search(r"\b(one|two|three|four)\s+of us\b", text)
@@ -59,7 +82,7 @@ def extract_booking_details(message: str) -> dict[str, str | int]:
                 "one": 1, "two": 2, "three": 3, "four": 4,
             }[(of_us or word_people).group(1)]
 
-    duration = re.search(r"\b(\d+)\s*(min(?:ute)?s?|m|hours?|hrs?)\b", text)
+    duration = re.search(r"\b(\d+)[\s-]*(min(?:ute)?s?|m|hours?|hrs?|phut)\b", text)
     if duration and int(duration.group(1)) > 0:
         amount = int(duration.group(1))
         unit = duration.group(2)
@@ -69,12 +92,18 @@ def extract_booking_details(message: str) -> dict[str, str | int]:
     if phone:
         details["phone_number"] = phone.group()
 
-    clock_match = re.search(r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b", text)
+    corrected = bool(re.search(r"\bfrom\b.+\bto\b|\bnot\b.+\bbut\b", text))
+    clock_matches = list(re.finditer(r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b", text))
+    clock_match = (clock_matches[-1] if corrected else clock_matches[0]) if clock_matches else None
     if clock_match is None:
-        clock_match = re.search(r"\b(\d{1,2}):(\d{2})\b", text)
+        clock_matches = list(re.finditer(r"\b(\d{1,2}):(\d{2})\b", text))
+        clock_match = (clock_matches[-1] if corrected else clock_matches[0]) if clock_matches else None
+    if clock_match is None:
+        clock_matches = list(re.finditer(r"\b(?:luc\s*)?(\d{1,2})(?::(\d{2}))?\s*(?:gio|h)\b", text))
+        clock_match = (clock_matches[-1] if corrected else clock_matches[0]) if clock_matches else None
     if clock_match is None:
         clock_match = re.search(
-            r"\b(?:at|around|about|after|before)\s+(\d{1,2})(?::(\d{2}))?\b(?!\s*(?::|am\b|pm\b|minutes?\b))",
+            r"\b(?:at|around|about|after|before|luc)\s+(\d{1,2})(?::(\d{2}))?\b(?!\s*(?::|am\b|pm\b|minutes?\b|phut\b))",
             text,
         )
     if clock_match:
@@ -94,6 +123,10 @@ def extract_booking_details(message: str) -> dict[str, str | int]:
             if re.search(rf"\b{label}\b", text):
                 details["time_preference"] = label
                 break
+    correction = re.search(r"\b(?:from\b.+\bto|not\b.+\bbut)\s+(.+)$", text)
+    if correction:
+        target = extract_booking_details(correction.group(1))
+        details.update(target)
     return details
 
 

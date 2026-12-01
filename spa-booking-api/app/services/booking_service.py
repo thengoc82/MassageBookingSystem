@@ -1,14 +1,16 @@
 import json
+import hashlib
 import random
 import string
 from datetime import datetime, timedelta
+from uuid import UUID
 
 from sqlalchemy import or_
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import selectinload
 
 from app.extensions import db
-from app.models.booking import Booking, BookingAddon, BookingTherapist
+from app.models.booking import Booking, BookingAddon, BookingTherapist, BookingWriteOperation
 from app.models.booking import BookingService as BookingServiceModel
 from app.models.course import Course
 from app.models.shop import Shop
@@ -21,7 +23,36 @@ from app.utils.errors import APIError, BusinessRuleViolation, Forbidden, Resourc
 
 class BookingService:
     @staticmethod
-    def create(data):
+    def _write_key(data, booking_id, action):
+        key = data.get('idempotencyKey')
+        if key is None:
+            return None, None
+        if not isinstance(key, str):
+            raise ValidationError('idempotencyKey must be a UUID')
+        try:
+            parsed = UUID(key)
+        except ValueError:
+            raise ValidationError('idempotencyKey must be a UUID')
+        if str(parsed) != key:
+            raise ValidationError('idempotencyKey must use canonical UUID format')
+        body = {name: value for name, value in data.items() if name != 'idempotencyKey'}
+        fingerprint = hashlib.sha256(json.dumps(
+            {'bookingId': booking_id, 'action': action, 'body': body},
+            sort_keys=True, separators=(',', ':'), ensure_ascii=False,
+        ).encode('utf-8')).hexdigest()
+        return key, fingerprint
+
+    @staticmethod
+    def _existing_write(key, fingerprint):
+        if not key:
+            return None
+        existing = db.session.get(BookingWriteOperation, key)
+        if existing and existing.fingerprint != fingerprint:
+            raise APIError('IDEMPOTENCY_CONFLICT', 'Operation ID was used for different booking details', 409)
+        return existing
+
+    @staticmethod
+    def create(data, _code_attempt=0):
         if not isinstance(data, dict):
             raise ValidationError('A JSON booking object is required')
 
@@ -29,6 +60,22 @@ class BookingService:
         if not isinstance(phone_number, str) or not phone_number.strip():
             raise ValidationError('phoneNumber is required')
         phone_number = canonical_phone(phone_number)
+
+        idempotency_key = data.get('idempotencyKey')
+        if idempotency_key is not None:
+            if not isinstance(idempotency_key, str):
+                raise ValidationError('idempotencyKey must be a UUID')
+            try:
+                parsed_key = UUID(idempotency_key)
+            except (ValueError, AttributeError):
+                raise ValidationError('idempotencyKey must be a UUID')
+            if str(parsed_key) != idempotency_key:
+                raise ValidationError('idempotencyKey must use canonical UUID format')
+        fingerprint_data = {key: value for key, value in data.items() if key != 'idempotencyKey'}
+        fingerprint_data['phoneNumber'] = phone_number
+        fingerprint = hashlib.sha256(json.dumps(
+            fingerprint_data, sort_keys=True, separators=(',', ':'), ensure_ascii=False,
+        ).encode('utf-8')).hexdigest() if idempotency_key else None
 
         shop_id = data.get('shopId')
         booking_date_str = data.get('bookingDate')
@@ -53,13 +100,7 @@ class BookingService:
         except (TypeError, ValueError):
             raise ValidationError('bookingDate must be YYYY-MM-DD and startTime must be HH:MM')
 
-        now = booking_now()
-        if booking_date < now.date():
-            raise ValidationError('bookingDate cannot be in the past')
-
         start_datetime = datetime.combine(booking_date, start_time)
-        if booking_date == now.date() and start_time <= now.time():
-            raise ValidationError('startTime must be in the future')
         end_datetime = start_datetime + timedelta(minutes=duration)
         end_time = end_datetime.time()
 
@@ -86,6 +127,16 @@ class BookingService:
             shop = BookingService._lock_shop_for_booking(shop_id)
             if not shop:
                 raise ResourceNotFound('Shop')
+            if idempotency_key:
+                existing = BookingService._existing_idempotent_booking(idempotency_key, fingerprint)
+                if existing:
+                    db.session.commit()
+                    return existing
+            now = booking_now()
+            if booking_date < now.date():
+                raise ValidationError('bookingDate cannot be in the past')
+            if booking_date == now.date() and start_time <= now.time():
+                raise ValidationError('startTime must be in the future')
             if (shop.status != 'Open' or start_time < shop.open_time
                     or end_datetime.date() != booking_date or end_time > shop.close_time):
                 raise BusinessRuleViolation('SHOP_CLOSED', 'Shop is not open for the requested time')
@@ -149,6 +200,8 @@ class BookingService:
 
             booking = Booking(
                 booking_code=booking_code,
+                idempotency_key=idempotency_key,
+                idempotency_fingerprint=fingerprint,
                 shop_id=shop_id,
                 customer_id=customer.id,
                 phone_number=phone_number,
@@ -162,6 +215,19 @@ class BookingService:
 
             db.session.add(booking)
             db.session.flush()
+            if idempotency_key:
+                booking.creation_response_json = json.dumps({
+                    'bookingId': booking.id,
+                    'bookingCode': booking.booking_code,
+                    'status': booking.status,
+                    'therapistId': assigned_therapist.id,
+                    'therapistName': assigned_therapist.name,
+                    'therapistAssignments': [{
+                        'personIndex': person_idx,
+                        'therapistId': therapist.id,
+                        'therapistName': therapist.name,
+                    } for person_idx, therapist in assigned_therapists],
+                }, ensure_ascii=False)
 
             for person_idx, therapist in assigned_therapists:
                 bt = BookingTherapist(
@@ -187,7 +253,7 @@ class BookingService:
                 )
                 db.session.add(booking_addon)
 
-            core_keys = {'phoneNumber', 'shopId', 'bookingDate', 'startTime', 'duration', 'numberOfPeople', 'courseId', 'services', 'addOns', 'therapistPreferenceType', 'therapistPreferenceValue'}
+            core_keys = {'phoneNumber', 'shopId', 'bookingDate', 'startTime', 'duration', 'numberOfPeople', 'courseId', 'services', 'addOns', 'therapistPreferenceType', 'therapistPreferenceValue', 'idempotencyKey'}
             preferences = {k: v for k, v in data.items() if k not in core_keys and v is not None}
             if preferences:
                 booking.preferences_json = json.dumps(preferences, ensure_ascii=False)
@@ -203,6 +269,16 @@ class BookingService:
         except APIError:
             db.session.rollback()
             raise
+        except IntegrityError as error:
+            db.session.rollback()
+            constraint = str(error.orig).casefold()
+            if idempotency_key and 'idempotency_key' in constraint:
+                existing = BookingService._existing_idempotent_booking(idempotency_key, fingerprint)
+                if existing:
+                    return existing
+            if ('booking_code' in constraint and _code_attempt < 8):
+                return BookingService.create(data, _code_attempt=_code_attempt + 1)
+            raise APIError('BOOKING_CONFLICT', 'Could not allocate a unique booking reference', 409) from error
         except OperationalError as e:
             db.session.rollback()
             if db.engine.dialect.name == 'sqlite' and any(
@@ -213,6 +289,13 @@ class BookingService:
         except Exception as e:
             db.session.rollback()
             raise BusinessRuleViolation('BOOKING_FAILED', f'Failed to create booking: {str(e)}')
+
+    @staticmethod
+    def _existing_idempotent_booking(key, fingerprint):
+        existing = Booking.query.filter_by(idempotency_key=key).first()
+        if existing and existing.idempotency_fingerprint != fingerprint:
+            raise APIError('IDEMPOTENCY_CONFLICT', 'This booking request ID was used for different details', 409)
+        return existing
 
     @staticmethod
     def _validate_course_selection(data, shop_id, number_of_people, duration):
@@ -386,6 +469,10 @@ class BookingService:
     def update(booking_id, data):
         if not isinstance(data, dict) or not data:
             raise ValidationError('A nonempty JSON booking update is required')
+        key, fingerprint = BookingService._write_key(data, booking_id, 'modify')
+        data = {name: value for name, value in data.items() if name != 'idempotencyKey'}
+        if not data:
+            raise ValidationError('A nonempty JSON booking update is required')
         allowed = {
             'bookingDate', 'startTime', 'duration', 'courseId', 'services',
             'addOns', 'selectedCourses', 'therapistId',
@@ -408,6 +495,9 @@ class BookingService:
                            .with_for_update().populate_existing().first()) if shop else None
             if not booking:
                 raise ResourceNotFound('Booking')
+            if BookingService._existing_write(key, fingerprint):
+                db.session.rollback()
+                return db.session.get(Booking, booking_id)
             if booking.status != 'Booked':
                 raise BusinessRuleViolation('INVALID_MODIFY_STATUS', 'Only Booked bookings can be modified')
 
@@ -561,6 +651,12 @@ class BookingService:
                     preferences.pop('selectedCourses', None)
                 booking.preferences_json = json.dumps(preferences, ensure_ascii=False) if preferences else None
 
+            if key:
+                db.session.add(BookingWriteOperation(
+                    operation_id=key, booking_id=booking.id, action='modify',
+                    fingerprint=fingerprint,
+                    response_json=json.dumps({'bookingId': booking.id, 'status': booking.status}),
+                ))
             db.session.commit()
             return booking
         except APIError:
@@ -573,13 +669,26 @@ class BookingService:
             ):
                 raise APIError('BOOKING_CONFLICT', 'Booking capacity is busy; please try again', 409)
             raise
+        except IntegrityError:
+            db.session.rollback()
+            if BookingService._existing_write(key, fingerprint):
+                return db.session.get(Booking, booking_id)
+            raise
         except Exception:
             db.session.rollback()
             raise
 
     @staticmethod
-    def cancel(booking_id):
-        return BookingService._transition(booking_id, 'Booked', 'Cancelled', 'INVALID_CANCEL_STATUS', 'Only Booked bookings can be cancelled')
+    def cancel(booking_id, data=None):
+        data = data or {}
+        if set(data) - {'idempotencyKey'}:
+            raise ValidationError('Booking cancellation contains unsupported fields')
+        key, fingerprint = BookingService._write_key(data, booking_id, 'cancel')
+        return BookingService._transition(
+            booking_id, 'Booked', 'Cancelled', 'INVALID_CANCEL_STATUS',
+            'Only Booked bookings can be cancelled', write_key=key,
+            write_fingerprint=fingerprint,
+        )
 
     @staticmethod
     def checkin(booking_id, therapist_id=None):
@@ -590,7 +699,11 @@ class BookingService:
         return BookingService._transition(booking_id, 'CheckedIn', 'CheckedOut', 'INVALID_CHECKOUT_STATUS', 'Only CheckedIn bookings can be checked out', therapist_id)
 
     @staticmethod
-    def _transition(booking_id, expected, target, error_code, message, therapist_id=None):
+    def _transition(booking_id, expected, target, error_code, message, therapist_id=None,
+                    write_key=None, write_fingerprint=None):
+        existing = BookingService._existing_write(write_key, write_fingerprint)
+        if existing:
+            return db.session.get(Booking, booking_id)
         query = Booking.query.filter_by(id=booking_id, status=expected)
         if therapist_id is not None:
             query = query.filter(or_(
@@ -602,6 +715,9 @@ class BookingService:
         )
         if not changed:
             db.session.rollback()
+            existing = BookingService._existing_write(write_key, write_fingerprint)
+            if existing:
+                return db.session.get(Booking, booking_id)
             current = db.session.get(Booking, booking_id)
             if current is None:
                 raise ResourceNotFound('Booking')
@@ -612,7 +728,19 @@ class BookingService:
             ):
                 raise Forbidden('This booking is not assigned to you')
             raise BusinessRuleViolation(error_code, message)
-        db.session.commit()
+        if write_key:
+            db.session.add(BookingWriteOperation(
+                operation_id=write_key, booking_id=booking_id, action='cancel',
+                fingerprint=write_fingerprint,
+                response_json=json.dumps({'bookingId': booking_id, 'status': target}),
+            ))
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            if BookingService._existing_write(write_key, write_fingerprint):
+                return db.session.get(Booking, booking_id)
+            raise
         return db.session.get(Booking, booking_id)
 
     @staticmethod

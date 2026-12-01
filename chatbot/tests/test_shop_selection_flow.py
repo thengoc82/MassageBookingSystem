@@ -1,6 +1,7 @@
 """Regression coverage for shop replies in a persisted booking conversation."""
 
 from datetime import date, time, timedelta
+from uuid import uuid4
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -240,6 +241,22 @@ async def test_shop_name_without_pending_question_is_not_selected() -> None:
     state = ConversationState(**sessions["new-session"].conversation_state)
     assert state.booking_context.shop_id is None
     registry.get("searchCourses").execute.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_distinct_session_secrets_do_not_share_booking_drafts() -> None:
+    sessions: dict[str, SessionData] = {}
+    endpoint, _ = make_endpoint(sessions)
+    first_secret, second_secret = str(uuid4()), str(uuid4())
+
+    await endpoint.process_message(ChatRequest(message='book a massage', session_id=first_secret))
+    other = await endpoint.process_message(
+        ChatRequest(message='Shinjuku Store', session_id=second_secret)
+    )
+
+    assert other.phase == ConversationPhase.GREETING
+    assert ConversationState(**sessions[first_secret].conversation_state).phase == ConversationPhase.SEARCHING_SHOPS
+    assert ConversationState(**sessions[second_secret].conversation_state).booking_context.shop_id is None
 
 
 @pytest.mark.asyncio

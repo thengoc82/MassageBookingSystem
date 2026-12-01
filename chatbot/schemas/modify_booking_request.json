@@ -3,6 +3,7 @@
   "properties": {
     "bookingId": { "type": "integer" },
     "accessToken": { "type": "string" },
+    "idempotencyKey": { "type": "string", "format": "uuid" },
     "bookingDate": { "type": "string", "format": "date" },
     "startTime": { "type": "string", "format": "time" }
   },

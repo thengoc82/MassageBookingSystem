@@ -258,51 +258,50 @@ async def test_two_simultaneous_confirmations_execute_once() -> None:
 
 
 @pytest.mark.asyncio
-async def test_uncertain_backend_write_requires_lookup_before_retry() -> None:
+async def test_pending_create_keeps_operation_id_after_chatbot_restart() -> None:
+    endpoint, sessions, _, _ = setup_journey([('17:00', 2)])
+    await send(endpoint, 'Book a massage for 2 people tomorrow at 5pm for 15m')
+    await send(endpoint, 'Shinjuku Store')
+    await send(endpoint, 'Full Body Massage')
+    await send(endpoint, 'yes')
+    await send(endpoint, '0901234567')
+    operation_id = saved(sessions).pending_action.arguments['idempotencyKey']
+
+    restored, _, _, create_tool = setup_journey([('17:00', 2)])
+    restored._session_store = endpoint._session_store
+    result = await send(restored, 'yes')
+
+    assert result.phase == ConversationPhase.BOOKING_COMPLETE
+    assert str(create_tool.execute.await_args.args[0].idempotencyKey) == operation_id
+    assert create_tool.execute.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_uncertain_backend_write_replays_the_same_operation() -> None:
     endpoint, sessions, _, create_tool = setup_journey([("17:00", 2)])
     await send(endpoint, "Book a massage for 2 people tomorrow at 5pm for 15m")
     await send(endpoint, "Shinjuku Store")
     await send(endpoint, "Full Body Massage")
     await send(endpoint, "yes")
     await send(endpoint, "0901234567")
-    create_tool.execute.side_effect = GatewayTimeoutError()
+    operation_id = saved(sessions).pending_action.arguments['idempotencyKey']
+    create_tool.execute.side_effect = [
+        GatewayTimeoutError(),
+        CreateBookingResponse(success=True, bookingId=91, bookingCode="BK202611230001", status="Booked"),
+    ]
 
     unknown = await send(endpoint, "yes")
     assert unknown.phase == ConversationPhase.BOOKING_UNCERTAIN
     assert unknown.booking_progress["requires_confirmation"] is False
     assert "couldn't verify" in unknown.message
-    assert saved(sessions).pending_action is None
+    assert saved(sessions).pending_action.status == "in_progress"
+    assert saved(sessions).last_create_idempotency_key == operation_id
+    assert str(create_tool.execute.await_args.args[0].idempotencyKey) == operation_id
     again = await send(endpoint, "yes")
-    assert again.phase == ConversationPhase.BOOKING_UNCERTAIN
-    create_tool.execute.assert_awaited_once()
-
-    lookup = MagicMock()
-    lookup.execute = AsyncMock(return_value=LookupBookingResponse(
-        success=True, message="Success", data=[{
-            "bookingId": 91, "bookingCode": "BK202611230001",
-            "shopId": 1, "shopName": "Shinjuku Store", "phoneNumber": "0901234567",
-            "bookingDate": saved(sessions).booking_context.date,
-            "startTime": "17:00", "numberOfPeople": 2, "status": "Booked",
-        }],
-    ))
-    previous_get = endpoint._tool_registry.get.side_effect
-    endpoint._tool_registry.get.side_effect = lambda name: (
-        lookup if name == "lookupBooking" else previous_get(name)
-    )
-    challenge = await send(endpoint, "check my booking")
-    assert "verification code" in challenge.message
-    assert "Flask API terminal" in challenge.message
-    verified = await send(endpoint, "123456")
-    assert verified.phase == ConversationPhase.BOOKING_UNCERTAIN
-    assert "BK202611230001" in verified.message
-    assert "can't tell" in verified.message
-    assert lookup.execute.await_args.args[0].accessToken == 'verified-token'
-    assert ['user', '[verification code]'] in sessions['s1'].conversation_history
-    assert ['user', '123456'] not in sessions['s1'].conversation_history
-    another = await endpoint.process_message(ChatRequest(message='check my booking 0901234568', session_id='s2'))
-    assert 'verification code' in another.message
-    assert ConversationState(**sessions['s2'].conversation_state).lookup_access_token is None
-    create_tool.execute.assert_awaited_once()
+    assert again.phase == ConversationPhase.BOOKING_COMPLETE
+    assert saved(sessions).pending_action is None
+    assert create_tool.execute.await_count == 2
+    assert all(str(call.args[0].idempotencyKey) == operation_id for call in create_tool.execute.await_args_list)
 
 
 @pytest.mark.asyncio
@@ -471,5 +470,7 @@ async def test_unexpected_write_error_does_not_offer_duplicate_submission() -> N
     assert unknown.phase == ConversationPhase.BOOKING_UNCERTAIN
     assert unknown.booking_progress["requires_confirmation"] is False
     assert saved(sessions).booking_context.phone_number == "0901234567"
+    operation_id = saved(sessions).pending_action.arguments['idempotencyKey']
     await send(endpoint, "yes")
-    create_tool.execute.assert_awaited_once()
+    assert create_tool.execute.await_count == 2
+    assert all(str(call.args[0].idempotencyKey) == operation_id for call in create_tool.execute.await_args_list)

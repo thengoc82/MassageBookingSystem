@@ -1,4 +1,4 @@
-from app.models.booking import Booking, BookingAddon, BookingService
+from app.models.booking import Booking, BookingAddon, BookingService, BookingWriteOperation
 from app.models.course import Course
 from app.models.customer import Customer
 from app.models.customer_restriction import CustomerRestriction
@@ -17,5 +17,6 @@ __all__ = [
     'Booking',
     'BookingService',
     'BookingAddon',
+    'BookingWriteOperation',
     'CustomerRestriction'
 ]

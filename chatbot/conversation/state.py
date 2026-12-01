@@ -1,6 +1,7 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import Enum
 from typing import Any
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -62,20 +63,73 @@ class ConversationState(BaseModel):
     phase: ConversationPhase = ConversationPhase.GREETING
     booking_context: BookingContext = Field(default_factory=BookingContext)
     pending_action: PendingAction | None = None  # Updated to store structured PendingAction
+    last_create_idempotency_key: str | None = None
+    last_write_operation_id: str | None = None
+    last_write_status: Literal["not_started", "in_progress", "committed", "rejected"] | None = None
     lookup_code: str | None = None
     lookup_phone: str | None = None
     lookup_awaiting_phone: bool = False
     lookup_pending_phone: str | None = None
     lookup_access_token: str | None = None
+    lookup_access_verified_at: float | None = None
     management_action: str | None = None
     management_booking_id: int | None = None
     management_booking_code: str | None = None
     last_tool_result: dict | None = None
+    previous_shop_id: int | None = None
     offered_slot_time: str | None = None
     slot_confirmed: bool = False
     suggested_slot_times: list[str] = Field(default_factory=list)
     error_message: str | None = None
     step_count: int = 0
+
+    def set_write_status(self, status: Literal["not_started", "in_progress", "committed", "rejected"]) -> None:
+        self.last_write_status = status
+        if self.pending_action:
+            self.last_write_operation_id = str(self.pending_action.arguments.get("idempotencyKey") or "") or None
+
+    def pending_confirmation_expired(self) -> bool:
+        return bool(self.pending_action and self.pending_action.status == "pending"
+                    and datetime.now() - self.pending_action.timestamp > timedelta(minutes=5))
+
+    def invalidate_availability(self) -> None:
+        """Discard every choice derived from an earlier availability check."""
+        if self.pending_action and self.pending_action.tool_name == "createBooking":
+            self.pending_action = None
+        self.offered_slot_time = None
+        self.slot_confirmed = False
+        self.suggested_slot_times = []
+        self.last_tool_result = None
+
+    def select_shop(self, shop_id: int, shop_name: str) -> None:
+        """A branch change invalidates its catalog and all later choices."""
+        ctx = self.booking_context
+        if ctx.shop_id is not None and ctx.shop_id != shop_id:
+            ctx.course_id = ctx.course_name = None
+            ctx.course_duration_options = []
+            ctx.catalog_courses = []
+            ctx.selected_course_options = []
+            ctx.addon_ids = []
+            ctx.primary_price = ctx.duration = None
+            ctx.therapist_id = ctx.therapist_preference_type = ctx.therapist_preference_value = None
+            self.invalidate_availability()
+        ctx.shop_id, ctx.shop_name = shop_id, shop_name
+        self.previous_shop_id = shop_id
+
+    def assert_invariants(self) -> None:
+        """Check invariants at saved turn boundaries and in trace evaluations."""
+        ctx = self.booking_context
+        if ctx.course_id is not None and ctx.shop_id is None:
+            raise ValueError("A selected service requires a selected shop")
+        if self.slot_confirmed and (not ctx.start_time or not ctx.date or not ctx.duration):
+            raise ValueError("A confirmed slot requires date, time and duration")
+        if self.pending_action and self.pending_action.tool_name == "createBooking":
+            if self.phase not in {ConversationPhase.CONFIRMING_ACTION, ConversationPhase.BOOKING_UNCERTAIN}:
+                raise ValueError("A create action requires confirmation or reconciliation")
+            if self.pending_action.status == "pending" and self.phase != ConversationPhase.CONFIRMING_ACTION:
+                raise ValueError("An unconfirmed create action cannot be uncertain")
+        if self.phase == ConversationPhase.BOOKING_COMPLETE and not ctx.booking_code:
+            raise ValueError("A completed booking requires its Flask booking code")
 
     def booking_progress(self) -> dict[str, Any]:
         """Return the customer-facing progress from the saved draft."""
@@ -308,11 +362,13 @@ class ConversationManager:
         state.phase = ConversationPhase.GREETING
         state.booking_context = BookingContext()
         state.pending_action = None
+        state.last_create_idempotency_key = None
         state.lookup_code = None
         state.lookup_phone = None
         state.lookup_awaiting_phone = False
         state.lookup_pending_phone = None
         state.lookup_access_token = None
+        state.lookup_access_verified_at = None
         state.management_action = None
         state.management_booking_id = None
         state.management_booking_code = None

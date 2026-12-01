@@ -17,7 +17,8 @@
     },
     "selectedCourses": {"type": "array", "items": {"type": "object", "required": ["courseId", "duration", "price"], "properties": {"courseId": {"type": "integer"}, "duration": {"type": "integer", "minimum": 1}, "price": {"type": "integer", "minimum": 0}}}},
     "therapistPreferenceType": {"type": "string", "enum": ["no_preference", "specific", "gender"]},
-    "therapistPreferenceValue": {"type": ["integer", "string"]}
+    "therapistPreferenceValue": {"type": ["integer", "string"]},
+    "idempotencyKey": {"type": "string", "format": "uuid"}
   },
   "required": ["shopId", "phoneNumber", "bookingDate", "startTime", "duration", "numberOfPeople", "services"]
 }

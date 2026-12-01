@@ -62,3 +62,11 @@ def test_llm_candidate_time_must_match_customer_time() -> None:
     assert validated_llm_details(
         "Could we do 25:00?", {"start_time": "17:00"}
     ) == {}
+
+
+def test_explicit_from_to_correction_uses_target_value() -> None:
+    assert extract_booking_details("Change from 4pm to 17:30")["start_time"] == "17:30"
+    assert extract_booking_details("Not tomorrow but today")["date"] == local_today().isoformat()
+    assert extract_booking_details("Not 2030-01-03 but tomorrow")["date"] == (
+        local_today() + timedelta(days=1)
+    ).isoformat()

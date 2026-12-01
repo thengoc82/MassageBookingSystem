@@ -1,4 +1,5 @@
 from datetime import date, time
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -222,6 +223,7 @@ class CreateBookingRequest(BaseModel):
     selectedCourses: list[SelectedCourseOption] | None = None
     therapistPreferenceType: str | None = Field(default=None, pattern="^(no_preference|specific|gender)$")
     therapistPreferenceValue: int | str | None = None
+    idempotencyKey: UUID | None = None
 
 
 class CreateBookingResponse(BaseModel):
@@ -249,6 +251,7 @@ class ModifyBookingAddOn(BaseModel):
 class ModifyBookingRequest(BaseModel):
     bookingId: int
     accessToken: str | None = Field(default=None, repr=False)
+    idempotencyKey: UUID | None = None
     bookingDate: date | None = None
     startTime: time | None = None
     model_config = ConfigDict(extra="forbid")
@@ -265,6 +268,7 @@ class ModifyBookingResponse(BaseModel):
 class CancelBookingRequest(BaseModel):
     bookingId: int
     accessToken: str | None = Field(default=None, repr=False)
+    idempotencyKey: UUID | None = None
     model_config = ConfigDict(extra="forbid")
 
 

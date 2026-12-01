@@ -1,0 +1,139 @@
+"""Evaluate the current pgvector FAQ retrieval and non-LLM answer path.
+
+Run from the repository root after indexing docs/knowledge/faq.md:
+    HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 venv/bin/python -m chatbot.scripts.evaluate_rag
+
+The script reads PostgreSQL and local Markdown. It never calls an LLM. The
+reported answer relevance is a labeled evidence proxy; generated-answer
+faithfulness needs separate claim-level human review when an LLM is enabled.
+"""
+
+import argparse
+from collections import defaultdict
+import hashlib
+import json
+from pathlib import Path
+
+from chatbot.app.config import Settings
+from chatbot.knowledge.embedding_service import SentenceTransformerEmbeddingService
+from chatbot.knowledge.knowledge_service import KnowledgeService
+from chatbot.knowledge.pgvector_store import PgVectorStore
+from chatbot.models import FAQCitation, FAQItem
+from chatbot.knowledge.answering import answerable_items
+from chatbot.knowledge.document_loader import load_document
+
+
+DATASET = Path(__file__).resolve().parents[1] / 'evaluation' / 'rag_v1.jsonl'
+FAQ = Path(__file__).resolve().parents[2] / 'docs' / 'knowledge' / 'faq.md'
+
+
+def _source_fingerprint(settings: Settings) -> str:
+    """Match the incremental indexer's fingerprint before scoring live data."""
+    document = load_document(FAQ)
+    normalized = '\n'.join(line.rstrip() for line in document.content.replace('\r\n', '\n').split('\n')).strip()
+    normalized = '\n\n'.join(part for part in normalized.split('\n\n') if part.strip())
+    data = {
+        'title': document.title, 'content': normalized,
+        'category': document.category, 'shop_id': document.shop_id,
+        'language': document.language, 'source': document.source,
+        'active': document.active, 'chunk_size': settings.chunk_size,
+        'chunk_overlap': settings.chunk_overlap,
+        'embedding_model': settings.embedding_model,
+    }
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+
+def evaluate(dataset: Path = DATASET, split: str = 'test', top_k: int = 5) -> dict:
+    settings = Settings()
+    if not settings.pg_dsn:
+        raise RuntimeError('CHATBOT_PG_DSN is needed for the actual pgvector baseline')
+    examples = [json.loads(line) for line in dataset.read_text(encoding='utf-8').splitlines() if line.strip()]
+    ids = [item['id'] for item in examples]
+    if len(ids) != len(set(ids)):
+        raise ValueError('RAG dataset has duplicate IDs')
+    selected = [item for item in examples if split == 'all' or item['split'] == split]
+    if not selected:
+        raise ValueError(f'No RAG examples for split {split}')
+
+    embedding = SentenceTransformerEmbeddingService(settings.embedding_model, settings.embedding_dim)
+    store = PgVectorStore(settings.pg_dsn, settings.embedding_dim, embedding, ensure_schema=False)
+    knowledge = KnowledgeService(store, embedding, min_score=settings.vector_store_min_score)
+    rows = []
+    by_language = defaultdict(lambda: {'count': 0, 'first_hit': 0, 'evidence_correct': 0})
+    try:
+        indexed_fingerprint = store.document_hash('general-faq')
+        if indexed_fingerprint is None:
+            raise RuntimeError('general-faq is not indexed in pgvector')
+        if indexed_fingerprint != _source_fingerprint(settings):
+            raise RuntimeError('Indexed FAQ differs from source/configuration; re-index before evaluation')
+        for item in selected:
+            results = knowledge.query(item['query'], top_k=top_k)
+            headings = [hit.heading for hit in results]
+            gold = set(item['relevant_headings'])
+            relevant_ranks = [rank for rank, heading in enumerate(headings, 1) if heading in gold]
+            faq_items = [FAQItem(
+                content=hit.content, score=hit.score,
+                citation=FAQCitation(source_file=hit.source_file, document_title=hit.title,
+                                     heading=hit.heading),
+            ) for hit in results]
+            evidence = answerable_items(item['query'], faq_items)
+            chosen = [piece.citation.heading for piece in evidence]
+            fallback = (evidence[0].content.split('\n\n', 1)[-1].strip() if evidence else None)
+            evidence_correct = bool(gold and chosen and chosen[0] in gold) or (not gold and not chosen)
+            language = by_language[item['language']]
+            language['count'] += 1
+            language['first_hit'] += bool(relevant_ranks and relevant_ranks[0] == 1)
+            language['evidence_correct'] += evidence_correct
+            rows.append({
+                'id': item['id'], 'language': item['language'],
+                'gold': item['relevant_headings'], 'retrieved': headings,
+                'selected_evidence': chosen, 'score_at_first_hit': results[relevant_ranks[0] - 1].score if relevant_ranks else None,
+                'precision_at_k': len(relevant_ranks) / top_k,
+                'recall_at_k': len(set(headings) & gold) / len(gold) if gold else None,
+                'reciprocal_rank': 1 / relevant_ranks[0] if relevant_ranks else 0.0,
+                'evidence_correct': evidence_correct,
+                'fallback_answer': fallback,
+                'fallback_verbatim_from_evidence': fallback in evidence[0].content if fallback else None,
+            })
+    finally:
+        store.close()
+
+    answerable = [row for row in rows if row['gold']]
+    unsupported = [row for row in rows if not row['gold']]
+    answered = [row for row in rows if row['selected_evidence']]
+    return {
+        'dataset': dataset.name, 'split': split, 'sample_count': len(rows),
+        'top_k': top_k, 'minimum_cosine_score': settings.vector_store_min_score,
+        'embedding_model': settings.embedding_model,
+        'faq_sha256': hashlib.sha256(FAQ.read_bytes()).hexdigest(),
+        'indexed_document_fingerprint': indexed_fingerprint,
+        'precision_at_k_mean': sum(row['precision_at_k'] for row in answerable) / len(answerable),
+        'recall_at_k_mean': sum(row['recall_at_k'] for row in answerable) / len(answerable),
+        'mrr': sum(row['reciprocal_rank'] for row in answerable) / len(answerable),
+        'selected_evidence_accuracy': sum(row['evidence_correct'] for row in rows) / len(rows),
+        'supported_query_answer_coverage': sum(bool(row['selected_evidence']) for row in answerable) / len(answerable),
+        'first_evidence_relevance_when_answered': sum(bool(row['selected_evidence'][0] in row['gold']) for row in answered) / len(answered) if answered else None,
+        'unsupported_query_abstention': sum(not row['selected_evidence'] for row in unsupported) / len(unsupported) if unsupported else None,
+        'fallback_verbatim_rate_when_answered': sum(row['fallback_verbatim_from_evidence'] for row in answered) / len(answered) if answered else None,
+        'per_language': {name: {'count': data['count'],
+                                'first_hit_rate': data['first_hit'] / data['count'],
+                                'selected_evidence_accuracy': data['evidence_correct'] / data['count']}
+                         for name, data in sorted(by_language.items())},
+        'rows': rows,
+        'limitations': 'Fallback evidence only. Selected-evidence accuracy is a proxy for answer relevance; LLM answer faithfulness is not measured.',
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--dataset', type=Path, default=DATASET)
+    parser.add_argument('--split', choices=('dev', 'test', 'all'), default='test')
+    parser.add_argument('--top-k', type=int, default=5)
+    args = parser.parse_args()
+    if args.top_k <= 0:
+        parser.error('--top-k must be positive')
+    print(json.dumps(evaluate(args.dataset, args.split, args.top_k), indent=2, ensure_ascii=False))
+
+
+if __name__ == '__main__':
+    main()

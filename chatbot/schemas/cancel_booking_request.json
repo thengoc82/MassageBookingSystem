@@ -3,7 +3,8 @@
   "properties": {
     "bookingId": { "type": "integer" },
     "accessToken": { "type": "string" },
-    "reason": { "type": "string" }
+    "idempotencyKey": { "type": "string", "format": "uuid" }
   },
-  "required": ["bookingId", "accessToken"]
+  "required": ["bookingId", "accessToken"],
+  "additionalProperties": false
 }

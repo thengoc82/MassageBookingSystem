@@ -17,7 +17,8 @@ def detect_language(message: str) -> str | None:
     vi = len(re.findall(
         r"\b(?:toi|minh|muon|dat lich|ngay mai|hom nay|chi nhanh|nhan vien|ky thuat vien|"
         r"con cho|ranh|khong|nguoi|gio|phut|huy lich|doi lich|xin chao|cam on|"
-        r"giup|tam biet|tra cuu|dich vu|gia|sang mai|chieu mai)\b", plain
+        r"giup|tam biet|tra cuu|dich vu|gia|sang mai|chieu mai|phong rieng|"
+        r"co the|bao nhieu|nhung)\b", plain
     ))
     en = len(re.findall(
         r"\b(?:want|book|booking|appointment|tomorrow|today|therapist|available|"
@@ -41,6 +42,14 @@ def canonicalize_vietnamese(message: str) -> str:
         return "which branch has available slots? " + message
     if re.search(r"\b(?:nhan vien|ky thuat vien)\b.*\b(?:ranh|trong|con cho)\b", plain):
         return ("is any therapist available tomorrow? " if "ngay mai" in plain else "is any therapist available? ") + message
+    if re.search(r"\b(?:chi nhanh|cua hang)\b", plain) and re.search(r"\b(?:nao|nhung|xem|liet ke)\b", plain):
+        return "show shops " + message
+    if re.search(r"\b(?:con cho|gio trong|lich trong)\b", plain):
+        return "available slots " + message
+    if re.search(r"\b(?:co the|duoc khong)\b.*\b(?:chon nhan vien|phong rieng)\b", plain):
+        return "question about service " + message
+    if re.search(r"\bphong rieng\b", plain):
+        return "question about service " + message
     if re.search(r"\b(?:dat lich|dat cho)\b", plain):
         result = "I want to book a massage"
         if "ngay mai" in plain:

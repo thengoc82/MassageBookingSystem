@@ -1,0 +1,45 @@
+{"id":"en01","split":"dev","language":"en","text":"Hello","intent":"greeting","slots":{}}
+{"id":"en02","split":"dev","language":"en","text":"Book a massage tomorrow at 3pm for 2 people","intent":"book_massage","slots":{"date":"2026-12-02","start_time":"15:00","number_of_people":2}}
+{"id":"en03","split":"dev","language":"en","text":"Show me the shops","intent":"search_shops","slots":{}}
+{"id":"en04","split":"dev","language":"en","text":"What is the cancellation policy?","intent":"faq","slots":{}}
+{"id":"en05","split":"dev","language":"en","text":"Check my booking","intent":"lookup_booking","slots":{}}
+{"id":"en06","split":"test","language":"en","text":"I want to book a 60 minute massage for two people tomorrow at 4pm","intent":"book_massage","slots":{"date":"2026-12-02","start_time":"16:00","duration":60,"number_of_people":2}}
+{"id":"en07","split":"test","language":"en","text":"Reserve a massage today at 18:30, 90 minutes, phone 0901234567","intent":"book_massage","slots":{"date":"2026-12-01","start_time":"18:30","duration":90,"phone_number":"0901234567"}}
+{"id":"en08","split":"test","language":"en","text":"Which branches do you have?","intent":"search_shops","slots":{}}
+{"id":"en09","split":"test","language":"en","text":"List your services","intent":"search_courses","slots":{}}
+{"id":"en10","split":"test","language":"en","text":"Are there any available slots tomorrow?","intent":"search_slots","slots":{"date":"2026-12-02"}}
+{"id":"en11","split":"test","language":"en","text":"Can I choose a therapist?","intent":"faq","slots":{}}
+{"id":"en12","split":"test","language":"en","text":"How much does a massage cost?","intent":"faq","slots":{}}
+{"id":"en13","split":"test","language":"en","text":"Cancel my booking","intent":"cancel_booking","slots":{}}
+{"id":"en14","split":"test","language":"en","text":"Change my booking to 2030-01-03 at 14:00","intent":"modify_booking","slots":{"date":"2030-01-03","start_time":"14:00"}}
+{"id":"en15","split":"test","language":"en","text":"What is the price of the couple massage?","intent":"faq","slots":{}}
+{"id":"vi01","split":"dev","language":"vi","text":"Xin chào","intent":"greeting","slots":{}}
+{"id":"vi02","split":"dev","language":"vi","text":"Tôi muốn đặt lịch massage ngày mai lúc 15 giờ cho 2 người","intent":"book_massage","slots":{"date":"2026-12-02","start_time":"15:00","number_of_people":2}}
+{"id":"vi03","split":"dev","language":"vi","text":"Cho tôi xem các chi nhánh","intent":"search_shops","slots":{}}
+{"id":"vi04","split":"dev","language":"vi","text":"Chính sách hủy lịch là gì?","intent":"faq","slots":{}}
+{"id":"vi05","split":"dev","language":"vi","text":"Tra cứu lịch đặt của tôi","intent":"lookup_booking","slots":{}}
+{"id":"vi06","split":"test","language":"vi","text":"Đặt lịch massage ngày mai lúc 16 giờ cho 2 người, 60 phút","intent":"book_massage","slots":{"date":"2026-12-02","start_time":"16:00","duration":60,"number_of_people":2}}
+{"id":"vi07","split":"test","language":"vi","text":"Tôi muốn đặt massage hôm nay lúc 18 giờ, 90 phút","intent":"book_massage","slots":{"date":"2026-12-01","start_time":"18:00","duration":90}}
+{"id":"vi08","split":"test","language":"vi","text":"Có những chi nhánh nào?","intent":"search_shops","slots":{}}
+{"id":"vi09","split":"test","language":"vi","text":"Liệt kê dịch vụ massage","intent":"search_courses","slots":{}}
+{"id":"vi10","split":"test","language":"vi","text":"Ngày mai còn chỗ lúc 15 giờ không?","intent":"search_slots","slots":{"date":"2026-12-02","start_time":"15:00"}}
+{"id":"vi11","split":"test","language":"vi","text":"Tôi có thể chọn nhân viên không?","intent":"faq","slots":{}}
+{"id":"vi12","split":"test","language":"vi","text":"Giá massage bao nhiêu?","intent":"faq","slots":{}}
+{"id":"vi13","split":"test","language":"vi","text":"Hủy lịch đặt của tôi","intent":"cancel_booking","slots":{}}
+{"id":"vi14","split":"test","language":"vi","text":"Đổi lịch đặt của tôi sang 2030-01-03 lúc 14 giờ","intent":"modify_booking","slots":{"date":"2030-01-03","start_time":"14:00"}}
+{"id":"vi15","split":"test","language":"vi","text":"Có phòng riêng cho cặp đôi không?","intent":"faq","slots":{}}
+{"id":"vi_ascii01","split":"dev","language":"vi_ascii","text":"Xin chao","intent":"greeting","slots":{}}
+{"id":"vi_ascii02","split":"dev","language":"vi_ascii","text":"Toi muon dat lich massage ngay mai luc 15 gio cho 2 nguoi","intent":"book_massage","slots":{"date":"2026-12-02","start_time":"15:00","number_of_people":2}}
+{"id":"vi_ascii03","split":"dev","language":"vi_ascii","text":"Cho toi xem cac chi nhanh","intent":"search_shops","slots":{}}
+{"id":"vi_ascii04","split":"dev","language":"vi_ascii","text":"Chinh sach huy lich la gi?","intent":"faq","slots":{}}
+{"id":"vi_ascii05","split":"dev","language":"vi_ascii","text":"Tra cuu lich dat cua toi","intent":"lookup_booking","slots":{}}
+{"id":"vi_ascii06","split":"test","language":"vi_ascii","text":"Dat lich massage ngay mai luc 16 gio cho 2 nguoi, 60 phut","intent":"book_massage","slots":{"date":"2026-12-02","start_time":"16:00","duration":60,"number_of_people":2}}
+{"id":"vi_ascii07","split":"test","language":"vi_ascii","text":"Toi muon dat massage hom nay luc 18 gio, 90 phut","intent":"book_massage","slots":{"date":"2026-12-01","start_time":"18:00","duration":90}}
+{"id":"vi_ascii08","split":"test","language":"vi_ascii","text":"Co nhung chi nhanh nao?","intent":"search_shops","slots":{}}
+{"id":"vi_ascii09","split":"test","language":"vi_ascii","text":"Liet ke dich vu massage","intent":"search_courses","slots":{}}
+{"id":"vi_ascii10","split":"test","language":"vi_ascii","text":"Ngay mai con cho luc 15 gio khong?","intent":"search_slots","slots":{"date":"2026-12-02","start_time":"15:00"}}
+{"id":"vi_ascii11","split":"test","language":"vi_ascii","text":"Toi co the chon nhan vien khong?","intent":"faq","slots":{}}
+{"id":"vi_ascii12","split":"test","language":"vi_ascii","text":"Gia massage bao nhieu?","intent":"faq","slots":{}}
+{"id":"vi_ascii13","split":"test","language":"vi_ascii","text":"Huy lich dat cua toi","intent":"cancel_booking","slots":{}}
+{"id":"vi_ascii14","split":"test","language":"vi_ascii","text":"Doi lich dat cua toi sang 2030-01-03 luc 14 gio","intent":"modify_booking","slots":{"date":"2030-01-03","start_time":"14:00"}}
+{"id":"vi_ascii15","split":"test","language":"vi_ascii","text":"Co phong rieng cho cap doi khong?","intent":"faq","slots":{}}

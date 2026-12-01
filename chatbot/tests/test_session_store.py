@@ -78,7 +78,7 @@ async def test_delete_session(store: RedisSessionStore) -> None:
     with patch.object(store, "_get_redis", return_value=mock_redis):
         result = await store.delete_session("test-1")
         assert result is True
-        mock_redis.delete.assert_called_once()
+        assert mock_redis.delete.await_count == 2
 
 
 @pytest.mark.asyncio
@@ -88,6 +88,65 @@ async def test_delete_session_not_exists(store: RedisSessionStore) -> None:
     with patch.object(store, "_get_redis", return_value=mock_redis):
         result = await store.delete_session("nonexistent")
         assert result is False
+
+
+@pytest.mark.asyncio
+async def test_booking_access_token_has_separate_short_ttl(store: RedisSessionStore) -> None:
+    import json
+    import time
+
+    issued_at = time.time()
+    session = SessionData(session_id='test-1', conversation_state={
+        'lookup_access_token': 'phone-token',
+        'lookup_access_verified_at': issued_at,
+    })
+    mock_redis = AsyncMock()
+    with patch.object(store, '_get_redis', return_value=mock_redis):
+        await store.save_session(session)
+        assert mock_redis.setex.await_count == 2
+        saved_json = mock_redis.setex.await_args_list[0].args[2]
+        assert 'phone-token' not in saved_json
+        assert json.loads(saved_json)['conversation_state']['lookup_access_verified_at'] == issued_at
+        token_call = mock_redis.setex.await_args_list[1].args
+        assert token_call[0] == 'chatbot:booking-access:test-1'
+        assert 1 <= token_call[1] <= 1800
+        assert token_call[2] == 'phone-token'
+
+        mock_redis.get = AsyncMock(side_effect=[saved_json, 'phone-token'])
+        restored = await store.get_session('test-1')
+        assert restored.conversation_state['lookup_access_token'] == 'phone-token'
+
+        mock_redis.get = AsyncMock(side_effect=[saved_json, None])
+        expired = await store.get_session('test-1')
+        assert expired.conversation_state.get('lookup_access_token') is None
+
+        session.conversation_state = {'lookup_access_verified_at': None}
+        mock_redis.delete = AsyncMock()
+        await store.save_session(session)
+        mock_redis.delete.assert_awaited_with('chatbot:booking-access:test-1')
+
+
+@pytest.mark.asyncio
+async def test_pending_management_write_does_not_store_access_token_in_session_json(store):
+    import time
+    session = SessionData(session_id='test-1', conversation_state={
+        'lookup_access_token': 'private-token',
+        'lookup_access_verified_at': time.time(),
+        'pending_action': {
+            'tool_name': 'cancelBooking',
+            'arguments': {'bookingId': 3, 'idempotencyKey': 'operation-id', 'accessToken': 'private-token'},
+            'status': 'in_progress',
+        },
+    })
+    mock_redis = AsyncMock()
+    with patch.object(store, '_get_redis', return_value=mock_redis):
+        await store.save_session(session)
+        saved_json = mock_redis.setex.await_args_list[0].args[2]
+        assert 'private-token' not in saved_json
+        assert 'operation-id' in saved_json
+        mock_redis.get = AsyncMock(side_effect=[saved_json, 'private-token'])
+        restored = await store.get_session('test-1')
+        assert restored.conversation_state['pending_action']['arguments']['accessToken'] == 'private-token'
 
 
 @pytest.mark.asyncio

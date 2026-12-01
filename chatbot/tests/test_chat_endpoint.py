@@ -186,6 +186,14 @@ def test_health_endpoint() -> None:
     assert response.json() == {"status": "ok"}
 
 
+def test_public_chat_rejects_guessable_session_id() -> None:
+    app = create_app()
+    client = TestClient(app)
+    response = client.post('/chat', json={'message': 'hello', 'session_id': 's1'})
+    assert response.status_code == 422
+    assert 'UUIDv4' in response.json()['detail']
+
+
 # --- Conversational intents (greeting, goodbye, help) ---
 
 

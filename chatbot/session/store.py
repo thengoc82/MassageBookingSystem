@@ -67,6 +67,9 @@ class RedisSessionStore:
     def _session_key(self, session_id: str) -> str:
         return f"chatbot:session:{session_id}"
 
+    def _booking_access_key(self, session_id: str) -> str:
+        return f"chatbot:booking-access:{session_id}"
+
     async def create_session(self, session_id: str, user_id: str | None = None) -> SessionData:
         """Create a new session."""
         session = SessionData(
@@ -85,7 +88,21 @@ class RedisSessionStore:
         data = await redis_client.get(key)
         if data is None:
             return None
-        return SessionData.model_validate_json(data)
+        session = SessionData.model_validate_json(data)
+        # Older sessions may still carry a token inside the JSON blob. Force
+        # re-verification instead of extending an unbounded legacy token.
+        session.conversation_state.pop('lookup_access_token', None)
+        if session.conversation_state.get('lookup_access_verified_at') is not None:
+            token = await redis_client.get(self._booking_access_key(session_id))
+            if token:
+                session.conversation_state['lookup_access_token'] = token
+            else:
+                session.conversation_state['lookup_access_verified_at'] = None
+        pending = session.conversation_state.get('pending_action')
+        if isinstance(pending, dict) and isinstance(pending.get('arguments'), dict):
+            if pending['tool_name'] in {'modifyBooking', 'cancelBooking'}:
+                pending['arguments']['accessToken'] = session.conversation_state.get('lookup_access_token')
+        return session
 
     async def save_session(self, session: SessionData) -> None:
         """Save session to Redis."""
@@ -93,13 +110,26 @@ class RedisSessionStore:
         redis_client = await self._get_redis()
         key = self._session_key(session.session_id)
         ttl = self._settings.session_expiration_seconds
-        await redis_client.setex(key, ttl, session.model_dump_json())
+        stored = session.model_copy(deep=True)
+        token = stored.conversation_state.pop('lookup_access_token', None)
+        pending = stored.conversation_state.get('pending_action')
+        if isinstance(pending, dict) and isinstance(pending.get('arguments'), dict):
+            pending['arguments'].pop('accessToken', None)
+        await redis_client.setex(key, ttl, stored.model_dump_json())
+        token_key = self._booking_access_key(session.session_id)
+        issued_at = stored.conversation_state.get('lookup_access_verified_at')
+        remaining = int(issued_at + 1800 - time.time()) if isinstance(issued_at, (int, float)) else 0
+        if token and remaining > 0:
+            await redis_client.setex(token_key, remaining, token)
+        else:
+            await redis_client.delete(token_key)
 
     async def delete_session(self, session_id: str) -> bool:
         """Delete session."""
         redis_client = await self._get_redis()
         key = self._session_key(session_id)
         result = await redis_client.delete(key)
+        await redis_client.delete(self._booking_access_key(session_id))
         return result > 0
 
     async def update_context(self, session_id: str, context: dict) -> SessionData | None:

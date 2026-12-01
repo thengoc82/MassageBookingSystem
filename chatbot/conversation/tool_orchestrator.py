@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from typing import Any, Dict
 
 from chatbot.conversation.state import ConversationState, PendingAction
+from chatbot.gateway.errors import ChatbotError
 from chatbot.models.plan import Plan
 from chatbot.tools.registry import ToolRegistry
 
@@ -47,10 +48,10 @@ class ToolOrchestrator:
             raise ValueError("Pending action expired.")
 
 
-        if state.pending_action.status == "executing":
-            raise ValueError("Pending action is already executing.")
+        if state.pending_action.status not in {"pending", "in_progress"}:
+            raise ValueError("Pending action is not ready for execution.")
 
-        state.pending_action.status = "executing"
+        state.pending_action.status = "in_progress"
 
         tool = self.tool_registry.get(state.pending_action.tool_name)
         if not tool:
@@ -65,10 +66,12 @@ class ToolOrchestrator:
             state.pending_action.status = "completed"
             state.pending_action = None  # Clear action after completion
             return result.model_dump()
-        except Exception as e:
-            state.pending_action.status = "cancelled"
-            state.pending_action = None  # Clear action on failure
-            raise e
+        except ChatbotError as error:
+            if not error.retryable and error.code not in {
+                "GATEWAY_TIMEOUT", "GATEWAY_CONNECTION_ERROR", "INTERNAL_SERVER_ERROR",
+            }:
+                state.pending_action.status = "rejected"
+            raise
 
     async def execute_tool(self, plan: Plan) -> Dict[str, Any]:
         """

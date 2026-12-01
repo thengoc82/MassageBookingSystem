@@ -1,4 +1,5 @@
 from logging import Logger
+from hashlib import sha256
 
 from chatbot.conversation.state import ConversationManager, ConversationState
 from chatbot.observability.logging import get_logger
@@ -30,7 +31,7 @@ class RecoveryHandler:
             "Conversation failure",
             exc_info=error,
             extra={
-                "session_id": session.session_id,
+                "session_ref": sha256(session.session_id.encode()).hexdigest()[:12],
                 "user_id": session.user_id,
                 "current_phase": state.phase.value,
             },

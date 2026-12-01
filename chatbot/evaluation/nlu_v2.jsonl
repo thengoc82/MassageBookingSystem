@@ -1,0 +1,32 @@
+{"id":"v2en01","split":"test","language":"en","text":"Could you book a 60-minute massage for 2 people tomorrow at 3pm?","intent":"book_massage","slots":{"date":"2026-12-02","start_time":"15:00","duration":60,"number_of_people":2}}
+{"id":"v2en02","split":"test","language":"en","text":"Actually change it to tomorrow at 4pm","intent":"modify_booking","slots":{"date":"2026-12-02","start_time":"16:00"},"prior_slots":{"date":"2026-12-03","start_time":"15:00","duration":60},"draft_slots":{"date":"2026-12-02","start_time":"16:00","duration":60}}
+{"id":"v2en03","split":"test","language":"en","text":"Can I get a private room for a couple massage?","intent":"faq","slots":{}}
+{"id":"v2vi01","split":"test","language":"vi","text":"Cho mình đặt massage ngày mai lúc 15 giờ, 60 phút, 2 người","intent":"book_massage","slots":{"date":"2026-12-02","start_time":"15:00","duration":60,"number_of_people":2}}
+{"id":"v2vi02","split":"test","language":"vi","text":"Đổi sang ngày mai lúc 16 giờ nhé","intent":"modify_booking","slots":{"date":"2026-12-02","start_time":"16:00"},"prior_slots":{"date":"2026-12-03","start_time":"15:00"},"draft_slots":{"date":"2026-12-02","start_time":"16:00"}}
+{"id":"v2vi03","split":"test","language":"vi","text":"Chi nhánh nào gần đây?","intent":"search_shops","slots":{}}
+{"id":"v2ascii01","split":"test","language":"vi_ascii","text":"Dat massage ngay mai luc 18 gio cho 2 nguoi 90 phut","intent":"book_massage","slots":{"date":"2026-12-02","start_time":"18:00","duration":90,"number_of_people":2}}
+{"id":"v2ascii02","split":"test","language":"vi_ascii","text":"Doi sang ngay mai luc 16 gio nhe","intent":"modify_booking","slots":{"date":"2026-12-02","start_time":"16:00"},"prior_slots":{"date":"2026-12-03","start_time":"15:00"},"draft_slots":{"date":"2026-12-02","start_time":"16:00"}}
+{"id":"v2ascii03","split":"test","language":"vi_ascii","text":"Co phong rieng cho cap doi khong?","intent":"faq","slots":{}}
+{"id":"v2mixed01","split":"test","language":"mixed","text":"Book massage ngay mai luc 15 gio for 2 people, 60 phut","intent":"book_massage","slots":{"date":"2026-12-02","start_time":"15:00","duration":60,"number_of_people":2}}
+{"id":"v2mixed02","split":"test","language":"mixed","text":"Change my booking sang ngay mai luc 16 gio","intent":"modify_booking","slots":{"date":"2026-12-02","start_time":"16:00"},"prior_slots":{"date":"2026-12-03","start_time":"15:00"},"draft_slots":{"date":"2026-12-02","start_time":"16:00"}}
+{"id":"v2mixed03","split":"test","language":"mixed","text":"Which chi nhanh are available tomorrow?","intent":"search_shops","slots":{"date":"2026-12-02"}}
+{"id":"v2dev01","split":"dev","language":"mixed","text":"I want massage hom nay at 5pm for 2 nguoi","intent":"book_massage","slots":{"date":"2026-12-01","start_time":"17:00","number_of_people":2}}
+{"id":"v2dev02","split":"dev","language":"vi","text":"Có phòng riêng không?","intent":"faq","slots":{}}
+{"id":"v2dev03","split":"dev","language":"en","text":"Move it to 2030-01-03 at 14:00","intent":"modify_booking","slots":{"date":"2030-01-03","start_time":"14:00"}}
+{"id":"v2dev04","split":"dev","language":"vi_ascii","text":"Con cho ngay mai luc 17 gio khong?","intent":"search_slots","slots":{"date":"2026-12-02","start_time":"17:00"}}
+{"id":"v2hold_en01","split":"holdout","language":"en","text":"Please reserve a 90 minute massage tomorrow at 6:30pm for 1 person","intent":"book_massage","slots":{"date":"2026-12-02","start_time":"18:30","duration":90,"number_of_people":1}}
+{"id":"v2hold_en02","split":"holdout","language":"en","text":"I want a massage today in the afternoon for two people","intent":"book_massage","slots":{"date":"2026-12-01","time_preference":"afternoon","number_of_people":2}}
+{"id":"v2hold_en03","split":"holdout","language":"en","text":"Which locations do you have?","intent":"search_shops","slots":{}}
+{"id":"v2hold_en04","split":"holdout","language":"en","text":"Is there a private room?","intent":"faq","slots":{}}
+{"id":"v2hold_vi01","split":"holdout","language":"vi","text":"Đặt lịch massage ngày mai lúc 19 giờ cho 1 người 30 phút","intent":"book_massage","slots":{"date":"2026-12-02","start_time":"19:00","number_of_people":1,"duration":30}}
+{"id":"v2hold_vi02","split":"holdout","language":"vi","text":"Giá dịch vụ bao nhiêu?","intent":"faq","slots":{}}
+{"id":"v2hold_vi03","split":"holdout","language":"vi","text":"Đổi lịch đặt sang 2030-01-04 lúc 17 giờ","intent":"modify_booking","slots":{"date":"2030-01-04","start_time":"17:00"}}
+{"id":"v2hold_vi04","split":"holdout","language":"vi","text":"Có chi nhánh nào ở Hà Nội?","intent":"search_shops","slots":{}}
+{"id":"v2hold_ascii01","split":"holdout","language":"vi_ascii","text":"Dat lich massage ngay mai luc 19 gio cho 1 nguoi 30 phut","intent":"book_massage","slots":{"date":"2026-12-02","start_time":"19:00","number_of_people":1,"duration":30}}
+{"id":"v2hold_ascii02","split":"holdout","language":"vi_ascii","text":"Gia dich vu bao nhieu?","intent":"faq","slots":{}}
+{"id":"v2hold_ascii03","split":"holdout","language":"vi_ascii","text":"Doi lich dat sang 2030-01-04 luc 17 gio","intent":"modify_booking","slots":{"date":"2030-01-04","start_time":"17:00"}}
+{"id":"v2hold_ascii04","split":"holdout","language":"vi_ascii","text":"Co chi nhanh nao o Ha Noi?","intent":"search_shops","slots":{}}
+{"id":"v2hold_mixed01","split":"holdout","language":"mixed","text":"Reserve massage tomorrow luc 16 gio for 2 nguoi 60 phut","intent":"book_massage","slots":{"date":"2026-12-02","start_time":"16:00","number_of_people":2,"duration":60}}
+{"id":"v2hold_mixed02","split":"holdout","language":"mixed","text":"Which chi nhanh is open tomorrow?","intent":"search_shops","slots":{"date":"2026-12-02"}}
+{"id":"v2hold_mixed03","split":"holdout","language":"mixed","text":"Can I chon nhan vien?","intent":"faq","slots":{}}
+{"id":"v2hold_mixed04","split":"holdout","language":"mixed","text":"Huy my booking","intent":"cancel_booking","slots":{}}

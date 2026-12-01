@@ -8,6 +8,9 @@ class Booking(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     booking_code = db.Column(db.String(20), unique=True, nullable=False, index=True)
+    idempotency_key = db.Column(db.String(36), unique=True, nullable=True)
+    idempotency_fingerprint = db.Column(db.String(64), nullable=True)
+    creation_response_json = db.Column(db.Text, nullable=True)
     shop_id = db.Column(db.Integer, db.ForeignKey('shops.id'), nullable=False)
     customer_id = db.Column(db.Integer, db.ForeignKey('customers.id'), nullable=False)
     phone_number = db.Column(db.String(20), nullable=False, index=True)
@@ -38,6 +41,19 @@ class Booking(db.Model):
         db.Index('ix_bookings_shop_date', 'shop_id', 'booking_date'),
         db.Index('ix_bookings_status', 'status'),
     )
+
+
+class BookingWriteOperation(db.Model):
+    """Result committed atomically with a keyed modify or cancel request."""
+
+    __tablename__ = 'booking_write_operations'
+
+    operation_id = db.Column(db.String(36), primary_key=True)
+    booking_id = db.Column(db.Integer, db.ForeignKey('bookings.id'), nullable=False, index=True)
+    action = db.Column(db.String(10), nullable=False)
+    fingerprint = db.Column(db.String(64), nullable=False)
+    response_json = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
 class BookingService(db.Model):
     __tablename__ = 'booking_services'

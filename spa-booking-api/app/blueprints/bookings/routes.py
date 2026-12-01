@@ -1,17 +1,24 @@
 from app.blueprints.bookings import bookings_bp
 from app.services.booking_service import BookingService
 from app.services.booking_access import booking_identity, require_booking_access, require_customer_phone
-from app.models.booking import Booking
+from app.models.booking import Booking, BookingWriteOperation
 from app.utils import success_response
 from app.utils.decorators import role_required
 from app.utils.errors import ResourceNotFound, ValidationError
 from flask import request
+import json
 
 
 @bookings_bp.route('', methods=['POST'])
 def create_booking():
     data = request.get_json()
     booking = BookingService.create(data)
+
+    if booking.creation_response_json:
+        return success_response(
+            json.loads(booking.creation_response_json),
+            message='Booking created successfully', status_code=201,
+        )
 
     therapist_assignments = [{
         'personIndex': bt.person_index,
@@ -64,8 +71,10 @@ def update_booking(booking_id):
     _authorized_booking(booking_id, write=True)
     data = request.get_json(silent=True)
     booking = BookingService.update(booking_id, data)
+    operation = (BookingWriteOperation.query.get(data['idempotencyKey'])
+                 if isinstance(data, dict) and data.get('idempotencyKey') else None)
 
-    return success_response({
+    return success_response(json.loads(operation.response_json) if operation else {
         'bookingId': booking.id,
         'status': booking.status
     }, message='Booking updated')
@@ -73,9 +82,12 @@ def update_booking(booking_id):
 @bookings_bp.route('/<int:booking_id>/cancel', methods=['PATCH'])
 def cancel_booking(booking_id):
     _authorized_booking(booking_id, write=True)
-    booking = BookingService.cancel(booking_id)
+    data = request.get_json(silent=True) or {}
+    booking = BookingService.cancel(booking_id, data)
+    operation = (BookingWriteOperation.query.get(data['idempotencyKey'])
+                 if data.get('idempotencyKey') else None)
 
-    return success_response({
+    return success_response(json.loads(operation.response_json) if operation else {
         'bookingId': booking.id,
         'status': booking.status
     }, message='Booking cancelled')

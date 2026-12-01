@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta
 from threading import Barrier
 from zoneinfo import ZoneInfo
+from uuid import uuid4
 
 import pytest
 from flask_jwt_extended import create_access_token
@@ -11,6 +12,7 @@ from app.config import TestingConfig
 from app.extensions import db
 from app.models import Booking, Course, Shop, Therapist, TherapistShift
 from app.models.booking import BookingTherapist
+from app.models.booking import BookingWriteOperation
 
 
 @pytest.fixture(autouse=True)
@@ -70,6 +72,41 @@ def test_start_time_patch_recalculates_end_and_keeps_assignment(
     assert after['end'] == time(12, 0)
     assert after['therapist'] == before['therapist']
     assert after['assignments'] == before['assignments']
+
+
+def test_keyed_modify_replay_preserves_original_result_without_second_change(
+        client, sample_shop, sample_courses, sample_therapists):
+    booking_id = _create(client, sample_shop.id, sample_courses[0].id)
+    key = str(uuid4())
+    url = f'/api/bookings/{booking_id}'
+    body = {'startTime': '11:00', 'idempotencyKey': key}
+    committed = client.patch(url, json=body)
+    assert committed.status_code == 200
+    assert _snapshot(booking_id)['start'] == time(11)
+    # An unrelated later update must not be undone by an old replay.
+    assert client.patch(url, json={'startTime': '12:00'}).status_code == 200
+    replay = client.patch(url, json=body)
+    assert replay.status_code == 200
+    assert replay.get_json()['data'] == committed.get_json()['data']
+    assert _snapshot(booking_id)['start'] == time(12)
+    assert BookingWriteOperation.query.count() == 1
+    changed = client.patch(url, json={'startTime': '13:00', 'idempotencyKey': key})
+    assert changed.status_code == 409
+    assert _snapshot(booking_id)['start'] == time(12)
+
+
+def test_keyed_cancel_replay_returns_committed_result(
+        client, sample_shop, sample_courses, sample_therapists):
+    booking_id = _create(client, sample_shop.id, sample_courses[0].id)
+    url = f'/api/bookings/{booking_id}/cancel'
+    body = {'idempotencyKey': str(uuid4())}
+    first = client.patch(url, json=body)
+    assert first.status_code == 200
+    replay = client.patch(url, json=body)
+    assert replay.status_code == 200
+    assert replay.get_json()['data'] == first.get_json()['data']
+    assert _snapshot(booking_id)['status'] == 'Cancelled'
+    assert BookingWriteOperation.query.count() == 1
 
 
 def test_update_rejects_elapsed_start_time(client, sample_shop, sample_courses, sample_therapists, monkeypatch):

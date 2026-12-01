@@ -1,0 +1,22 @@
+{"id":"rag01","split":"dev","language":"en","query":"How can I book a massage?","relevant_headings":["How can I book a massage?"],"supported_answer":true}
+{"id":"rag02","split":"dev","language":"en","query":"May I select a therapist?","relevant_headings":["Can I choose a therapist?"],"supported_answer":true}
+{"id":"rag03","split":"dev","language":"en","query":"What is an add-on?","relevant_headings":["What are main courses and add-ons?"],"supported_answer":true}
+{"id":"rag04","split":"dev","language":"en","query":"Do you offer parking?","relevant_headings":[],"supported_answer":false}
+{"id":"rag05","split":"test","language":"en","query":"How do I reserve an appointment online?","relevant_headings":["How can I book a massage?"],"supported_answer":true}
+{"id":"rag06","split":"test","language":"en","query":"Does the chatbot confirm my reservation immediately?","relevant_headings":["How can I book a massage?"],"supported_answer":true}
+{"id":"rag07","split":"test","language":"en","query":"Can I request a specific staff member?","relevant_headings":["Can I choose a therapist?"],"supported_answer":true}
+{"id":"rag08","split":"test","language":"en","query":"Does the system assign different therapists to each guest?","relevant_headings":["Can I choose a therapist?","Can I book for a group or couple?"],"supported_answer":true}
+{"id":"rag09","split":"test","language":"en","query":"Can three people book together?","relevant_headings":["Can I book for a group or couple?"],"supported_answer":true}
+{"id":"rag10","split":"test","language":"en","query":"Are private couples rooms guaranteed?","relevant_headings":["Do you have private couples rooms?"],"supported_answer":true}
+{"id":"rag11","split":"test","language":"en","query":"How do I cancel a booking?","relevant_headings":["How can I cancel or change my booking?"],"supported_answer":true}
+{"id":"rag12","split":"test","language":"en","query":"Can I change my booking after check-in?","relevant_headings":["How can I cancel or change my booking?"],"supported_answer":true}
+{"id":"rag13","split":"test","language":"en","query":"Can I select two main courses?","relevant_headings":["What are main courses and add-ons?"],"supported_answer":true}
+{"id":"rag14","split":"test","language":"en","query":"How is booking duration calculated with add-ons?","relevant_headings":["What are main courses and add-ons?"],"supported_answer":true}
+{"id":"rag15","split":"test","language":"en","query":"Can you tell me whether massage cures arthritis?","relevant_headings":["What massage advice or treatment details can you provide?"],"supported_answer":true}
+{"id":"rag16","split":"test","language":"en","query":"Are medical contraindications documented?","relevant_headings":["What massage advice or treatment details can you provide?"],"supported_answer":true}
+{"id":"rag17","split":"test","language":"vi","query":"Tôi có thể chọn nhân viên không?","relevant_headings":["Can I choose a therapist?"],"supported_answer":true}
+{"id":"rag18","split":"test","language":"vi_ascii","query":"Toi co the huy lich dat khong?","relevant_headings":["How can I cancel or change my booking?"],"supported_answer":true}
+{"id":"rag19","split":"test","language":"vi","query":"Có phòng riêng cho cặp đôi không?","relevant_headings":["Do you have private couples rooms?"],"supported_answer":true}
+{"id":"rag20","split":"test","language":"en","query":"What is your student discount?","relevant_headings":[],"supported_answer":false}
+{"id":"rag21","split":"test","language":"en","query":"Do you provide airport pickup?","relevant_headings":[],"supported_answer":false}
+{"id":"rag22","split":"test","language":"vi_ascii","query":"Co cho dau xe mien phi khong?","relevant_headings":[],"supported_answer":false}

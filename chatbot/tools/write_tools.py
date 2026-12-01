@@ -52,8 +52,8 @@ class ModifyBookingTool(BaseTool[ModifyBookingRequest, ModifyBookingResponse]):
             raise ChatbotError(ChatbotErrorCode.VALIDATION_ERROR, "Phone verification is required")
         booking_id = request.bookingId
         payload = request.model_dump(mode="json", exclude={"bookingId", "accessToken"}, exclude_none=True)
-        unsupported = set(payload) - {"bookingDate", "startTime"}
-        if unsupported or not payload:
+        unsupported = set(payload) - {"bookingDate", "startTime", "idempotencyKey"}
+        if unsupported or not set(payload).intersection({"bookingDate", "startTime"}):
             raise ChatbotError(
                 ChatbotErrorCode.VALIDATION_ERROR,
                 "This booking change is not supported by the booking API",
@@ -82,7 +82,9 @@ class CancelBookingTool(BaseTool[CancelBookingRequest, CancelBookingResponse]):
         if not request.accessToken:
             raise ChatbotError(ChatbotErrorCode.VALIDATION_ERROR, "Phone verification is required")
         booking_id = request.bookingId
-        response = await self._client.patch(f"/bookings/{booking_id}/cancel", json={}, headers={"Authorization": f"Bearer {request.accessToken}"})
+        payload = ({"idempotencyKey": str(request.idempotencyKey)}
+                   if request.idempotencyKey else {})
+        response = await self._client.patch(f"/bookings/{booking_id}/cancel", json=payload, headers={"Authorization": f"Bearer {request.accessToken}"})
         data = response.get("data") or response
         return CancelBookingResponse(
             success=response["success"], bookingId=data.get("bookingId"),

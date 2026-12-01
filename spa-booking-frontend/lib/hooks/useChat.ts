@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { useLocale } from "@/contexts/LocaleContext";
 
@@ -40,6 +40,22 @@ export type BookingProgress = {
 
 const CHAT_API_ENDPOINT = `${process.env.NEXT_PUBLIC_CHATBOT_URL || ""}/chat`;
 
+const sessionStorageKey = (userId: string | null) => `chatbot.session.v1:${userId ?? "guest"}`;
+
+const getOrCreateSessionId = (userId: string | null): string => {
+  if (typeof window === "undefined") return uuidv4();
+  try {
+    const key = sessionStorageKey(userId);
+    const existing = window.sessionStorage.getItem(key);
+    if (existing) return existing;
+    const created = uuidv4();
+    window.sessionStorage.setItem(key, created);
+    return created;
+  } catch {
+    return uuidv4();
+  }
+};
+
 /**
  * useChat
  *
@@ -58,12 +74,19 @@ export const useChat = (userId: string | null) => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Session ID is generated once on hook init
-  const [sessionId] = useState<string>(() => uuidv4());
+  // An unguessable session ID is a short-lived bearer secret within this tab.
+  const [sessionId, setSessionId] = useState<string>(() => getOrCreateSessionId(userId));
 
   // Confirmation state
   const [pendingConfirmation, setPendingConfirmation] = useState(false);
   const [bookingProgress, setBookingProgress] = useState<BookingProgress | null>(null);
+
+  useEffect(() => {
+    setSessionId(getOrCreateSessionId(userId));
+    setMessages([]);
+    setBookingProgress(null);
+    setPendingConfirmation(false);
+  }, [userId]);
 
   const addMessage = useCallback(
     (message: Omit<Message, "id" | "timestamp">) => {

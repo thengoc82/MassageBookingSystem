@@ -70,3 +70,28 @@ it("hides confirmation when its network result is unknown", async () => {
     global.fetch = originalFetch;
   }
 });
+
+it("reuses the tab session after the chat hook remounts", async () => {
+  window.sessionStorage.clear();
+  const fetchMock = jest.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({ success: true, session_id: "test-id", message: "Hello" }),
+  });
+  const originalFetch = global.fetch;
+  global.fetch = fetchMock as typeof fetch;
+  try {
+    const first = renderHook(() => useChat(null));
+    await act(async () => { await first.result.current.sendMessage("hello"); });
+    first.unmount();
+    const second = renderHook(() => useChat(null));
+    await act(async () => { await second.result.current.sendMessage("hello again"); });
+    const firstBody = JSON.parse(fetchMock.mock.calls[0][1].body);
+    const secondBody = JSON.parse(fetchMock.mock.calls[1][1].body);
+    expect(secondBody.session_id).toBe(firstBody.session_id);
+    expect(window.sessionStorage.getItem("chatbot.session.v1:guest")).toBe(firstBody.session_id);
+    second.unmount();
+  } finally {
+    global.fetch = originalFetch;
+    window.sessionStorage.clear();
+  }
+});
