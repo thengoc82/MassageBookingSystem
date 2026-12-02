@@ -8,14 +8,16 @@ import pytest
 from chatbot.app.chat_endpoint import ChatEndpoint, ChatRequest
 from chatbot.conversation.booking_details import local_today
 from chatbot.conversation.inquiries import classify_information
+from chatbot.conversation.intent_extractor import IntentExtractor
 from chatbot.conversation.state import ConversationState
+from chatbot.models.conversation import Conversation
 from chatbot.models import (
     CourseInfo, CourseDuration, FAQCitation, FAQItem, FAQSearchResponse,
     GetTherapistProfileResponse, GetTherapistsResponse,
     ListTherapistsResponse, SearchAvailableSlotsResponse, SearchCoursesResponse,
     SearchShopsResponse, ShopInfo, SlotInfo, TherapistProfile,
 )
-from chatbot.models.intent import IntentType
+from chatbot.models.intent import Intent, IntentType
 from chatbot.session.store import RedisSessionStore, SessionData
 from chatbot.tools.registry import ToolRegistry
 
@@ -263,3 +265,206 @@ def test_vietnamese_and_policy_intent_selection():
 ])
 def test_inquiry_intent_matrix(message, expected):
     assert classify_information(message, ConversationState()) == expected
+
+
+@pytest.mark.asyncio
+async def test_pricing_detail_and_context_followup():
+    endpoint, session, tools = endpoint_with_catalog()
+    catalog = tools["searchCourses"].execute.return_value.data
+    catalog[0].durations.append(CourseDuration(duration=90, price=700000))
+    catalog.append(CourseInfo(courseId=12, courseName="Herbal Foot Soak", courseType="addon",
+                              durations=[CourseDuration(duration=15, price=90000)]))
+    general = await ask(endpoint, "Dịch vụ giá bao nhiêu ở Shinjuku Store?")
+    assert "**Bảng giá dịch vụ tại Shinjuku Store**" in general.message
+    assert "\n\n| Dịch vụ | Giá từ |" in general.message
+    assert "| Full Body Massage | 500,000 VND |" in general.message
+    assert "dịch vụ bổ sung" in general.message.lower()
+    assert "90 phút" not in general.message
+    assert general.message.count("Shinjuku Store") == 1
+    assert "Bạn muốn xem chi tiết giá của dịch vụ nào?" in general.message
+    local_followup = await ask(endpoint, "Giá ở đây bao nhiêu?")
+    assert "500,000 VND" in local_followup.message
+    chosen = await ask(endpoint, "Foot Massage")
+    assert "30" in chosen.message and "200,000 VND" in chosen.message
+    specific = await ask(endpoint, "Full Body Massage giá bao nhiêu?")
+    assert "60 phút" in specific.message and "90 phút" in specific.message
+    exact = await ask(endpoint, "90 phút bao nhiêu?")
+    assert "700,000 VND" in exact.message and "500,000 VND" not in exact.message
+    assert session.conversation_state["information_context"]["shop_id"] == 1
+
+
+@pytest.mark.asyncio
+async def test_catalog_description_comparison_and_synonyms():
+    endpoint, _, _ = endpoint_with_catalog()
+    for message in ("Có cơ sở nào?", "Có chi nhánh nào?", "Spa có những địa điểm nào?",
+                    "Có cửa hàng nào?", "Hệ thống có bao nhiêu cơ sở?", "What locations do you have?"):
+        response = await ask(endpoint, message)
+        assert "Shinjuku Store" in response.message and "Shibuya Store" in response.message
+    catalog = await ask(endpoint, "Có những dịch vụ nào ở Shinjuku Store?")
+    assert "Full Body Massage" in catalog.message and "500,000" not in catalog.message
+    description = await ask(endpoint, "Mô tả Full Body Massage")
+    assert "A full body service." in description.message and "500,000" not in description.message
+    comparison = await ask(endpoint, "So sánh Foot Massage và Full Body Massage")
+    assert "|" in comparison.message and "Foot Massage" in comparison.message
+
+
+@pytest.mark.asyncio
+async def test_branch_list_selection_and_followup_preserve_information_context():
+    endpoint, session, _ = endpoint_with_catalog()
+    await ask(endpoint, "Có cơ sở nào?")
+    selected = await ask(endpoint, "Shinjuku Store")
+    assert "1 Shinjuku" in selected.message
+    followup = await ask(endpoint, "Cơ sở đó mở cửa khi nào?")
+    assert "09:00" in followup.message
+    prices = await ask(endpoint, "Dịch vụ giá bao nhiêu?")
+    assert "Shinjuku Store" in prices.message
+    assert session.conversation_state["information_context"]["shop_id"] == 1
+
+
+@pytest.mark.asyncio
+async def test_recommendation_and_missing_description_preserve_booking():
+    endpoint, session, tools = endpoint_with_catalog()
+    catalog = tools["searchCourses"].execute.return_value.data
+    catalog[0].description = "Gentle full body relaxation with essential oils."
+    session.conversation_state = ConversationState().model_dump()
+    session.conversation_state["booking_context"]["shop_id"] = 1
+    session.conversation_state["booking_context"]["shop_name"] = "Shinjuku Store"
+    response = await ask(endpoint, "Tôi muốn massage nhẹ nhàng bằng tinh dầu")
+    assert "Full Body Massage" in response.message
+    assert "Gentle" in response.message or "tinh dầu" in response.message
+    assert "Foot Massage" not in response.message
+    assert "đặt lịch" in response.message
+    assert session.conversation_state["booking_context"]["shop_id"] == 1
+    missing = await ask(endpoint, "Chân tôi thường xuyên mỏi, nên chọn dịch vụ nào?")
+    assert "chưa có mô tả" in missing.message.lower()
+    assert "Foot Massage" in missing.message
+    assert "chữa" not in missing.message.lower() and "điều trị" not in missing.message.lower()
+
+
+@pytest.mark.asyncio
+async def test_recommendation_uses_only_selected_branch_and_details_followup():
+    endpoint, session, tools = endpoint_with_catalog()
+    course = CourseInfo(courseId=30, courseName="Hot Stone Massage", courseType="main",
+                        description="Warm stones for relaxation.",
+                        durations=[CourseDuration(duration=60, price=590000)])
+    async def branch_courses(request):
+        return SearchCoursesResponse(success=True, message="Success",
+                                     data=[course] if request.shopId == 2 else tools["searchCourses"].execute.return_value.data)
+    tools["searchCourses"].execute.side_effect = branch_courses
+    first = await ask(endpoint, "I want a hot stone massage at Shibuya Store. What do you recommend?")
+    assert "Hot Stone Massage" in first.message and "Full Body Massage" not in first.message
+    details = await ask(endpoint, "More details on the first one")
+    assert "Warm stones for relaxation" in details.message
+    assert session.conversation_state["information_context"]["shop_id"] == 2
+
+
+@pytest.mark.asyncio
+async def test_booking_after_single_recommendation_rechecks_catalog():
+    endpoint, session, tools = endpoint_with_catalog()
+    tools["searchCourses"].execute.return_value.data[0].description = "Gentle relaxation massage."
+    await ask(endpoint, "I want a gentle massage at Shinjuku Store. Recommend one")
+    reply = await ask(endpoint, "Book it")
+    assert reply.phase == "collecting_info"
+    assert session.conversation_state["booking_context"]["shop_id"] == 1
+    assert session.conversation_state["booking_context"]["course_id"] == 10
+    assert session.conversation_state["pending_action"] is None
+    assert tools["searchCourses"].execute.await_count >= 2
+
+
+@pytest.mark.asyncio
+async def test_ambiguous_booking_followup_asks_for_service():
+    endpoint, session, _ = endpoint_with_catalog()
+    await ask(endpoint, "Dịch vụ giá bao nhiêu ở Shinjuku Store?")
+    reply = await ask(endpoint, "Đặt lịch dịch vụ đó")
+    assert "Bạn muốn đặt dịch vụ nào?" in reply.message
+    assert session.conversation_state["booking_context"]["course_id"] is None
+    chosen = await ask(endpoint, "Foot Massage")
+    assert chosen.phase == "collecting_info"
+    assert session.conversation_state["booking_context"]["course_id"] == 11
+
+
+@pytest.mark.asyncio
+async def test_ambiguous_preference_and_unknown_keep_booking_draft():
+    endpoint, session, _ = endpoint_with_catalog()
+    state = ConversationState()
+    state.booking_context.shop_id = 1
+    state.booking_context.shop_name = "Shinjuku Store"
+    session.conversation_state = state.model_dump()
+    unclear = await ask(endpoint, "Tôi muốn được tư vấn dịch vụ phù hợp")
+    assert "chưa có mô tả" in unclear.message.lower() or "sở thích" in unclear.message.lower()
+    unknown = await ask(endpoint, "Tôi cần cái kia")
+    assert "?" in unknown.message
+    assert "Ví dụ:" in unknown.message
+    assert "I'm not sure I understand" not in unknown.message
+    assert session.conversation_state["booking_context"]["shop_id"] == 1
+
+
+def test_comfort_statement_and_english_preference_route_to_recommendation():
+    state = ConversationState()
+    assert classify_information("Chân tôi thường xuyên mỏi.", state) == IntentType.COURSE_RECOMMENDATION
+    assert classify_information("I want a gentle massage", state) == IntentType.COURSE_RECOMMENDATION
+    assert classify_information("Tôi muốn massage đá nóng giá bao nhiêu?", state) == IntentType.COURSE_INQUIRY
+
+
+@pytest.mark.asyncio
+async def test_recommendation_does_not_repeat_medical_claim_in_catalog():
+    endpoint, session, tools = endpoint_with_catalog()
+    session.conversation_state = ConversationState().model_dump()
+    session.conversation_state["information_context"]["shop_id"] = 1
+    tools["searchCourses"].execute.return_value.data[0].description = "Treats back pain."
+    answer = await ask(endpoint, "I want help with back pain; recommend a service")
+    assert "Treats back pain" not in answer.message
+    assert "couldn't match" in answer.message or "descriptions" in answer.message
+
+
+@pytest.mark.asyncio
+async def test_optional_semantic_inquiry_routing_is_read_only():
+    endpoint, session, tools = endpoint_with_catalog()
+    endpoint._settings.openai_api_key = "test-key"
+    endpoint._intent_extractor.extract_inquiry = AsyncMock(return_value=IntentType.STORE_INQUIRY)
+    response = await ask(endpoint, "Nơi nào có thể ghé?")
+    assert "Shinjuku Store" in response.message
+    assert session.conversation_state["booking_context"]["shop_id"] is None
+    assert "createBooking" not in [call.args[0] for call in endpoint._tool_registry.get.call_args_list]
+
+
+@pytest.mark.asyncio
+async def test_semantic_inquiry_classifier_rejects_booking_action():
+    llm = MagicMock()
+    llm.json_completion = AsyncMock(return_value=Intent(intent=IntentType.BOOK_MASSAGE))
+    assert await IntentExtractor(llm).extract_inquiry(Conversation()) == IntentType.UNKNOWN
+
+
+@pytest.mark.parametrize("message", ["Có cơ sở nào?", "Spa có những địa điểm nào?", "Hệ thống có bao nhiêu cơ sở?", "What stores are there?"])
+def test_branch_synonym_intent(message):
+    assert classify_information(message, ConversationState()) == IntentType.STORE_INQUIRY
+
+
+@pytest.mark.asyncio
+async def test_six_vietnamese_service_questions_at_selected_branch():
+    endpoint, session, tools = endpoint_with_catalog()
+    tools["searchCourses"].execute.return_value.data = [
+        CourseInfo(courseId=10, courseName="Massage toàn thân", courseType="main",
+                   description="Dịch vụ massage toàn thân thư giãn.", durations=[
+                       CourseDuration(duration=30, price=300000), CourseDuration(duration=60, price=500000)]),
+        CourseInfo(courseId=11, courseName="Massage chân", courseType="main",
+                   description="Massage chân thư giãn.", durations=[CourseDuration(duration=30, price=240000)]),
+        CourseInfo(courseId=12, courseName="Ngâm chân thảo mộc", courseType="addon",
+                   durations=[CourseDuration(duration=15, price=90000)]),
+    ]
+    state = ConversationState()
+    state.information_context.shop_id = 1
+    session.conversation_state = state.model_dump()
+    general = await ask(endpoint, "Dịch vụ giá bao nhiêu?")
+    assert "| Massage toàn thân | 300,000 VND |" in general.message
+    assert "| Massage chân | 240,000 VND |" in general.message
+    catalog = await ask(endpoint, "Có những dịch vụ nào?")
+    assert "Massage toàn thân" in catalog.message and "300,000" not in catalog.message
+    specific = await ask(endpoint, "Massage toàn thân giá bao nhiêu?")
+    assert "30 phút: 300,000 VND" in specific.message and "60 phút: 500,000 VND" in specific.message
+    exact = await ask(endpoint, "Massage toàn thân 60 phút bao nhiêu?")
+    assert "500,000 VND" in exact.message and "300,000 VND" not in exact.message
+    addons = await ask(endpoint, "Có dịch vụ bổ sung nào?")
+    assert "Ngâm chân thảo mộc" in addons.message and "Massage toàn thân" not in addons.message
+    compare = await ask(endpoint, "So sánh massage chân và massage toàn thân.")
+    assert "| Massage chân |" in compare.message and "| Massage toàn thân |" in compare.message

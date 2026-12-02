@@ -61,7 +61,7 @@ async def test_vietnamese_catalog_question_is_read_only():
     endpoint, sessions, tools = setup()
     response = await say(endpoint, "Có dịch vụ gì ở chi nhánh An Nhiên Bến Thành?")
     assert "Massage toàn thân" in response.message
-    assert "500" in response.message
+    assert "500" not in response.message
     assert state(sessions).booking_context.shop_id is None
     assert tools.get("searchCourses").execute.await_args.args[0].shopId == 1
 

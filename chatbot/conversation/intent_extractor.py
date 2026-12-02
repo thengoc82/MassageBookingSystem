@@ -2,7 +2,7 @@
 from chatbot.app.llm import LLMService
 from chatbot.models.conversation import Conversation
 from chatbot.models.intent import Intent, IntentType
-from chatbot.prompts.intent import INTENT_EXTRACTION_PROMPT
+from chatbot.prompts.intent import BUSINESS_INQUIRY_PROMPT, INTENT_EXTRACTION_PROMPT
 
 
 class IntentExtractor:
@@ -27,3 +27,15 @@ class IntentExtractor:
         result = await self.llm_service.extract_intent(message, context)
         slots = result.get("slots") if isinstance(result, dict) else None
         return slots if isinstance(slots, dict) else {}
+
+    async def extract_inquiry(self, conversation: Conversation) -> IntentType:
+        """Optional semantic fallback; it can select only read-only inquiry routes."""
+        result = await self.llm_service.json_completion(
+            prompt=BUSINESS_INQUIRY_PROMPT,
+            conversation=conversation,
+            response_model=Intent,
+        )
+        return result.intent if result.intent in {
+            IntentType.STORE_INQUIRY, IntentType.COURSE_INQUIRY,
+            IntentType.COURSE_RECOMMENDATION,
+        } else IntentType.UNKNOWN

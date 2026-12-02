@@ -24,6 +24,7 @@ from chatbot.conversation.booking_details import (
     validated_llm_details,
 )
 from chatbot.conversation.alternatives import find_alternatives
+from chatbot.conversation.catalog import valid_course_options as _valid_course_options
 from chatbot.conversation.draft_changes import DraftField, correction_field
 from chatbot.conversation.intent_extractor import IntentExtractor
 from chatbot.conversation.inquiries import InformationAssistant, classify_information
@@ -105,14 +106,6 @@ class WriteCheckpointError(Exception):
 
 class SessionRecoveryRequired(Exception):
     """A damaged write checkpoint cannot safely be replayed or discarded."""
-
-
-def _valid_course_options(course: CourseInfo) -> list[Any]:
-    options = course.durations or (
-        [course] if course.duration is not None and course.price is not None else []
-    )
-    return [item for item in options if type(item.duration) is int and item.duration > 0
-            and type(item.price) is int and item.price >= 0]
 
 
 class ChatRequest(BaseModel):
@@ -685,6 +678,24 @@ class ChatEndpoint:
             else:
                 classified = self._classify_intent(message)
                 info_intent = classify_information(message, state)
+                info_ctx = state.information_context
+                selected_inquiry_course = next(
+                    (name for name in info_ctx.last_names if info_ctx.awaiting_booking_course
+                     and unaccent(request.message).strip(" .!?") == unaccent(name)), None,
+                )
+                booking_from_inquiry = (state.phase == ConversationPhase.GREETING
+                                        and info_ctx.last_kind == "course" and info_ctx.last_names
+                                        and (selected_inquiry_course or re.search(
+                                            r"\b(?:book|reserve|dat lich|dat cho)\b", unaccent(message))))
+                if (info_intent is None and classified.intent == IntentType.UNKNOWN
+                        and self._settings.openai_api_key
+                        and state.phase in {ConversationPhase.GREETING, ConversationPhase.BOOKING_COMPLETE}):
+                    try:
+                        semantic_intent = await self._intent_extractor.extract_inquiry(conversation)
+                        if semantic_intent != IntentType.UNKNOWN:
+                            info_intent = semantic_intent
+                    except Exception:
+                        self._logger.exception("Read-only inquiry classification failed")
                 if classified.intent == IntentType.BOOK_MASSAGE and state.phase == ConversationPhase.BOOKING_COMPLETE:
                     state = self._conversation_manager.reset(state)
                 informational = classified.intent == IntentType.FAQ or info_intent in {IntentType.POLICY_FAQ, IntentType.GENERAL_FAQ}
@@ -708,6 +719,21 @@ class ChatEndpoint:
                             and response.state.pending_action.tool_name == "createBooking"):
                         response.state.invalidate_availability()
                         response.state.phase = ConversationPhase.COLLECTING_INFO
+                elif booking_from_inquiry:
+                    selected_name = selected_inquiry_course or info_ctx.course_name
+                    if selected_name and info_ctx.shop_name:
+                        info_ctx.awaiting_booking_course = False
+                        booking_intent = Intent(intent=IntentType.BOOK_MASSAGE, slots=_slots_from_message(message))
+                        response = await self._handle_booking_intent(
+                            booking_intent, f"{info_ctx.shop_name} {selected_name} {message}",
+                            state, conversation, metrics,
+                        )
+                    else:
+                        info_ctx.awaiting_booking_course = True
+                        msg = ("Bạn muốn đặt dịch vụ nào? " if locale == "vi" else
+                               "Which service would you like to book? ") + ", ".join(info_ctx.last_names)
+                        conversation.add_message("assistant", msg)
+                        response = IntentResponse(True, msg, state, conversation)
                 elif info_intent and info_intent not in {IntentType.POLICY_FAQ, IntentType.GENERAL_FAQ}:
                     try:
                         assert self._tool_registry is not None
@@ -2611,7 +2637,27 @@ class ChatEndpoint:
             return await self._handle_booking_intent(intent, message, state, conversation, metrics)
 
         if intent.intent == IntentType.UNKNOWN:
-            response_message = intent.response or _unknown_message()
+            info = state.information_context
+            if detect_language(message) == "vi":
+                if info.last_kind == "course" and info.last_names:
+                    response_message = (f"Bạn muốn xem giá, mô tả hay đặt lịch cho {info.last_names[0]}? "
+                                        "Ví dụ: 'Giá dịch vụ này?' hoặc nêu thời lượng cụ thể.")
+                elif info.last_kind == "shop" or info.shop_id:
+                    response_message = ("Bạn muốn hỏi về địa chỉ, giờ mở cửa hay dịch vụ của chi nhánh? "
+                                        "Ví dụ: 'Cơ sở đó mở cửa khi nào?'")
+                else:
+                    response_message = ("Bạn muốn hỏi về chi nhánh, bảng giá, gợi ý dịch vụ hay đặt lịch? "
+                                        "Ví dụ: 'Có cơ sở nào?' hoặc 'Massage chân giá bao nhiêu?'")
+            elif info.last_kind == "course" and info.last_names:
+                response_message = (f"Would you like prices, a description, or booking details for {info.last_names[0]}? "
+                                    "For example: 'How much is this service?' or specify a duration.")
+            elif info.last_kind == "shop" or info.shop_id:
+                response_message = ("Would you like the branch address, hours, or service list? "
+                                    "For example: 'What are its opening hours?'")
+            else:
+                response_message = ("Would you like branch details, prices, a service suggestion, or a booking? "
+                                    "For example: 'What locations do you have?' or 'How much is foot massage?'")
+            response_message += self._booking_resume_prompt(state)
             conversation.add_message("assistant", response_message)
             return IntentResponse(True, response_message, state, conversation)
 

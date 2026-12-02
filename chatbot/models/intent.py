@@ -20,6 +20,7 @@ class IntentType(str, Enum):
     FAQ = "faq"
     STORE_INQUIRY = "store_inquiry"
     COURSE_INQUIRY = "course_inquiry"
+    COURSE_RECOMMENDATION = "course_recommendation"
     STAFF_INQUIRY = "staff_inquiry"
     STAFF_AVAILABILITY_INQUIRY = "staff_availability_inquiry"
     SCHEDULE_INQUIRY = "schedule_inquiry"

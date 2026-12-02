@@ -18,7 +18,7 @@ def detect_language(message: str) -> str | None:
         r"\b(?:toi|minh|muon|dat lich|ngay mai|hom nay|chi nhanh|nhan vien|ky thuat vien|"
         r"con cho|ranh|khong|nguoi|gio|phut|huy lich|doi lich|xin chao|cam on|"
         r"giup|tam biet|tra cuu|dich vu|gia|doi|chuyen|sang mai|chieu mai|phong rieng|"
-        r"co the|bao nhieu|nhung)\b", plain
+        r"co the|bao nhieu|nhung|co so|cua hang|dia diem|nao|goi y|de xuat|thu gian|moi|tinh dau|da nong|so sanh)\b", plain
     ))
     en = len(re.findall(
         r"\b(?:want|book|booking|appointment|tomorrow|today|therapist|available|"

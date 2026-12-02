@@ -78,13 +78,16 @@ class InformationContext(BaseModel):
     """Public inquiry references, independent of the booking draft."""
 
     shop_id: int | None = None
+    shop_name: str | None = None
     course_id: int | None = None
     course_name: str | None = None
+    awaiting_booking_course: bool = False
     therapist_id: int | None = None
     date: str | None = None
     faq_topic: str | None = None
     last_kind: Literal["shop", "course", "therapist"] | None = None
     last_ids: list[int] = Field(default_factory=list)
+    last_names: list[str] = Field(default_factory=list)
 
 
 class ConversationState(BaseModel):

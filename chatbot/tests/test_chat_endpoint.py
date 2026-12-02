@@ -234,7 +234,8 @@ async def test_unknown_intent_returns_help() -> None:
     request = ChatRequest(message="asdf qwerty gibberish", session_id="test-1")
     response = await endpoint.process_message(request)
     assert response.success is True
-    assert "i'm not sure i understand" in response.message.lower()
+    assert "would you like" in response.message.lower()
+    assert "branch details" in response.message.lower()
 
 
 @pytest.mark.asyncio
@@ -243,7 +244,8 @@ async def test_unknown_intent_provides_helpful_suggestions() -> None:
     request = ChatRequest(message="gibberish xyz", session_id="test-1")
     response = await endpoint.process_message(request)
     assert response.success is True
-    assert "book a massage" in response.message.lower()
+    assert "a booking" in response.message.lower()
+    assert "how much is foot massage" in response.message.lower()
 
 
 # --- Slot-filling booking flow ---

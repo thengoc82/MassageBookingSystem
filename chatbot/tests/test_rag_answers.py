@@ -152,11 +152,11 @@ async def test_price_and_hours_come_from_flask_without_changing_draft() -> None:
     unknown_shop = await endpoint.process_message(ChatRequest(
         message="What are the prices at Riverside?", session_id="test-1"
     ))
-    assert "500,000đ" in price.message
+    assert "500,000 VND" in price.message
     assert "09:00–21:00" in hours.message
     assert "Thai Massage" in catalog.message
     assert "Which shop do you mean?" in unknown_shop.message
-    assert "500,000đ" not in unknown_shop.message
+    assert "500,000 VND" not in unknown_shop.message
     assert price.phase == hours.phase == catalog.phase == ConversationPhase.COLLECTING_INFO
     assert session.conversation_state["booking_context"]["shop_id"] == 1
     assert courses.execute.await_count == 2
