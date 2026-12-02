@@ -39,8 +39,10 @@ export default function AuthNav() {
 
   return (
     <div className="flex flex-wrap items-center gap-3 sm:gap-6">
+      <Link href="/" className="text-white/80 hover:text-white">{t("Home")}</Link>
       {!role && (
         <>
+          <Link href="/shops" className="text-white/80 hover:text-white">{t("Branches")}</Link>
           <Link href="/dashboard" className="text-white/80 hover:text-white">{t("Book")}</Link>
           <Link href="/my-bookings" className="text-white/80 hover:text-white">{t("My Bookings")}</Link>
         </>

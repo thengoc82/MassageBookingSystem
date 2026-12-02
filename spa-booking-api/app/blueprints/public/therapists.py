@@ -1,5 +1,6 @@
 from app.blueprints.public import public_bp
 from app.services.therapist_service import TherapistService
+from app.models.shop import Shop
 from app.models.therapist import Therapist
 from app.utils import success_response
 from app.utils.errors import ResourceNotFound, ValidationError
@@ -12,14 +13,18 @@ def get_therapist_profile(therapist_id):
     if not therapist:
         raise ResourceNotFound('Therapist')
     return success_response({
-        'therapistId': therapist.id,
+        **therapist.to_public_dict(),
         'shopId': therapist.shop_id,
-        'name': therapist.name,
-        'gender': therapist.gender,
-        'experienceYears': therapist.experience_years,
-        'specialties': therapist.specialties,
         'courseIds': [course.id for course in therapist.qualified_courses if course.status == 'active'],
     })
+
+
+@public_bp.route('/shops/<int:shop_id>/therapists', methods=['GET'])
+def list_shop_therapists(shop_id):
+    if not Shop.query.get(shop_id):
+        raise ResourceNotFound('Shop')
+    therapists = Therapist.query.filter_by(shop_id=shop_id, status='active').order_by(Therapist.id).all()
+    return success_response([t.to_public_dict() for t in therapists])
 
 
 @public_bp.route('/shops/<int:shop_id>/available-therapists', methods=['GET'])

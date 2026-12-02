@@ -3,6 +3,7 @@ import { useLocale } from "@/contexts/LocaleContext";
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { ShieldAlert } from 'lucide-react';
 
 interface UserInfo {
   id: number;
@@ -42,18 +43,18 @@ export default function RequireAuth({ allowedRoles, children }: { allowedRoles: 
   }, [allowedRoles, router]);
 
   if (!checked) {
-    return <div className="min-h-screen flex items-center justify-center text-gray-400">{t("Loading...")}</div>;
+    return <div className="flex min-h-screen items-center justify-center bg-cream text-ink-soft">{t("Loading...")}</div>;
   }
 
   if (forbidden) {
     return (
-      <div className="min-h-[80vh] flex flex-col items-center justify-center bg-gray-50 px-4">
-        <div className="text-6xl mb-4">🚫</div>
-        <h1 className="text-3xl font-bold text-gray-900">{t("403 Forbidden")}</h1>
-        <p className="text-gray-600 mt-2">{t("You do not have permission to access this page.")}</p>
+      <div className="flex min-h-[80vh] flex-col items-center justify-center bg-cream px-4">
+        <ShieldAlert className="mb-4 h-14 w-14 text-booked" strokeWidth={1.5} aria-hidden="true" />
+        <h1 className="font-display text-3xl font-semibold text-espresso">{t("403 Forbidden")}</h1>
+        <p className="mt-2 text-ink-soft">{t("You do not have permission to access this page.")}</p>
         <button
           onClick={() => router.push(user?.role === 'admin' ? '/admin' : '/therapist')}
-          className="mt-6 bg-[#1F2B2A] text-white px-5 py-2.5 rounded-lg hover:bg-[#1a2a6b]"
+          className="mt-6 rounded-full bg-bronze px-7 py-3 text-sm font-semibold text-white transition-colors hover:bg-bronze-deep"
         >
           {t("Back to my dashboard")}</button>
       </div>

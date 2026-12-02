@@ -4,12 +4,32 @@ import { useLocale } from "@/contexts/LocaleContext";
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, clearCustomerBookingAccess, getCustomerBookingAccess, saveCustomerBookingAccess } from '@/lib/api';
+import { statusBadgeClass } from '@/lib/bookingStatus';
+import { normalizePhone, validatePhone, type FieldError } from '@/lib/validation';
 import type { Booking } from '@/types';
+
+const inputClass = 'rounded-xl border border-line bg-white px-4 py-3 text-espresso placeholder:text-ink-soft/60';
+
+function InfoCell({ label, value }: { label: string; value: string | number }) {
+  return (
+    <div className="rounded-xl bg-cream px-4 py-2.5">
+      <div className="text-xs font-medium uppercase tracking-wider text-ink-soft">{label}</div>
+      <div className="mt-0.5 font-medium text-espresso">{value}</div>
+    </div>
+  );
+}
+
+function therapistLabel(booking: Booking): string | null {
+  if (!booking.therapistName) return null;
+  const beds = (booking.therapistAssignments || []).map(a => a.bedName).filter(Boolean) as string[];
+  return beds.length ? `${booking.therapistName} · ${beds.join(', ')}` : booking.therapistName;
+}
 
 export default function MyBookingsPage() {
   const { t } = useLocale();
   const router = useRouter();
   const [phoneNumber, setPhoneNumber] = useState('');
+  const [phoneError, setPhoneError] = useState<FieldError | null>(null);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
@@ -25,20 +45,26 @@ export default function MyBookingsPage() {
 
   const handleAccess = async () => {
     if (!phoneNumber) return;
+    const invalid = validatePhone(phoneNumber);
+    setPhoneError(invalid);
+    if (invalid) return;
+    // Spaces, dashes and +84 are accepted in the field; the API gets the plain 0-prefixed number.
+    const phone = normalizePhone(phoneNumber);
+    if (phone !== phoneNumber) setPhoneNumber(phone);
     setError('');
     setLoading(true);
     try {
       if (codeSent) {
-        const response = await api.bookings.verifyAccessCode(phoneNumber, code);
-        saveCustomerBookingAccess(phoneNumber, response.data.accessToken);
+        const response = await api.bookings.verifyAccessCode(phone, code);
+        saveCustomerBookingAccess(phone, response.data.accessToken);
         setCodeSent(false);
         setCodeDelivery(null);
         setCode('');
-        await handleSearch(1);
-      } else if (getCustomerBookingAccess()?.phone === phoneNumber) {
-        await handleSearch(1);
+        await handleSearch(1, phone);
+      } else if (getCustomerBookingAccess()?.phone === phone) {
+        await handleSearch(1, phone);
       } else {
-        const response = await api.bookings.requestAccessCode(phoneNumber);
+        const response = await api.bookings.requestAccessCode(phone);
         setCodeDelivery(response.data?.delivery || null);
         setCodeSent(true);
       }
@@ -128,148 +154,103 @@ export default function MyBookingsPage() {
     }
   };
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'Booked':
-        return 'bg-celadon-soft text-[#1F4A41]';
-      case 'CheckedIn':
-        return 'bg-green-100 text-green-800';
-      case 'CheckedOut':
-        return 'bg-gray-100 text-gray-800';
-      case 'Cancelled':
-        return 'bg-red-100 text-red-800';
-      default:
-        return 'bg-gray-100 text-gray-800';
-    }
-  };
-
   return (
-    <div className="min-h-screen bg-white py-8">
-      <div className="container mx-auto px-4 max-w-4xl">
-        <h1 className="text-4xl font-bold mb-8">{t("My Bookings")}</h1>
+    <div className="min-h-screen bg-cream py-10 sm:py-14">
+      <div className="container mx-auto max-w-4xl px-4">
+        <h1 className="mb-8 font-display text-4xl font-semibold text-espresso">{t("My Bookings")}</h1>
 
-        <div className="bg-white rounded-lg shadow-lg p-6 mb-8">
-          <label className="block text-sm text-black font-medium mb-2">{t("Enter Your Phone Number")}</label>
-          <div className="flex gap-2">
+        <div className="mb-8 rounded-3xl border border-line bg-ivory p-6 shadow-sm sm:p-8">
+          <label htmlFor="my-bookings-phone" className="mb-2 block text-sm font-medium text-espresso">{t("Enter Your Phone Number")}</label>
+          <div className="flex flex-col gap-3 sm:flex-row">
             <input
+              id="my-bookings-phone"
               type="tel"
               value={phoneNumber}
-              onChange={(e) => { setPhoneNumber(e.target.value); setCodeSent(false); setCodeDelivery(null); setSearched(false); setBookings([]); setError(''); setNotice(''); }}
+              onChange={(e) => { setPhoneNumber(e.target.value); setPhoneError(null); setCodeSent(false); setCodeDelivery(null); setSearched(false); setBookings([]); setError(''); setNotice(''); }}
               placeholder="0123456789"
-              className="flex-1 rounded-lg border-2 border-[#365F91] p-3 text-gray-900 placeholder:text-[#6B7C93]"
+              aria-invalid={!!phoneError}
+              aria-describedby={phoneError ? 'my-bookings-phone-error' : undefined}
+              className={`flex-1 ${inputClass} ${phoneError ? 'border-booked' : ''}`}
             />
             <button
               onClick={handleAccess}
               disabled={!phoneNumber || loading || (codeSent && code.length !== 6)}
-              className="bg-celadon text-white px-6 py-3 rounded-lg hover:bg-celadon-deep disabled:bg-gray-300"
+              className="rounded-full bg-bronze px-7 py-3 text-sm font-semibold text-white transition-colors hover:bg-bronze-deep disabled:bg-off disabled:text-ink-soft"
             >
               {t(loading ? 'Please wait...' : codeSent ? 'Verify and search' : getCustomerBookingAccess()?.phone === phoneNumber ? 'Search' : 'Get code')}
             </button>
           </div>
-          {codeSent && <div className="mt-4">
-            <label className="block text-sm text-black font-medium mb-2">{t("Verification code")}</label>
-            <input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={e => setCode(e.target.value)} maxLength={6} className="rounded-lg border-2 border-[#365F91] p-3 text-gray-900" />
-            <button type="button" onClick={handleResend} disabled={loading} className="ml-3 text-sm text-celadon-deep disabled:opacity-50">{t("Get another code")}</button>
-            {codeDelivery === 'terminal' && <p className="mt-2 text-sm text-gray-600">{t("For local development, find the code in the Flask API terminal.")}</p>}
+          {phoneError && <p id="my-bookings-phone-error" role="alert" className="mt-2 text-sm text-booked-deep">{t(phoneError.key, phoneError.values)}</p>}
+          {codeSent && <div className="mt-5">
+            <label htmlFor="my-bookings-code" className="mb-2 block text-sm font-medium text-espresso">{t("Verification code")}</label>
+            <input id="my-bookings-code" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={e => setCode(e.target.value)} maxLength={6} className={inputClass} />
+            <button type="button" onClick={handleResend} disabled={loading} className="ml-3 text-sm font-medium text-bronze-deep underline underline-offset-4 disabled:opacity-50">{t("Get another code")}</button>
+            {codeDelivery === 'terminal' && <p className="mt-2 text-sm text-ink-soft">{t("For local development, find the code in the Flask API terminal.")}</p>}
           </div>}
-          {error && <p role="alert" className="mt-3 text-sm text-red-700">{t(error)}</p>}
-          {notice && <p role="status" className="mt-3 text-sm text-celadon-deep">{t(notice)}</p>}
+          {error && <p role="alert" className="mt-3 text-sm text-booked-deep">{t(error)}</p>}
+          {notice && <p role="status" className="mt-3 text-sm text-bronze-deep">{t(notice)}</p>}
         </div>
 
         {searched && bookings.length === 0 && (
-          <div className="bg-white rounded-lg shadow-lg p-8 text-center text-gray-600">
+          <div className="rounded-3xl border border-line bg-ivory p-8 text-center text-ink-soft">
             {t("No bookings found for this phone number")}</div>
         )}
 
-        <div className="space-y-4">
-          {bookings.map((booking) => (
-            <div
-              key={booking.bookingId}
-              onClick={() => router.push(`/bookings/${booking.bookingId}?customer=1`)}
-              className="bg-white rounded-lg shadow-lg p-6 cursor-pointer hover:shadow-xl transition-shadow"
-            >
-              <div className="flex justify-between items-start mb-4">
-                <div>
-                  <h2 className="text-xl font-semibold text-gray-900">{t("Booking #")} {booking.bookingCode}</h2>
-                  <p className="text-gray-600">{booking.shopName}</p>
-                </div>
-                <span className={`px-3 py-1 rounded-full text-sm ${getStatusColor(booking.status)}`}>
-                  {t(booking.status)}
-                </span>
-              </div>
-
-              <div className="grid md:grid-cols-2 gap-4 mb-4">
-                <div>
-                  <div className="flex">
-                    <div className="w-24 bg-gray-100 border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 rounded-l-md">
-                      {t("Date")}</div>
-                    <div className="flex-1 bg-white border-t border-r border-b border-gray-300 px-3 py-2 text-gray-900 font-medium rounded-r-md">
-                      {booking.bookingDate}
-                    </div>
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex">
-                    <div className="w-24 bg-gray-100 border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 rounded-l-md">
-                      {t("Time")}</div>
-                    <div className="flex-1 bg-white border-t border-r border-b border-gray-300 px-3 py-2 text-gray-900 font-medium rounded-r-md">
-                      {booking.startTime}
-                    </div>
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex">
-                    <div className="w-24 bg-gray-100 border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 rounded-l-md">
-                      {t("Guests")}</div>
-                    <div className="flex-1 bg-white border-t border-r border-b border-gray-300 px-3 py-2 text-gray-900 font-medium rounded-r-md">
-                      {booking.numberOfPeople}
-                    </div>
-                  </div>
-                </div>
-
-                {booking.therapistName && (
+        <div className="space-y-5">
+          {bookings.map((booking) => {
+            const therapist = therapistLabel(booking);
+            return (
+              <div
+                key={booking.bookingId}
+                onClick={() => router.push(`/bookings/${booking.bookingId}?customer=1`)}
+                className="cursor-pointer rounded-3xl border border-line bg-ivory p-6 shadow-sm transition-shadow hover:shadow-md"
+              >
+                <div className="mb-4 flex items-start justify-between gap-3">
                   <div>
-                    <div className="flex">
-                      <div className="w-24 bg-gray-100 border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 rounded-l-md">
-                        {t("Therapist")}</div>
-                      <div className="flex-1 bg-white border-t border-r border-b border-gray-300 px-3 py-2 text-gray-900 font-medium rounded-r-md">
-                        {booking.therapistName}
-                      </div>
-                    </div>
+                    <h2 className="font-display text-xl font-semibold text-espresso">{t("Booking #")} {booking.bookingCode}</h2>
+                    <p className="text-ink-soft">{booking.shopName}</p>
+                  </div>
+                  <span className={`rounded-full px-3 py-1 text-xs font-medium ${statusBadgeClass(booking.status)}`}>
+                    {t(booking.status)}
+                  </span>
+                </div>
+
+                <div className="mb-4 grid gap-3 sm:grid-cols-2">
+                  <InfoCell label={t("Date")} value={booking.bookingDate} />
+                  <InfoCell label={t("Time")} value={booking.startTime} />
+                  <InfoCell label={t("Guests")} value={booking.numberOfPeople} />
+                  {therapist && <InfoCell label={t("Therapist")} value={therapist} />}
+                </div>
+
+                {booking.status === 'Booked' && (
+                  <div className="flex gap-3">
+                    <button type="button" onClick={(e) => { e.stopPropagation(); router.push(`/bookings/${booking.bookingId}?customer=1&edit=1`); }} className="flex-1 rounded-full bg-bronze py-2.5 text-sm font-semibold text-white transition-colors hover:bg-bronze-deep">{t("Edit booking")}</button>
+                    <button type="button" onClick={(e) => { e.stopPropagation(); void handleCancel(booking.bookingId); }} disabled={cancellingId === booking.bookingId}
+                      className="flex-1 rounded-full border border-booked py-2.5 text-sm font-semibold text-booked-deep transition-colors hover:bg-booked-soft disabled:opacity-50">
+                      {t(cancellingId === booking.bookingId ? 'Cancelling...' : 'Cancel booking')}
+                    </button>
                   </div>
                 )}
               </div>
-
-              {booking.status === 'Booked' && (
-                <div className="flex gap-3">
-                  <button type="button" onClick={(e) => { e.stopPropagation(); router.push(`/bookings/${booking.bookingId}?customer=1&edit=1`); }} className="flex-1 rounded-lg bg-celadon py-2 font-semibold text-white hover:bg-celadon-deep">{t("Edit booking")}</button>
-                  <button type="button" onClick={(e) => { e.stopPropagation(); void handleCancel(booking.bookingId); }} disabled={cancellingId === booking.bookingId}
-                    className="flex-1 rounded-lg bg-red-600 py-2 font-semibold text-white hover:bg-red-700 disabled:opacity-50">
-                    {t(cancellingId === booking.bookingId ? 'Cancelling...' : 'Cancel booking')}
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         {searched && totalPages > 1 && (
-          <div className="flex items-center justify-between pt-4 border-t border-gray-200">
-            <span className="text-sm text-gray-500">{total} {t(total !== 1 ? 'bookings' : 'booking')}</span>
+          <div className="mt-6 flex items-center justify-between border-t border-line pt-4">
+            <span className="text-sm text-ink-soft">{total} {t(total !== 1 ? 'bookings' : 'booking')}</span>
             <div className="flex items-center gap-2">
               <button
                 onClick={() => handleSearch(page - 1)}
                 disabled={page <= 1 || loading}
-                className="px-3 py-1.5 text-sm border rounded-lg hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                className="rounded-full border border-line px-4 py-1.5 text-sm text-espresso hover:bg-bronze-soft disabled:cursor-not-allowed disabled:opacity-30"
               >
                 {t("Previous")}</button>
-              <span className="text-sm text-gray-600">{t("Page")}{page} of {totalPages}</span>
+              <span className="text-sm text-ink-soft">{t("Page")}{page} of {totalPages}</span>
               <button
                 onClick={() => handleSearch(page + 1)}
                 disabled={page >= totalPages || loading}
-                className="px-3 py-1.5 text-sm border rounded-lg hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                className="rounded-full border border-line px-4 py-1.5 text-sm text-espresso hover:bg-bronze-soft disabled:cursor-not-allowed disabled:opacity-30"
               >
                 {t("Next")}</button>
             </div>

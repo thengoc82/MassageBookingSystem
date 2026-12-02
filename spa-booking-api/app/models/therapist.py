@@ -24,6 +24,10 @@ class Therapist(db.Model):
     status = db.Column(db.String(10), nullable=False, default='active')
     experience_years = db.Column(db.Integer, nullable=True)
     specialties = db.Column(db.String(500), nullable=True)
+    employee_code = db.Column(db.String(20), unique=True, nullable=True)
+    photo_url = db.Column(db.String(255), nullable=True)
+    languages = db.Column(db.String(200), nullable=True)
+    bio = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     shop = db.relationship('Shop', back_populates='therapists')
@@ -34,6 +38,18 @@ class Therapist(db.Model):
     __table_args__ = (
         db.CheckConstraint("gender IN ('Male', 'Female')", name='check_gender'),
     )
+
+    def to_public_dict(self):
+        return {
+            'therapistId': self.id,
+            'name': self.name,
+            'gender': self.gender,
+            'photoUrl': self.photo_url,
+            'experienceYears': self.experience_years,
+            'specialties': self.specialties,
+            'languages': self.languages,
+            'bio': self.bio,
+        }
 
     def set_password(self, password):
         self.password = generate_password_hash(password, method='pbkdf2:sha256')

@@ -31,6 +31,8 @@ export default function ChatWindow({ onClose }: Props) {
     error,
     pendingConfirmation,
     bookingProgress,
+    suggestions = [],
+    chooseSuggestion,
     confirm,
     cancel,
   } = useChat(user?.id ?? null);
@@ -67,29 +69,29 @@ export default function ChatWindow({ onClose }: Props) {
     <div
       role="dialog"
       aria-label={t("Chat with booking assistant")}
-      className="flex h-[min(720px,calc(100vh-2rem))] w-[420px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl bg-linen shadow-2xl ring-1 ring-line"
+      className="flex h-[min(720px,calc(100vh-2rem))] w-[420px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl bg-ivory shadow-2xl ring-1 ring-line"
     >
       {/* Header */}
-      <div className="flex items-center gap-3 bg-basalt py-3.5 pl-5 pr-2 text-white">
+      <div className="flex items-center gap-3 bg-espresso py-3.5 pl-5 pr-2 text-white">
         <span
           aria-hidden="true"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-celadon"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-bronze"
         >
           <svg width="24" height="24" viewBox="0 0 28 28">
-            <ellipse cx="14" cy="19" rx="11" ry="6" fill="#1F2B2A" opacity="0.45" />
-            <ellipse cx="14" cy="13" rx="8" ry="4.5" fill="#B7DCD3" />
+            <ellipse cx="14" cy="19" rx="11" ry="6" fill="#2B1E16" opacity="0.45" />
+            <ellipse cx="14" cy="13" rx="8" ry="4.5" fill="#F4E6D4" />
             <ellipse cx="14" cy="8" rx="5" ry="3" fill="#fff" />
           </svg>
         </span>
         <div className="flex-1 leading-tight">
           <h2 className="font-display text-lg font-bold">{t("Booking Assistant")}</h2>
-          <p className="text-[13px] text-[#B9CAC6]">{t("Usually answers within a few seconds")}</p>
+          <p className="text-[13px] text-bronze-soft">{t("Usually answers within a few seconds")}</p>
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label={t("Close chat")}
-          className="flex h-11 w-11 items-center justify-center rounded-[10px] transition-colors hover:bg-basalt-2"
+          className="flex h-11 w-11 items-center justify-center rounded-[10px] transition-colors hover:bg-espresso-2"
         >
           <X size={20} aria-hidden="true" />
         </button>
@@ -98,11 +100,11 @@ export default function ChatWindow({ onClose }: Props) {
       {/* Messages */}
       <div
         ref={scrollRef}
-        className="flex-1 space-y-3 overflow-y-auto bg-[#F1F5F3] px-4 py-5"
+        className="flex-1 space-y-3 overflow-y-auto bg-cream px-4 py-5"
       >
         {messages.length === 0 && (
           <div className="flex items-start">
-            <div className="max-w-[88%] rounded-2xl rounded-bl-sm bg-white px-3.5 py-2.5 text-[15px] leading-relaxed text-basalt ring-1 ring-line">
+            <div className="max-w-[88%] rounded-2xl rounded-bl-sm bg-white px-3.5 py-2.5 text-[15px] leading-relaxed text-espresso ring-1 ring-line">
               {t("Hi, I can help you book a massage, look up a booking, or answer a question. What would you like to do?")}</div>
           </div>
         )}
@@ -112,13 +114,13 @@ export default function ChatWindow({ onClose }: Props) {
         ))}
 
         {bookingProgress?.active && (
-          <div aria-label={t("Booking progress")} className="rounded-xl bg-white p-3 text-sm text-basalt ring-1 ring-line">
+          <div aria-label={t("Booking progress")} className="rounded-xl bg-white p-3 text-sm text-espresso ring-1 ring-line">
             <p className="font-semibold">{t("Booking progress")}</p>
             <p className="mt-1 text-ink-soft">
               {bookingProgress.stage === "complete" ? t("Booked") :
                 t("Next: {stage}", { stage: t(bookingProgress.stage === "confirmation" ? "confirm details" : bookingProgress.stage || "") })}
             </p>
-            <dl className="mt-3 divide-y divide-line rounded-lg bg-[#F1F5F3] px-3">
+            <dl className="mt-3 divide-y divide-line rounded-lg bg-cream px-3">
               {Object.entries(bookingProgress.details).map(([key, value]) => {
                 const label = key === "total_price" ? t("Total price") :
                   key === "booking_code" ? t("booking code") :
@@ -136,6 +138,27 @@ export default function ChatWindow({ onClose }: Props) {
                 </div>;
               })}
             </dl>
+          </div>
+        )}
+
+        {!isLoading && suggestions.length > 0 && (
+          <div aria-label={t("Nearest free times")} className="flex flex-wrap gap-2">
+            {suggestions.map((slot) => (
+              <button
+                key={`${slot.date}-${slot.startTime}`}
+                type="button"
+                onClick={() => chooseSuggestion(slot)}
+                className="min-h-11 rounded-[10px] border border-bronze bg-ivory px-3.5 py-1.5 text-left text-sm text-bronze-deep transition-colors hover:bg-bronze-soft"
+              >
+                <span className="block font-semibold">{slot.startTime}</span>
+                <span className="block text-xs text-ink-soft">
+                  {new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", { weekday: "short", day: "2-digit", month: "2-digit", timeZone: "UTC" }).format(new Date(`${slot.date}T00:00:00Z`))}
+                  {slot.therapists && slot.therapists.length > 0
+                    ? ` · ${t("with {names}", { names: slot.therapists.slice(0, 2).join(", ") })}`
+                    : ""}
+                </span>
+              </button>
+            ))}
           </div>
         )}
 
@@ -172,7 +195,7 @@ export default function ChatWindow({ onClose }: Props) {
       {/* Input */}
       <form
         onSubmit={handleSubmit}
-        className="border-t border-line bg-linen px-4 pb-3.5 pt-3"
+        className="border-t border-line bg-ivory px-4 pb-3.5 pt-3"
       >
         <div className="flex items-end gap-2">
           <label htmlFor="chat-input" className="sr-only">
@@ -188,12 +211,12 @@ export default function ChatWindow({ onClose }: Props) {
             placeholder={
               isLoading ? t("Waiting for response…") : t("Type a message…")
             }
-            className="min-h-11 flex-1 resize-none rounded-[10px] border border-[#C5D0CC] bg-white px-3.5 py-2.5 text-[15px] disabled:cursor-not-allowed disabled:bg-[#EEF2F0]"
+            className="min-h-11 flex-1 resize-none rounded-[10px] border border-line bg-white px-3.5 py-2.5 text-[15px] disabled:cursor-not-allowed disabled:bg-cream"
           />
           <button
             type="submit"
             disabled={!input.trim() || isLoading}
-            className="h-11 rounded-[10px] bg-basalt px-4 text-sm font-semibold text-white transition-colors hover:bg-basalt-2 disabled:cursor-not-allowed disabled:bg-[#B8C4C0]"
+            className="h-11 rounded-[10px] bg-espresso px-4 text-sm font-semibold text-white transition-colors hover:bg-espresso-2 disabled:cursor-not-allowed disabled:bg-line disabled:text-ink-soft"
           >
             {t("Send")}</button>
         </div>

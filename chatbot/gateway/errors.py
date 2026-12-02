@@ -154,8 +154,17 @@ class ForbiddenError(ChatbotError):
         super().__init__(ChatbotErrorCode.FORBIDDEN, message)
 
 
-def map_flask_error(status_code: int, error_code: str, message: str) -> ChatbotError:
-    """Map Flask API error to chatbot error."""
+def map_flask_error(
+    status_code: int, error_code: str, message: str, details: dict | None = None
+) -> ChatbotError:
+    """Map Flask API error to chatbot error, keeping Flask's error details (e.g. suggestedSlots)."""
+    error = _map_flask_error(status_code, error_code, message)
+    if details:
+        error.details = {**error.details, **details}
+    return error
+
+
+def _map_flask_error(status_code: int, error_code: str, message: str) -> ChatbotError:
     error_map: dict[str, type] = {
         "VALIDATION_ERROR": ValidationError,
         "INVALID_REQUEST": ValidationError,
@@ -178,6 +187,7 @@ def map_flask_error(status_code: int, error_code: str, message: str) -> ChatbotE
         "TIME_SLOT_UNAVAILABLE": TimeSlotUnavailableError,
         "SLOT_UNAVAILABLE": TimeSlotUnavailableError,
         "INSUFFICIENT_THERAPISTS": TimeSlotUnavailableError,
+        "NO_BED_AVAILABLE": TimeSlotUnavailableError,
         "THERAPIST_UNAVAILABLE": TherapistUnavailableError,
         "BUSINESS_RULE_VIOLATION": BusinessRuleError,
         "INVALID_BOOKING_DATE": InvalidBookingDateError,

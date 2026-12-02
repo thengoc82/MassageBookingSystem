@@ -22,3 +22,4 @@ PyYAML
 pytest
 pytest-asyncio
 pytest-postgresql
+respx

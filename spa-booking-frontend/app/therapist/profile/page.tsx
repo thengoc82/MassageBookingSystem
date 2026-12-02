@@ -6,6 +6,8 @@ import RequireAuth from '@/components/RequireAuth';
 import TherapistSidebar from '@/components/TherapistSidebar';
 import { api } from '@/lib/api';
 
+const inputClass = 'w-full rounded-xl border border-line bg-white px-4 py-2.5 text-sm text-espresso';
+
 function TherapistProfile() {
   const { t } = useLocale();
   const [profile, setProfile] = useState<any>(null);
@@ -37,33 +39,33 @@ function TherapistProfile() {
   return (
     <div className="flex">
       <TherapistSidebar />
-      <main className="flex-1 p-8">
-        <h1 className="text-3xl font-bold text-gray-900 mb-6">{t("My Profile")}</h1>
+      <main className="flex-1 bg-cream p-6 sm:p-10">
+        <h1 className="mb-8 font-display text-3xl font-semibold text-espresso">{t("My Profile")}</h1>
 
         {profile && (
-          <div className="bg-white rounded-xl shadow border border-gray-200 p-6 mb-6">
-            <div className="grid grid-cols-2 gap-3 text-sm">
-              <div><span className="text-gray-500">{t("Name:")}</span> {profile.name}</div>
-              <div><span className="text-gray-500">{t("Gender:")}</span> {t(profile.gender)}</div>
-              <div><span className="text-gray-500">{t("Username:")}</span> {profile.username}</div>
-              <div><span className="text-gray-500">{t("Status:")}</span> {t(profile.status)}</div>
+          <div className="mb-6 max-w-2xl rounded-3xl border border-line bg-ivory p-6 shadow-sm">
+            <div className="grid gap-3 text-sm sm:grid-cols-2">
+              <div><span className="text-ink-soft">{t("Name:")}</span> <span className="font-medium text-espresso">{profile.name}</span></div>
+              <div><span className="text-ink-soft">{t("Gender:")}</span> <span className="font-medium text-espresso">{t(profile.gender)}</span></div>
+              <div><span className="text-ink-soft">{t("Username:")}</span> <span className="font-medium text-espresso">{profile.username}</span></div>
+              <div><span className="text-ink-soft">{t("Status:")}</span> <span className="font-medium text-espresso">{t(profile.status)}</span></div>
             </div>
           </div>
         )}
 
-        {error && <div className="bg-red-50 border border-red-200 text-red-700 p-3 rounded mb-4 text-sm">{t(error)}</div>}
-        {message && <div className="bg-green-50 border border-green-200 text-green-700 p-3 rounded mb-4 text-sm">{message}</div>}
+        {error && <div role="alert" className="mb-4 max-w-md rounded-2xl border border-booked/30 bg-booked-soft p-3 text-sm text-booked-deep">{t(error)}</div>}
+        {message && <div role="status" className="mb-4 max-w-md rounded-2xl border border-free/30 bg-free-soft p-3 text-sm text-free">{t(message)}</div>}
 
-        <form onSubmit={handleSave} className="bg-white rounded-xl shadow border border-gray-200 p-6 max-w-md space-y-4">
+        <form onSubmit={handleSave} className="max-w-md space-y-5 rounded-3xl border border-line bg-ivory p-6 shadow-sm">
           <div>
-            <label className="text-sm text-gray-600 block mb-1">{t("Phone Number")}</label>
-            <input value={phoneNumber} onChange={e => setPhoneNumber(e.target.value)} className="border rounded-lg px-3 py-2 text-sm w-full" />
+            <label htmlFor="therapist-phone" className="mb-1.5 block text-sm font-medium text-espresso">{t("Phone Number")}</label>
+            <input id="therapist-phone" value={phoneNumber} onChange={e => setPhoneNumber(e.target.value)} className={inputClass} />
           </div>
           <div>
-            <label className="text-sm text-gray-600 block mb-1">{t("New Password (leave blank to keep)")}</label>
-            <input type="password" value={password} onChange={e => setPassword(e.target.value)} className="border rounded-lg px-3 py-2 text-sm w-full" />
+            <label htmlFor="therapist-password" className="mb-1.5 block text-sm font-medium text-espresso">{t("New Password (leave blank to keep)")}</label>
+            <input id="therapist-password" type="password" value={password} onChange={e => setPassword(e.target.value)} className={inputClass} />
           </div>
-          <button type="submit" className="bg-[#1F2B2A] text-white py-2.5 rounded-lg hover:bg-[#1a2a6b] w-full">{t("Save")}</button>
+          <button type="submit" className="w-full rounded-full bg-bronze py-3 text-sm font-semibold text-white transition-colors hover:bg-bronze-deep">{t("Save")}</button>
         </form>
       </main>
     </div>

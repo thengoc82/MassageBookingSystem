@@ -38,7 +38,9 @@ def list_bookings():
         assignments = [{
             'personIndex': bt.person_index,
             'therapistId': bt.therapist.id,
-            'therapistName': bt.therapist.name
+            'therapistName': bt.therapist.name,
+            'bedId': bt.bed_id,
+            'bedName': bt.bed.name if bt.bed else None
         } for bt in b.booking_therapists]
         data.append({
             'bookingId': b.id,

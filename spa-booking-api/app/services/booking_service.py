@@ -14,11 +14,16 @@ from app.models.booking import Booking, BookingAddon, BookingTherapist, BookingW
 from app.models.booking import BookingService as BookingServiceModel
 from app.models.course import Course
 from app.models.shop import Shop
+from app.services.bed_service import BedService
 from app.services.booking_access import canonical_phone
 from app.services.customer_service import CustomerService
+from app.services.slot_service import SlotService
 from app.services.therapist_service import TherapistService
 from app.utils.booking_clock import booking_now
 from app.utils.errors import APIError, BusinessRuleViolation, Forbidden, ResourceNotFound, ValidationError
+
+
+BUSY_CODES = {'SLOT_UNAVAILABLE', 'INSUFFICIENT_THERAPISTS', 'NO_BED_AVAILABLE'}
 
 
 class BookingService:
@@ -108,19 +113,20 @@ class BookingService:
         therapist_preference_value = data.get('therapistPreferenceValue')
         if therapist_preference_type not in (None, 'no_preference', 'specific', 'gender'):
             raise ValidationError('Invalid therapistPreferenceType')
-        if number_of_people > 1 and therapist_preference_type in ('specific', 'gender'):
-            raise ValidationError('Therapist preferences are only available for one guest')
+        if number_of_people > 1 and therapist_preference_type == 'gender':
+            raise ValidationError('Therapist gender is only available for one guest')
+        specific_ids = []
         if therapist_preference_type == 'specific':
-            if (type(therapist_preference_value) not in (int, str)
-                    or not str(therapist_preference_value).isdigit()
-                    or int(therapist_preference_value) <= 0):
-                raise ValidationError('Invalid therapist ID')
+            specific_ids = BookingService._parse_therapist_ids(therapist_preference_value, number_of_people)
         elif therapist_preference_type == 'gender':
             if therapist_preference_value not in ('Male', 'Female'):
                 raise ValidationError('Invalid therapist gender')
         elif therapist_preference_value is not None:
             raise ValidationError('therapistPreferenceValue requires a therapist preference')
 
+        bed_ids = BookingService._parse_bed_ids(data.get('bedIds'), number_of_people)
+
+        required_courses = set()
         try:
             # On SQLite, this acquires the write lock before any database read
             # that affects assignment. A competing create waits and rechecks.
@@ -157,13 +163,18 @@ class BookingService:
             required_courses = {item['courseId'] for item in service_data + addon_data}
             available_therapists = TherapistService.qualified_for(available_therapists, required_courses)
 
-            if number_of_people == 1 and therapist_preference_type == 'specific' and therapist_preference_value:
-                therapist_id = int(therapist_preference_value)
-                selected_therapists = [
-                    t for t in available_therapists if t.id == therapist_id
-                ]
-                if not selected_therapists:
+            if therapist_preference_type == 'specific':
+                free_by_id = {t.id: t for t in available_therapists}
+                if any(therapist_id not in free_by_id for therapist_id in specific_ids):
                     raise BusinessRuleViolation('SLOT_UNAVAILABLE', 'Requested therapist is no longer available at this time')
+                selected_therapists = [free_by_id[therapist_id] for therapist_id in specific_ids]
+                missing = number_of_people - len(selected_therapists)
+                if missing > 0:
+                    others = [t for t in available_therapists if t.id not in specific_ids]
+                    if len(others) < missing:
+                        raise BusinessRuleViolation('INSUFFICIENT_THERAPISTS',
+                            f'Need {number_of_people} therapists, only {len(available_therapists)} available')
+                    selected_therapists += BookingService._rank_by_daily_workload(others, booking_date)[:missing]
 
             elif number_of_people == 1 and therapist_preference_type == 'gender' and therapist_preference_value:
                 candidates = [
@@ -193,6 +204,7 @@ class BookingService:
             for person_idx, therapist in enumerate(selected_therapists, start=1):
                 assigned_therapists.append((person_idx, therapist))
             assigned_therapist = selected_therapists[0]
+            beds = BookingService._pick_beds(shop_id, booking_date, start_time, end_time, len(selected_therapists), preferred_ids=bed_ids)
 
             customer = CustomerService.find_or_create(phone_number)
 
@@ -229,11 +241,12 @@ class BookingService:
                     } for person_idx, therapist in assigned_therapists],
                 }, ensure_ascii=False)
 
-            for person_idx, therapist in assigned_therapists:
+            for (person_idx, therapist), bed in zip(assigned_therapists, beds):
                 bt = BookingTherapist(
                     booking_id=booking.id,
                     person_index=person_idx,
-                    therapist_id=therapist.id
+                    therapist_id=therapist.id,
+                    bed_id=bed.id if bed else None,
                 )
                 db.session.add(bt)
 
@@ -266,8 +279,13 @@ class BookingService:
             db.session.commit()
             return booking
 
-        except APIError:
+        except APIError as error:
             db.session.rollback()
+            if isinstance(error, BusinessRuleViolation) and error.code in BUSY_CODES:
+                error.details = BookingService._busy_details(
+                    shop_id, booking_date, start_time, duration, number_of_people,
+                    therapist_preference_type, specific_ids if therapist_preference_type == 'specific' else therapist_preference_value, required_courses,
+                )
             raise
         except IntegrityError as error:
             db.session.rollback()
@@ -296,6 +314,69 @@ class BookingService:
         if existing and existing.idempotency_fingerprint != fingerprint:
             raise APIError('IDEMPOTENCY_CONFLICT', 'This booking request ID was used for different details', 409)
         return existing
+
+    @staticmethod
+    def _parse_therapist_ids(value, number_of_people):
+        """One id for a single guest, or up to one distinct id per guest for a group."""
+        items = value if isinstance(value, list) else [value]
+        ids = []
+        for item in items:
+            if type(item) not in (int, str) or not str(item).isdigit() or int(item) <= 0:
+                raise ValidationError('Invalid therapist ID')
+            ids.append(int(item))
+        if not ids or len(set(ids)) != len(ids):
+            raise ValidationError('Therapist IDs must be distinct')
+        if len(ids) > number_of_people:
+            raise ValidationError('Choose at most one therapist per guest')
+        return ids
+
+    @staticmethod
+    def _parse_bed_ids(value, number_of_people):
+        if value is None:
+            return []
+        if (not isinstance(value, list) or any(type(item) is not int or item <= 0 for item in value)
+                or len(set(value)) != len(value) or len(value) > number_of_people):
+            raise ValidationError('bedIds must be distinct bed IDs, at most one per guest')
+        return value
+
+    @staticmethod
+    def _pick_beds(shop_id, date, start_time, end_time, count, exclude_booking_id=None, preferred_ids=None):
+        """One free bed per guest, honouring chosen beds first; shops without beds do not enforce the limit."""
+        active = BedService.active_beds(shop_id)
+        if not active:
+            if preferred_ids:
+                raise ValidationError('This branch has no beds to choose from')
+            return [None] * count
+        if preferred_ids and not set(preferred_ids) <= {bed.id for bed in active}:
+            raise ValidationError('Chosen bed is not available at this branch')
+        free = BedService.free_beds(shop_id, date, start_time, end_time, exclude_booking_id, beds=active)
+        if len(free) < count:
+            raise BusinessRuleViolation('NO_BED_AVAILABLE', f'Need {count} beds, only {len(free)} available')
+        free_by_id = {bed.id: bed for bed in free}
+        chosen = []
+        for bed_id in preferred_ids or []:
+            if bed_id not in free_by_id:
+                raise BusinessRuleViolation('NO_BED_AVAILABLE', 'The chosen bed is no longer free at this time')
+            chosen.append(free_by_id[bed_id])
+        chosen += [bed for bed in free if bed.id not in {c.id for c in chosen}][:count - len(chosen)]
+        return chosen
+
+    @staticmethod
+    def _busy_details(shop_id, booking_date, start_time, duration, number_of_people, pref_type, pref_value, course_ids):
+        """Nearest free slots to offer when the requested one is taken; best effort only."""
+        try:
+            return {'suggestedSlots': SlotService.suggest_slots(
+                shop_id,
+                booking_date.isoformat(),
+                start_time.strftime('%H:%M'),
+                duration,
+                number_of_people,
+                gender=pref_value if pref_type == 'gender' and number_of_people == 1 else None,
+                therapist_ids=list(pref_value) if pref_type == 'specific' and isinstance(pref_value, list) else None,
+                course_ids=','.join(str(course_id) for course_id in sorted(course_ids)) or None,
+            )}
+        except Exception:
+            return None
 
     @staticmethod
     def _validate_course_selection(data, shop_id, number_of_people, duration):
@@ -623,6 +704,10 @@ class BookingService:
                 raise BusinessRuleViolation('SLOT_UNAVAILABLE',
                     'Requested therapist is no longer available at this time')
 
+            beds = BookingService._pick_beds(
+                booking.shop_id, booking_date, start_time, end_time, len(chosen), exclude_booking_id=booking.id
+            )
+
             booking.booking_date = booking_date
             booking.start_time = start_time
             booking.end_time = end_time
@@ -634,13 +719,15 @@ class BookingService:
                 booking.addons = [BookingAddon(person_index=a['personIndex'], course_id=a['courseId'])
                                   for a in addon_data]
             existing_assignments = {bt.person_index: bt for bt in booking.booking_therapists}
-            for person_index, therapist in enumerate(chosen, start=1):
+            for (person_index, therapist), bed in zip(enumerate(chosen, start=1), beds):
                 assignment = existing_assignments.pop(person_index, None)
                 if assignment:
                     assignment.therapist_id = therapist.id
+                    assignment.bed_id = bed.id if bed else None
                 else:
                     booking.booking_therapists.append(BookingTherapist(
-                        person_index=person_index, therapist_id=therapist.id
+                        person_index=person_index, therapist_id=therapist.id,
+                        bed_id=bed.id if bed else None,
                     ))
             for assignment in existing_assignments.values():
                 booking.booking_therapists.remove(assignment)
@@ -768,6 +855,8 @@ class BookingService:
                 'personIndex': bt.person_index,
                 'therapistId': bt.therapist.id,
                 'therapistName': bt.therapist.name,
+                'bedId': bt.bed_id,
+                'bedName': bt.bed.name if bt.bed else None,
             })
         if therapist_assignments:
             result['therapistAssignments'] = therapist_assignments

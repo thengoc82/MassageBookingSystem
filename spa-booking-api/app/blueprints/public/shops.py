@@ -8,15 +8,7 @@ from app.utils.errors import ResourceNotFound
 def get_shops():
     shops = Shop.query.filter_by(status='Open').all()
 
-    data = [{
-        'shopId': shop.id,
-        'shopName': shop.name,
-        'address': shop.address,
-        'phoneNumber': shop.phone_number,
-        'status': shop.status,
-        'openTime': shop.open_time.strftime('%H:%M'),
-        'closeTime': shop.close_time.strftime('%H:%M')
-    } for shop in shops]
+    data = [shop.to_dict() for shop in shops]
 
     return success_response(data)
 
@@ -27,14 +19,4 @@ def get_shop(shop_id):
     if not shop:
         raise ResourceNotFound('Shop')
 
-    data = {
-        'shopId': shop.id,
-        'shopName': shop.name,
-        'address': shop.address,
-        'phoneNumber': shop.phone_number,
-        'status': shop.status,
-        'openTime': shop.open_time.strftime('%H:%M'),
-        'closeTime': shop.close_time.strftime('%H:%M')
-    }
-
-    return success_response(data)
+    return success_response(shop.to_dict())

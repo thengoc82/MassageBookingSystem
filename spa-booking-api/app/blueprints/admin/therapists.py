@@ -5,8 +5,50 @@ from app.models.course import Course
 from app.models.therapist import Therapist
 from app.utils import success_response
 from app.utils.decorators import role_required
+from app.services.booking_access import canonical_phone
 from app.utils.errors import ResourceNotFound, ValidationError
 from flask import request
+
+
+def _admin_dict(t):
+    return {
+        **t.to_public_dict(),
+        'phoneNumber': t.phone_number,
+        'employeeCode': t.employee_code,
+        'username': t.username,
+        'status': t.status,
+        'shopId': t.shop_id,
+        'courseIds': [course.id for course in t.qualified_courses],
+    }
+
+
+def _apply_profile(therapist, data):
+    if 'phoneNumber' in data:
+        raw = data['phoneNumber']
+        phone = canonical_phone(raw) if raw else None
+        if phone and Therapist.query.filter(Therapist.phone_number == phone, Therapist.id != therapist.id).first():
+            raise ValidationError('phoneNumber is already in use')
+        therapist.phone_number = phone
+    if 'employeeCode' in data:
+        code = (data['employeeCode'] or '').strip() or None
+        if code and Therapist.query.filter(Therapist.employee_code == code, Therapist.id != therapist.id).first():
+            raise ValidationError('employeeCode is already in use')
+        therapist.employee_code = code
+    for key, attribute, limit in (('photoUrl', 'photo_url', 255), ('languages', 'languages', 200), ('specialties', 'specialties', 500)):
+        if key in data:
+            value = data[key]
+            if value is not None and (not isinstance(value, str) or len(value) > limit):
+                raise ValidationError(f'{key} must be text up to {limit} characters')
+            setattr(therapist, attribute, value or None)
+    if 'bio' in data:
+        if data['bio'] is not None and not isinstance(data['bio'], str):
+            raise ValidationError('bio must be text')
+        therapist.bio = data['bio'] or None
+    if 'experienceYears' in data:
+        years = data['experienceYears']
+        if years is not None and (type(years) is not int or years < 0):
+            raise ValidationError('experienceYears must be a nonnegative integer')
+        therapist.experience_years = years
 
 
 @admin_bp.route('/shops/<int:shop_id>/therapists', methods=['GET'])
@@ -25,18 +67,7 @@ def get_therapists(shop_id):
 
     therapists = query.all()
 
-    data = [{
-        'therapistId': t.id,
-        'name': t.name,
-        'gender': t.gender,
-        'phoneNumber': t.phone_number,
-        'status': t.status,
-        'courseIds': [course.id for course in t.qualified_courses],
-        'experienceYears': t.experience_years,
-        'specialties': t.specialties,
-    } for t in therapists]
-
-    return success_response(data)
+    return success_response([_admin_dict(t) for t in therapists])
 
 @admin_bp.route('/shops/<int:shop_id>/therapists', methods=['POST'])
 @role_required('admin')
@@ -65,18 +96,13 @@ def create_therapist(shop_id):
     courses = Course.query.filter_by(shop_id=shop_id, status='active').all()
     if course_ids is not None and (len(set(course_ids)) != len(course_ids) or not set(course_ids).issubset({course.id for course in courses})):
         raise ValidationError('courseIds must refer to active courses at this shop')
-    experience = data.get('experienceYears')
-    if experience is not None and (type(experience) is not int or experience < 0):
-        raise ValidationError('experienceYears must be a nonnegative integer')
     therapist = Therapist(
         shop_id=shop_id,
         name=data['name'],
         gender=data['gender'],
-        phone_number=data.get('phoneNumber'),
         username=data['username'],
-        experience_years=experience,
-        specialties=data.get('specialties'),
     )
+    _apply_profile(therapist, data)
     therapist.qualified_courses = [course for course in courses if course_ids is None or course.id in course_ids]
     therapist.set_password(data['password'])
 
@@ -88,6 +114,32 @@ def create_therapist(shop_id):
         message='Therapist created',
         status_code=201
     )
+
+
+@admin_bp.route('/therapists/<int:therapist_id>', methods=['PATCH'])
+@role_required('admin')
+def update_therapist(therapist_id):
+    therapist = Therapist.query.get(therapist_id)
+    if not therapist:
+        raise ResourceNotFound('Therapist')
+    data = request.get_json() or {}
+    if 'name' in data:
+        if not data['name']:
+            raise ValidationError('name cannot be empty')
+        therapist.name = data['name']
+    if 'gender' in data:
+        if data['gender'] not in ['Male', 'Female']:
+            raise ValidationError('gender must be Male or Female')
+        therapist.gender = data['gender']
+    if 'status' in data:
+        if data['status'] not in ['active', 'inactive']:
+            raise ValidationError('status must be active or inactive')
+        therapist.status = data['status']
+    if data.get('password'):
+        therapist.set_password(data['password'])
+    _apply_profile(therapist, data)
+    db.session.commit()
+    return success_response(_admin_dict(therapist), message='Therapist updated')
 
 
 @admin_bp.route('/shops/<int:shop_id>/therapists/<int:therapist_id>/qualifications', methods=['PUT'])

@@ -258,6 +258,7 @@ VI_REPLIES.update({
     "Which of those available times works for you?": "Giờ trống nào phù hợp với bạn?",
     "Which shop do you mean? Available shops: ": "Bạn muốn chọn chi nhánh nào? Các chi nhánh hiện có: ",
     "Your selected courses total ": "Tổng thời lượng dịch vụ đã chọn là ",
+    "Nearest available times: ": "Các giờ trống gần nhất: ",
 })
 
 

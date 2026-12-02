@@ -95,3 +95,34 @@ it("reuses the tab session after the chat hook remounts", async () => {
     window.sessionStorage.clear();
   }
 });
+
+it("offers the server's nearest free slots and books the chosen one", async () => {
+  const fetchMock = jest.fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        success: true, session_id: "s1", message: "10:00 is unavailable.",
+        phase: "searching_slots",
+        data: { suggestions: [
+          { date: "2026-12-05", startTime: "14:30", endTime: "15:30", therapists: ["Tanaka Yuki"] },
+        ] },
+      }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ success: true, session_id: "s1", message: "Confirm?", phase: "searching_slots" }),
+    });
+  const originalFetch = global.fetch;
+  global.fetch = fetchMock as typeof fetch;
+  try {
+    const { result } = renderHook(() => useChat(null));
+    await act(async () => { await result.current.sendMessage("Book at 10:00"); });
+    expect(result.current.suggestions).toHaveLength(1);
+
+    await act(async () => { result.current.chooseSuggestion(result.current.suggestions[0]); });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).message).toBe("Book 14:30 on 2026-12-05");
+    expect(result.current.suggestions).toEqual([]);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});

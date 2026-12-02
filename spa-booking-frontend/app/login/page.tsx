@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { login } from '@/lib/api';
 
+const inputClass = 'w-full rounded-xl border border-line bg-white px-4 py-3 text-sm text-espresso placeholder:text-ink-soft/60';
+
 export default function LoginPage() {
   const { t } = useLocale();
   const router = useRouter();
@@ -33,41 +35,44 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-[80vh] flex items-center justify-center bg-gray-50">
-      <div className="bg-white rounded-xl shadow-lg border border-gray-200 p-8 w-full max-w-md">
-        <h1 className="text-2xl font-bold text-gray-900 mb-6 text-center">{t("Login")}</h1>
+    <div className="flex min-h-[80vh] items-center justify-center bg-cream px-4 py-12">
+      <div className="w-full max-w-md rounded-3xl border border-line bg-ivory p-8 shadow-sm sm:p-10">
+        <p className="text-center text-xs font-medium uppercase tracking-[0.25em] text-bronze">{t("Massage Booking App")}</p>
+        <h1 className="mb-8 mt-2 text-center font-display text-3xl font-semibold text-espresso">{t("Login")}</h1>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-5">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">{t("Username")}</label>
+            <label htmlFor="login-username" className="mb-1.5 block text-sm font-medium text-espresso">{t("Username")}</label>
             <input
+              id="login-username"
               type="text"
               value={username}
               onChange={e => setUsername(e.target.value)}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900"
+              className={inputClass}
               placeholder={t("Enter username")}
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">{t("Password")}</label>
+            <label htmlFor="login-password" className="mb-1.5 block text-sm font-medium text-espresso">{t("Password")}</label>
             <input
+              id="login-password"
               type="password"
               value={password}
               onChange={e => setPassword(e.target.value)}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900"
+              className={inputClass}
               placeholder={t("Enter password")}
             />
           </div>
 
           {error && (
-            <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">{t(error)}</div>
+            <div role="alert" className="rounded-xl border border-booked/30 bg-booked-soft p-3 text-sm text-booked-deep">{t(error)}</div>
           )}
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-[#1F2B2A] text-white py-2.5 rounded-lg font-medium hover:bg-[#1a2a6b] disabled:bg-gray-300 transition"
+            className="w-full rounded-full bg-bronze py-3 text-sm font-semibold text-white transition-colors hover:bg-bronze-deep disabled:bg-off disabled:text-ink-soft"
           >
             {t(loading ? 'Logging in...' : 'Login')}
           </button>

@@ -4,8 +4,11 @@ import { useLocale } from "@/contexts/LocaleContext";
 import { use, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, clearCustomerBookingAccess } from '@/lib/api';
+import { statusBadgeClass } from '@/lib/bookingStatus';
 import BookingEditForm from '@/components/booking/BookingEditForm';
 import type { Booking, BookingServiceDetail } from '@/types';
+
+const cardClass = 'rounded-3xl border border-line bg-ivory p-6 shadow-sm';
 
 function formatTime(t: string) {
   const [h, m] = t.split(':').map(Number);
@@ -14,28 +17,18 @@ function formatTime(t: string) {
   return `${hour}:${String(m).padStart(2, '0')} ${ampm}`;
 }
 
-function getStatusColor(status: string) {
-  switch (status) {
-    case 'Booked': return 'bg-celadon-soft text-[#1F4A41]';
-    case 'CheckedIn': return 'bg-green-100 text-green-800';
-    case 'CheckedOut': return 'bg-gray-100 text-gray-800';
-    case 'Cancelled': return 'bg-red-100 text-red-800';
-    default: return 'bg-gray-100 text-gray-800';
-  }
-}
-
 function DetailRow({ label, value }: { label: string; value: string | string[] | number | null | undefined }) {
   if (!value) return null;
   return (
     <div className="flex gap-4 py-1.5">
-      <span className="w-36 shrink-0 text-sm text-gray-500">{label}</span>
-      <span className="text-sm font-medium text-gray-900">{Array.isArray(value) ? value.join(', ') : value}</span>
+      <span className="w-36 shrink-0 text-sm text-ink-soft">{label}</span>
+      <span className="text-sm font-medium text-espresso">{Array.isArray(value) ? value.join(', ') : value}</span>
     </div>
   );
 }
 
 function SectionHeader({ title }: { title: string }) {
-  return <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">{title}</h3>;
+  return <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-bronze">{title}</h3>;
 }
 
 export default function BookingDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -113,18 +106,18 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-white flex items-center justify-center">
-        <div className="text-gray-400">{t("Loading...")}</div>
+      <div className="flex min-h-screen items-center justify-center bg-cream">
+        <div className="text-ink-soft">{t("Loading...")}</div>
       </div>
     );
   }
 
   if (error || !booking) {
     return (
-      <div className="min-h-screen bg-white py-8">
-        <div className="container mx-auto px-4 max-w-2xl">
-          <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700 text-sm">{t(error || 'Booking not found')}</div>
-          <button onClick={() => customerView ? router.push('/my-bookings') : router.back()} className="mt-4 text-sm text-celadon-deep hover:underline">{t(customerView ? 'Verify phone or return to My Bookings' : 'Go back')}</button>
+      <div className="min-h-screen bg-cream py-10">
+        <div className="container mx-auto max-w-2xl px-4">
+          <div role="alert" className="rounded-2xl border border-booked/30 bg-booked-soft p-4 text-sm text-booked-deep">{t(error || 'Booking not found')}</div>
+          <button onClick={() => customerView ? router.push('/my-bookings') : router.back()} className="mt-4 text-sm font-medium text-bronze-deep underline underline-offset-4">{t(customerView ? 'Verify phone or return to My Bookings' : 'Go back')}</button>
         </div>
       </div>
     );
@@ -133,31 +126,33 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
   const prefs = booking.preferences as Record<string, string | string[] | number | undefined> | undefined;
   const services = booking.services as BookingServiceDetail[] | undefined;
   const addons = booking.addOns as BookingServiceDetail[] | undefined;
+  const assignments = booking.therapistAssignments || [];
+  const singleBed = assignments.length === 1 ? assignments[0].bedName : null;
 
   return (
-    <div className="min-h-screen bg-[#F5F7FA] py-8">
-      <div className="container mx-auto px-4 max-w-2xl space-y-4">
+    <div className="min-h-screen bg-cream py-10">
+      <div className="container mx-auto max-w-2xl space-y-5 px-4">
 
-        <button onClick={() => customerView ? router.push('/my-bookings') : router.back()} className="text-sm text-celadon-deep hover:underline flex items-center gap-1">
+        <button onClick={() => customerView ? router.push('/my-bookings') : router.back()} className="flex items-center gap-1 text-sm font-medium text-bronze-deep hover:underline">
           &larr; {t('Back')}
         </button>
 
-        {notice && <p role="status" className="rounded-lg bg-celadon-soft p-3 text-sm text-gray-900">{t(notice)}</p>}
+        {notice && <p role="status" className="rounded-2xl bg-bronze-soft p-3 text-sm text-espresso">{t(notice)}</p>}
 
         {/* Header */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-          <div className="flex justify-between items-start mb-4">
+        <div className={cardClass}>
+          <div className="mb-4 flex items-start justify-between gap-3">
             <div>
-              <h1 className="text-xl font-bold text-gray-900">{booking.bookingCode}</h1>
-              <p className="text-sm text-gray-500 mt-0.5">{booking.shopName}</p>
+              <h1 className="font-display text-2xl font-semibold text-espresso">{booking.bookingCode}</h1>
+              <p className="mt-0.5 text-sm text-ink-soft">{booking.shopName}</p>
             </div>
-            <span className={`px-3 py-1 rounded-full text-xs font-medium ${getStatusColor(booking.status)}`}>
+            <span className={`rounded-full px-3 py-1 text-xs font-medium ${statusBadgeClass(booking.status)}`}>
               {t(booking.status)}
             </span>
           </div>
-          {customerView && booking.status === 'Booked' && <div className="flex gap-3 border-t border-gray-200 pt-4">
-            <button type="button" onClick={() => { setEditing(true); setNotice(''); }} className="rounded-lg bg-celadon px-4 py-2 text-sm font-semibold text-white">{t("Edit booking")}</button>
-            <button type="button" onClick={() => void cancelBooking()} disabled={cancelling} className="rounded-lg border border-red-600 px-4 py-2 text-sm font-semibold text-red-700 disabled:opacity-50">{t(cancelling ? 'Cancelling...' : 'Cancel booking')}</button>
+          {customerView && booking.status === 'Booked' && <div className="flex gap-3 border-t border-line pt-4">
+            <button type="button" onClick={() => { setEditing(true); setNotice(''); }} className="rounded-full bg-bronze px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-bronze-deep">{t("Edit booking")}</button>
+            <button type="button" onClick={() => void cancelBooking()} disabled={cancelling} className="rounded-full border border-booked px-5 py-2 text-sm font-semibold text-booked-deep transition-colors hover:bg-booked-soft disabled:opacity-50">{t(cancelling ? 'Cancelling...' : 'Cancel booking')}</button>
           </div>}
         </div>
 
@@ -168,38 +163,38 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
           onClose={() => setEditing(false)} />}
 
         {/* Date & Time */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+        <div className={cardClass}>
           <SectionHeader title={t("Date & Time")} />
           <DetailRow label={t("Date")} value={booking.bookingDate} />
           <DetailRow label={t("Time")} value={`${formatTime(booking.startTime)} - ${formatTime(booking.endTime)}`} />
           <DetailRow label={t("Guests")} value={booking.numberOfPeople} />
-          {booking.therapistAssignments && booking.therapistAssignments.length > 1 ? (
+          {assignments.length > 1 ? (
             <div className="flex gap-4 py-1.5">
-              <span className="w-36 shrink-0 text-sm text-gray-500">{t("Therapists")}</span>
-              <div className="text-sm font-medium text-gray-900 space-y-0.5">
-                {booking.therapistAssignments
+              <span className="w-36 shrink-0 text-sm text-ink-soft">{t("Therapists")}</span>
+              <div className="space-y-0.5 text-sm font-medium text-espresso">
+                {assignments
                   .slice().sort((a, b) => a.personIndex - b.personIndex)
                   .map(ta => (
                     <div key={ta.therapistId}>
-                      {t("Person")} {ta.personIndex}: {ta.therapistName}
+                      {t("Person")} {ta.personIndex}: {ta.therapistName}{ta.bedName ? ` · ${ta.bedName}` : ''}
                     </div>
                   ))}
               </div>
             </div>
           ) : (
-            <DetailRow label={t("Therapist")} value={booking.therapistName} />
+            <DetailRow label={t("Therapist")} value={booking.therapistName ? `${booking.therapistName}${singleBed ? ` · ${singleBed}` : ''}` : booking.therapistName} />
           )}
         </div>
 
         {/* Services */}
         {services && services.length > 0 && (
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+          <div className={cardClass}>
             <SectionHeader title={t("Services")} />
             <div className="space-y-1.5">
               {services.map((s, i) => (
                 <div key={i} className="flex justify-between text-sm">
-                  <span className="text-gray-700">{s.courseName || t('Service #{id}', { id: s.courseId })}</span>
-                  <span className="text-gray-400 text-xs">{t("Person")} {s.personIndex}</span>
+                  <span className="text-espresso">{s.courseName || t('Service #{id}', { id: s.courseId })}</span>
+                  <span className="text-xs text-ink-soft">{t("Person")} {s.personIndex}</span>
                 </div>
               ))}
             </div>
@@ -208,13 +203,13 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
 
         {/* Addons */}
         {addons && addons.length > 0 && (
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+          <div className={cardClass}>
             <SectionHeader title={t("Add-ons")} />
             <div className="space-y-1.5">
               {addons.map((a, i) => (
                 <div key={i} className="flex justify-between text-sm">
-                  <span className="text-gray-700">{a.courseName || t('Addon #{id}', { id: a.courseId })}</span>
-                  <span className="text-gray-400 text-xs">{t("Person")} {a.personIndex}</span>
+                  <span className="text-espresso">{a.courseName || t('Addon #{id}', { id: a.courseId })}</span>
+                  <span className="text-xs text-ink-soft">{t("Person")} {a.personIndex}</span>
                 </div>
               ))}
             </div>
@@ -223,7 +218,7 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
 
         {/* Preferences */}
         {prefs && Object.keys(prefs).length > 0 && (
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+          <div className={cardClass}>
             <SectionHeader title={t("Preferences")} />
 
             {prefs.customerName && <DetailRow label={t("Customer")} value={prefs.customerName} />}

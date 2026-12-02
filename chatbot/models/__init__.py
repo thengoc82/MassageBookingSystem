@@ -90,6 +90,39 @@ class SearchBookingSlotsRequest(BaseModel):
     accessToken: str = Field(min_length=1, repr=False)
 
 
+# SuggestSlots
+class SuggestSlotsRequest(BaseModel):
+    shopId: int
+    date: date
+    startTime: time
+    duration: int = Field(ge=1)
+    numberOfPeople: int = Field(default=1, ge=1)
+    gender: str | None = Field(default=None, pattern="^(Male|Female)$")
+    therapistId: int | None = None
+    courseIds: str | None = None
+    limit: int = Field(default=3, ge=1, le=10)
+    searchDays: int = Field(default=3, ge=1, le=14)
+
+
+class SuggestedTherapist(BaseModel):
+    therapistId: int
+    name: str
+
+
+class SuggestedSlot(BaseModel):
+    date: date
+    startTime: time
+    endTime: time
+    availableCapacity: int
+    availableTherapists: list[SuggestedTherapist] = Field(default_factory=list)
+
+
+class SuggestSlotsResponse(BaseModel):
+    success: bool
+    data: list[SuggestedSlot]
+    message: str
+
+
 # GetTherapists
 class GetTherapistsRequest(BaseModel):
     shopId: int

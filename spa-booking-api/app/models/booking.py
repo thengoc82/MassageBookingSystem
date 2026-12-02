@@ -92,9 +92,11 @@ class BookingTherapist(db.Model):
     booking_id = db.Column(db.Integer, db.ForeignKey('bookings.id', ondelete='CASCADE'), nullable=False, index=True)
     person_index = db.Column(db.Integer, nullable=False)
     therapist_id = db.Column(db.Integer, db.ForeignKey('therapists.id', ondelete='CASCADE'), nullable=False, index=True)
+    bed_id = db.Column(db.Integer, db.ForeignKey('beds.id', ondelete='SET NULL'), nullable=True, index=True)
 
     booking = db.relationship('Booking', back_populates='booking_therapists')
     therapist = db.relationship('Therapist')
+    bed = db.relationship('Bed')
 
     __table_args__ = (
         db.UniqueConstraint('booking_id', 'person_index', name='uq_booking_person'),

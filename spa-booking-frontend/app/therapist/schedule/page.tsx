@@ -5,11 +5,15 @@ import { useState } from 'react';
 import RequireAuth from '@/components/RequireAuth';
 import TherapistSidebar from '@/components/TherapistSidebar';
 import { api } from '@/lib/api';
+import { localDateStr } from '@/lib/dates';
+import { statusBadgeClass } from '@/lib/bookingStatus';
+
+const inputClass = 'w-full rounded-xl border border-line bg-white px-4 py-2.5 text-sm text-espresso';
 
 function TherapistSchedule() {
   const { t } = useLocale();
-  const [dateFrom, setDateFrom] = useState(new Date().toISOString().slice(0, 10));
-  const [dateTo, setDateTo] = useState(new Date().toISOString().slice(0, 10));
+  const [dateFrom, setDateFrom] = useState(localDateStr());
+  const [dateTo, setDateTo] = useState(localDateStr());
   const [schedule, setSchedule] = useState<any[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
@@ -26,31 +30,33 @@ function TherapistSchedule() {
   return (
     <div className="flex">
       <TherapistSidebar />
-      <main className="flex-1 p-8">
-        <h1 className="text-3xl font-bold text-gray-900 mb-6">{t("My Schedule")}</h1>
+      <main className="flex-1 bg-cream p-6 sm:p-10">
+        <h1 className="mb-8 font-display text-3xl font-semibold text-espresso">{t("My Schedule")}</h1>
 
-        <div className="bg-white rounded-xl shadow border border-gray-200 p-6 mb-6 grid md:grid-cols-3 gap-4 items-end">
+        <div className="mb-8 grid items-end gap-4 rounded-3xl border border-line bg-ivory p-6 shadow-sm md:grid-cols-3">
           <div>
-            <label className="text-sm text-gray-600 block mb-1">{t("From")}</label>
-            <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className="border rounded-lg px-3 py-2 text-sm w-full" />
+            <label htmlFor="schedule-from" className="mb-1.5 block text-sm font-medium text-espresso">{t("From")}</label>
+            <input id="schedule-from" type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className={inputClass} />
           </div>
           <div>
-            <label className="text-sm text-gray-600 block mb-1">To</label>
-            <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className="border rounded-lg px-3 py-2 text-sm w-full" />
+            <label htmlFor="schedule-to" className="mb-1.5 block text-sm font-medium text-espresso">{t("To")}</label>
+            <input id="schedule-to" type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className={inputClass} />
           </div>
-          <button onClick={load} className="bg-[#1F2B2A] text-white py-2.5 rounded-lg hover:bg-[#1a2a6b]">{t("View Schedule")}</button>
+          <button onClick={load} className="rounded-full bg-bronze py-3 text-sm font-semibold text-white transition-colors hover:bg-bronze-deep">{t("View Schedule")}</button>
         </div>
 
-        {error && <div className="bg-red-50 border border-red-200 text-red-700 p-3 rounded mb-4 text-sm">{t(error)}</div>}
+        {error && <div role="alert" className="mb-4 rounded-2xl border border-booked/30 bg-booked-soft p-3 text-sm text-booked-deep">{t(error)}</div>}
 
         {loaded && (
-          schedule.length === 0 ? <div className="text-gray-500">{t("No bookings in this range.")}</div> : (
-            <div className="space-y-2">
+          schedule.length === 0 ? <div className="rounded-3xl border border-line bg-ivory p-8 text-center text-ink-soft">{t("No bookings in this range.")}</div> : (
+            <div className="space-y-3">
               {schedule.map((b: any, i: number) => (
-                <div key={i} className="bg-white rounded-lg shadow border border-gray-200 p-4">
-                  <div className="font-semibold text-gray-900">{b.date} · {b.startTime}–{b.endTime}</div>
-                  <div className="text-sm text-gray-600">#{b.bookingCode} · {b.customerPhone}</div>
-                  <div className="text-xs text-gray-400">{t(b.status)}</div>
+                <div key={i} className="rounded-3xl border border-line bg-ivory p-5 shadow-sm">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="font-display text-lg font-semibold text-espresso">{b.date} · {b.startTime}–{b.endTime}</div>
+                    <span className={`rounded-full px-3 py-1 text-xs font-medium ${statusBadgeClass(b.status)}`}>{t(b.status)}</span>
+                  </div>
+                  <div className="mt-1 text-sm text-ink-soft">#{b.bookingCode} · {b.customerPhone}</div>
                 </div>
               ))}
             </div>

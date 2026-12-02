@@ -22,15 +22,7 @@ def get_shops():
     total = query.count()
     shops = query.offset((page - 1) * size).limit(size).all()
 
-    data = [{
-        'shopId': shop.id,
-        'shopName': shop.name,
-        'address': shop.address,
-        'phoneNumber': shop.phone_number,
-        'status': shop.status,
-        'openTime': shop.open_time.strftime('%H:%M'),
-        'closeTime': shop.close_time.strftime('%H:%M')
-    } for shop in shops]
+    data = [shop.to_dict() for shop in shops]
 
     return paginated_response(data, page, size, total)
 
@@ -53,7 +45,9 @@ def create_shop():
         address=data['address'],
         phone_number=data['phoneNumber'],
         open_time=data.get('openTime', '08:00'),
-        close_time=data.get('closeTime', '21:00')
+        close_time=data.get('closeTime', '21:00'),
+        image_url=data.get('imageUrl'),
+        description=data.get('description')
     )
 
     db.session.add(shop)
@@ -69,17 +63,7 @@ def get_shop(shop_id):
     if not shop:
         raise ResourceNotFound('Shop')
 
-    data = {
-        'shopId': shop.id,
-        'shopName': shop.name,
-        'address': shop.address,
-        'phoneNumber': shop.phone_number,
-        'status': shop.status,
-        'openTime': shop.open_time.strftime('%H:%M'),
-        'closeTime': shop.close_time.strftime('%H:%M')
-    }
-
-    return success_response(data)
+    return success_response(shop.to_dict())
 
 @admin_bp.route('/shops/<int:shop_id>', methods=['PATCH'])
 @role_required('admin')
@@ -101,6 +85,10 @@ def update_shop(shop_id):
         shop.open_time = data['openTime']
     if 'closeTime' in data:
         shop.close_time = data['closeTime']
+    if 'imageUrl' in data:
+        shop.image_url = data['imageUrl'] or None
+    if 'description' in data:
+        shop.description = data['description'] or None
 
     db.session.commit()
 

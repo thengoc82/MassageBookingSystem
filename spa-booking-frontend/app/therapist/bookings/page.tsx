@@ -6,16 +6,7 @@ import { useRouter } from 'next/navigation';
 import RequireAuth from '@/components/RequireAuth';
 import TherapistSidebar from '@/components/TherapistSidebar';
 import { api } from '@/lib/api';
-
-function getStatusColor(status: string) {
-  switch (status) {
-    case 'Booked': return 'bg-celadon-soft text-[#1F4A41]';
-    case 'CheckedIn': return 'bg-green-100 text-green-800';
-    case 'CheckedOut': return 'bg-gray-100 text-gray-800';
-    case 'Cancelled': return 'bg-red-100 text-red-800';
-    default: return 'bg-gray-100 text-gray-800';
-  }
-}
+import { statusBadgeClass } from '@/lib/bookingStatus';
 
 function TherapistBookings() {
   const { t } = useLocale();
@@ -44,27 +35,27 @@ function TherapistBookings() {
   return (
     <div className="flex">
       <TherapistSidebar />
-      <main className="flex-1 p-8">
-        <h1 className="text-3xl font-bold text-gray-900 mb-6">{t("My Bookings")}</h1>
-        {error && <div className="bg-red-50 border border-red-200 text-red-700 p-3 rounded mb-4 text-sm">{t(error)}</div>}
+      <main className="flex-1 bg-cream p-6 sm:p-10">
+        <h1 className="mb-8 font-display text-3xl font-semibold text-espresso">{t("My Bookings")}</h1>
+        {error && <div role="alert" className="mb-4 rounded-2xl border border-booked/30 bg-booked-soft p-3 text-sm text-booked-deep">{t(error)}</div>}
 
-        {loading ? <div className="text-gray-400">{t("Loading...")}</div> : bookings.length === 0 ? (
-          <div className="text-gray-500">{t("No bookings assigned.")}</div>
+        {loading ? <div className="text-ink-soft">{t("Loading...")}</div> : bookings.length === 0 ? (
+          <div className="rounded-3xl border border-line bg-ivory p-8 text-center text-ink-soft">{t("No bookings assigned.")}</div>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-4">
             {bookings.map(b => (
-              <div key={b.bookingId} className="bg-white rounded-lg shadow border border-gray-200 p-4 flex items-center justify-between">
-                <div className="flex-1 cursor-pointer" onClick={() => router.push(`/bookings/${b.bookingId}`)}>
-                  <div className="font-semibold text-gray-900">#{b.bookingCode}</div>
-                  <div className="text-sm text-gray-600">{b.bookingDate} · {b.startTime}–{b.endTime} · {b.phoneNumber}</div>
+              <div key={b.bookingId} className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-line bg-ivory p-5 shadow-sm">
+                <div className="min-w-0 flex-1 cursor-pointer" onClick={() => router.push(`/bookings/${b.bookingId}`)}>
+                  <div className="font-display text-lg font-semibold text-espresso">#{b.bookingCode}</div>
+                  <div className="text-sm text-ink-soft">{b.bookingDate} · {b.startTime}–{b.endTime} · {b.phoneNumber}</div>
                 </div>
-                <span className={`px-3 py-1 rounded-full text-xs mr-3 ${getStatusColor(b.status)}`}>{t(b.status)}</span>
+                <span className={`rounded-full px-3 py-1 text-xs font-medium ${statusBadgeClass(b.status)}`}>{t(b.status)}</span>
                 <div className="flex gap-2">
                   {b.status === 'Booked' && (
-                    <button onClick={() => handleAction(b.bookingId, 'checkin')} className="px-3 py-1.5 text-xs bg-celadon text-white rounded hover:bg-celadon-deep">{t("Start")}</button>
+                    <button onClick={() => handleAction(b.bookingId, 'checkin')} className="rounded-full bg-bronze px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-bronze-deep">{t("Start")}</button>
                   )}
                   {b.status === 'CheckedIn' && (
-                    <button onClick={() => handleAction(b.bookingId, 'checkout')} className="px-3 py-1.5 text-xs bg-celadon text-white rounded hover:bg-celadon-deep">{t("Complete")}</button>
+                    <button onClick={() => handleAction(b.bookingId, 'checkout')} className="rounded-full bg-bronze px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-bronze-deep">{t("Complete")}</button>
                   )}
                 </div>
               </div>

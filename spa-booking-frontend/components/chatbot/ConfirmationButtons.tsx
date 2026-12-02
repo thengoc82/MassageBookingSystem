@@ -30,7 +30,7 @@ export default function ConfirmationButtons({
         onClick={onConfirm}
         disabled={disabled}
         aria-label={t("Confirm")}
-        className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-celadon px-4 text-sm font-semibold text-white transition-colors hover:bg-celadon-deep disabled:cursor-not-allowed disabled:bg-[#B8C4C0]"
+        className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-bronze px-4 text-sm font-semibold text-white transition-colors hover:bg-bronze-deep disabled:cursor-not-allowed disabled:bg-line disabled:text-ink-soft"
       >
         <Check size={16} aria-hidden="true" />
         {t("Confirm")}</button>
@@ -39,7 +39,7 @@ export default function ConfirmationButtons({
         onClick={onCancel}
         disabled={disabled}
         aria-label={t("Cancel")}
-        className="flex h-11 flex-1 items-center justify-center rounded-[10px] border border-celadon px-4 text-sm font-semibold text-celadon-deep transition-colors hover:bg-celadon-soft disabled:cursor-not-allowed disabled:border-[#B8C4C0] disabled:text-[#8A9A96] disabled:hover:bg-transparent"
+        className="flex h-11 flex-1 items-center justify-center rounded-[10px] border border-bronze px-4 text-sm font-semibold text-bronze-deep transition-colors hover:bg-bronze-soft disabled:cursor-not-allowed disabled:border-line disabled:text-ink-soft disabled:hover:bg-transparent"
       >
         {t("Cancel")}</button>
     </div>

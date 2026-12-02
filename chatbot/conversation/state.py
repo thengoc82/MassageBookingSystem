@@ -102,6 +102,7 @@ class ConversationState(BaseModel):
     slot_confirmed: bool = False
     suggested_slot_times: list[str] = Field(default_factory=list)
     suggested_alternatives: list[BookingAlternative] = Field(default_factory=list)
+    suggested_slots: list[dict[str, Any]] = Field(default_factory=list)
     error_message: str | None = None
     step_count: int = 0
 
@@ -122,6 +123,7 @@ class ConversationState(BaseModel):
         self.slot_confirmed = False
         self.suggested_slot_times = []
         self.suggested_alternatives = []
+        self.suggested_slots = []
         self.last_tool_result = None
 
     def select_shop(self, shop_id: int, shop_name: str) -> None:
@@ -410,6 +412,7 @@ class ConversationManager:
         state.offered_slot_time = None
         state.slot_confirmed = False
         state.suggested_slot_times = []
+        state.suggested_slots = []
         state.error_message = None
         state.step_count = 0
         return state
