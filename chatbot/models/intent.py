@@ -18,6 +18,14 @@ class IntentType(str, Enum):
     CANCEL_BOOKING = "cancel_booking"
     MODIFY_BOOKING = "modify_booking"
     FAQ = "faq"
+    STORE_INQUIRY = "store_inquiry"
+    COURSE_INQUIRY = "course_inquiry"
+    STAFF_INQUIRY = "staff_inquiry"
+    STAFF_AVAILABILITY_INQUIRY = "staff_availability_inquiry"
+    SCHEDULE_INQUIRY = "schedule_inquiry"
+    BOOKING_INQUIRY = "booking_inquiry"
+    POLICY_FAQ = "policy_faq"
+    GENERAL_FAQ = "general_faq"
 
 
 class Intent(BaseModel):

@@ -74,11 +74,25 @@ class BookingAlternative(BaseModel):
     tradeoffs: list[str] = Field(default_factory=list)
 
 
+class InformationContext(BaseModel):
+    """Public inquiry references, independent of the booking draft."""
+
+    shop_id: int | None = None
+    course_id: int | None = None
+    course_name: str | None = None
+    therapist_id: int | None = None
+    date: str | None = None
+    faq_topic: str | None = None
+    last_kind: Literal["shop", "course", "therapist"] | None = None
+    last_ids: list[int] = Field(default_factory=list)
+
+
 class ConversationState(BaseModel):
     """Conversation state for deterministic flow."""
 
     phase: ConversationPhase = ConversationPhase.GREETING
     booking_context: BookingContext = Field(default_factory=BookingContext)
+    information_context: InformationContext = Field(default_factory=InformationContext)
     pending_action: PendingAction | None = None  # Updated to store structured PendingAction
     last_create_idempotency_key: str | None = None
     last_write_operation_id: str | None = None
@@ -441,6 +455,7 @@ class ConversationManager:
         """Reset conversation to greeting."""
         state.phase = ConversationPhase.GREETING
         state.booking_context = BookingContext()
+        state.information_context = InformationContext()
         state.pending_action = None
         state.last_create_idempotency_key = None
         state.last_write_operation_id = None

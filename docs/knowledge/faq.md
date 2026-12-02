@@ -27,6 +27,26 @@ Room type and couples facilities are not documented. A booking for two guests do
 
 A customer can access their own booking after phone-code verification. A booking can be changed or cancelled only while its status is Booked. The booking API makes the final decision when you submit a change or cancellation. A cancellation fee or notice-period policy is not documented; ask the shop for that policy.
 
+## What is the cancellation or refund policy?
+
+The system allows cancellation of a verified booking while its status is Booked. A cancellation deadline, fee, and refund policy have not been published in this knowledge base. Ask the branch directly before relying on a particular fee or refund outcome.
+
+## What payment methods do you accept?
+
+Accepted payment methods, including cash, cards, transfers, and online payment, have not been published in this knowledge base. The booking system does not process online payments. Ask the branch which payment methods it currently accepts.
+
+## What if I arrive late?
+
+A late-arrival grace period, shortened-treatment rule, and late fee have not been published. Contact the branch about your arrival time; the chatbot cannot promise that the appointment can be extended or moved.
+
+## Can I walk in without a reservation?
+
+A walk-in policy has not been published. Available online slots are provisional and do not establish walk-in capacity. Contact the branch before arriving without a reservation.
+
+## How should I prepare before a massage?
+
+No business-specific preparation instructions have been published. Ask the branch for instructions for your chosen service. For personal medical suitability or treatment advice, consult a qualified clinician.
+
 # Service questions
 
 ## What are main courses and add-ons?

@@ -66,13 +66,13 @@ export function StaffCard({ staff, onClose, onChoose, chooseLabel, profileHref }
   const languages = splitList(staff.languages);
 
   return (
-    <div className="relative w-full max-w-md overflow-hidden rounded-3xl border border-line bg-ivory shadow-xl">
+    <div className="relative w-full max-w-md overflow-hidden rounded-3xl border border-line bg-ivory shadow-xl" style={{ backgroundColor: 'var(--card-bg, #FFFCF7)' }}>
       {onClose && (
         <button type="button" onClick={onClose} aria-label={t('Close')} className="absolute right-3 top-3 z-10 rounded-full bg-ivory/90 p-1.5 text-ink-soft hover:text-espresso">
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
       )}
-      <div className="flex items-center gap-4 bg-bronze-soft p-6">
+      <div className="flex items-center gap-4 bg-bronze-soft p-6" style={{ backgroundColor: 'var(--color-bronze-soft, #F4E6D4)' }}>
         <StaffAvatar staff={staff} size={72} />
         <div>
           <h3 className="text-xl font-semibold text-espresso">{staff.name}</h3>
@@ -135,6 +135,7 @@ export function StaffProfileDialog({ staff, onClose, onChoose, chooseLabel, prof
       aria-modal="true"
       aria-label={t('Therapist profile')}
       className="fixed inset-0 z-50 flex items-center justify-center bg-espresso/60 p-4"
+      style={{ backgroundColor: 'rgba(43, 30, 22, 0.6)' }}
       onClick={onClose}
     >
       <div onClick={e => e.stopPropagation()} className="w-full max-w-md">

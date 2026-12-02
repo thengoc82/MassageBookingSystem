@@ -27,6 +27,7 @@ def get_courses(shop_id):
     data = [{
         'courseId': course.id,
         'courseName': course.name,
+        **({'description': course.description} if course.description else {}),
         'durations': course.get_durations(),
         'courseType': course.course_type,
         'status': course.status
@@ -59,10 +60,13 @@ def create_course(shop_id):
 
     if data.get('courseType') not in ['main', 'addon']:
         raise ValidationError('courseType must be main or addon')
+    if data.get('description') is not None and not isinstance(data['description'], str):
+        raise ValidationError('description must be text')
 
     course = Course(
         shop_id=shop_id,
         name=data['courseName'],
+        description=data.get('description'),
         course_type=data['courseType']
     )
     course.set_durations(durations)
@@ -73,6 +77,7 @@ def create_course(shop_id):
     return success_response({
         'courseId': course.id,
         'courseName': course.name,
+        **({'description': course.description} if course.description else {}),
         'durations': course.get_durations(),
         'courseType': course.course_type
     }, message='Course created', status_code=201)
@@ -89,6 +94,10 @@ def update_course(shop_id, course_id):
 
     if 'courseName' in data:
         course.name = data['courseName']
+    if 'description' in data:
+        if data['description'] is not None and not isinstance(data['description'], str):
+            raise ValidationError('description must be text')
+        course.description = data['description']
 
     if 'durations' in data:
         durations = data['durations']
@@ -114,6 +123,7 @@ def update_course(shop_id, course_id):
     return success_response({
         'courseId': course.id,
         'courseName': course.name,
+        **({'description': course.description} if course.description else {}),
         'durations': course.get_durations(),
         'courseType': course.course_type,
         'status': course.status

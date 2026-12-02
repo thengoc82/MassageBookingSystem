@@ -44,12 +44,12 @@ export default function TherapistProfilePage() {
   const languages = splitList(profile?.languages);
   const qualified = profile ? courses.filter(course => profile.courseIds.includes(course.courseId)) : [];
 
-  return <main className="min-h-[calc(100vh-57px)] bg-cream px-4 py-10 text-espresso">
+  return <main className="min-h-[calc(100vh-57px)] bg-cream px-4 py-10 text-espresso" style={{ backgroundColor: 'var(--background, #F8F2E9)' }}>
     <div className="mx-auto max-w-2xl">
       {error && <p role="alert" className="rounded-2xl border border-booked/30 bg-booked-soft p-4 text-booked-deep">{t(error)}</p>}
       {!profile && !error && <p className="text-ink-soft">{t('Loading therapist profile...')}</p>}
-      {profile && <article className="overflow-hidden rounded-3xl border border-line bg-ivory shadow-sm">
-        <div className="flex flex-col items-center gap-5 bg-bronze-soft p-8 text-center sm:flex-row sm:text-left">
+      {profile && <article className="overflow-hidden rounded-3xl border border-line bg-ivory shadow-sm" style={{ backgroundColor: 'var(--card-bg, #FFFCF7)' }}>
+        <div className="flex flex-col items-center gap-5 bg-bronze-soft p-8 text-center sm:flex-row sm:text-left" style={{ backgroundColor: 'var(--color-bronze-soft, #F4E6D4)' }}>
           {profile.photoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={profile.photoUrl} alt={profile.name} className="h-28 w-28 shrink-0 rounded-full border-4 border-ivory object-cover" />

@@ -56,9 +56,12 @@ def test_current_faq_chunks_only_documented_information() -> None:
     chunks = chunk_document(document, ChunkingConfig())
     assert document.document_id == "general-faq"
     assert document.category == "faq"
-    assert len(chunks) == 7
+    assert len(chunks) >= 12
     assert all(chunk.document_id == "general-faq" for chunk in chunks)
     text = "\n".join(chunk.content for chunk in chunks).casefold()
     assert "cancellation fee or notice-period policy is not documented" in text
     assert "room type and couples facilities are not documented" in text
     assert "medical guidance" in text
+    assert "payment methods" in text
+    assert "late-arrival" in text
+    assert "walk-in policy" in text

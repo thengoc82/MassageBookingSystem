@@ -1,0 +1,8 @@
+{"id":"payment-methods-en","split":"test","language":"en","query":"What payment methods do you accept?","relevant_headings":["What payment methods do you accept?"]}
+{"id":"payment-card-en","split":"test","language":"en","query":"Can I pay by card?","relevant_headings":["What payment methods do you accept?"]}
+{"id":"payment-vi","split":"test","language":"vi","query":"Tôi có thể thanh toán bằng thẻ không?","relevant_headings":["What payment methods do you accept?"]}
+{"id":"late-arrival-en","split":"test","language":"en","query":"What happens if I arrive late?","relevant_headings":["What if I arrive late?"]}
+{"id":"walk-in-en","split":"test","language":"en","query":"Can I walk in without a reservation?","relevant_headings":["Can I walk in without a reservation?"]}
+{"id":"preparation-en","split":"test","language":"en","query":"How should I prepare before a massage?","relevant_headings":["How should I prepare before a massage?"]}
+{"id":"cancellation-fee-en","split":"test","language":"en","query":"What is the cancellation fee and refund policy?","relevant_headings":["What is the cancellation or refund policy?"]}
+{"id":"unsupported-airport-en","split":"test","language":"en","query":"Do you offer airport pickup?","relevant_headings":[]}

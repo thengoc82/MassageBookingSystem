@@ -41,6 +41,9 @@ are unavailable there until a provider is added.
    development database, run `../venv/bin/python seed_dev.py` for local
    shops, courses, therapists, shifts, and staff accounts. Seed data is for
    development only. The public `/api/setup-demo-data` route is disabled.
+   Use the same `DATABASE_URL` as the running API. For the Vietnamese demo
+   database, run `DATABASE_URL=sqlite:///demo_vi.db ../venv/bin/python -m flask --app run:app db upgrade`;
+   running the command without that variable upgrades `instance/dev.db` instead.
 3. From `spa-booking-api`, run `../venv/bin/python run.py`. Confirm
    `GET http://localhost:5000/api/shops`.
 4. From the repository root, run

@@ -70,9 +70,10 @@ export default function ChatWindow({ onClose }: Props) {
       role="dialog"
       aria-label={t("Chat with booking assistant")}
       className="flex h-[min(720px,calc(100vh-2rem))] w-[420px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl bg-ivory shadow-2xl ring-1 ring-line"
+      style={{ backgroundColor: "var(--card-bg, #FFFCF7)" }}
     >
       {/* Header */}
-      <div className="flex items-center gap-3 bg-espresso py-3.5 pl-5 pr-2 text-white">
+      <div className="flex items-center gap-3 bg-espresso py-3.5 pl-5 pr-2 text-white" style={{ backgroundColor: "var(--color-espresso, #2B1E16)" }}>
         <span
           aria-hidden="true"
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-bronze"
@@ -101,6 +102,7 @@ export default function ChatWindow({ onClose }: Props) {
       <div
         ref={scrollRef}
         className="flex-1 space-y-3 overflow-y-auto bg-cream px-4 py-5"
+        style={{ backgroundColor: "var(--color-cream, #F8F2E9)" }}
       >
         {messages.length === 0 && (
           <div className="flex items-start">
@@ -196,6 +198,7 @@ export default function ChatWindow({ onClose }: Props) {
       <form
         onSubmit={handleSubmit}
         className="border-t border-line bg-ivory px-4 pb-3.5 pt-3"
+        style={{ backgroundColor: "var(--card-bg, #FFFCF7)" }}
       >
         <div className="flex items-end gap-2">
           <label htmlFor="chat-input" className="sr-only">

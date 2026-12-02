@@ -1,0 +1,208 @@
+{
+  "dataset": "rag_business_v1.jsonl",
+  "split": "test",
+  "sample_count": 8,
+  "mode": "normalized",
+  "top_k": 5,
+  "minimum_cosine_score": 0.35,
+  "latency_repeats_per_query": 1,
+  "embedding_model": "all-MiniLM-L6-v2",
+  "faq_sha256": "d8d2e178713d9aae2e27aac96aeae4e5a05db8f8dd57cec19e4358038b5bee48",
+  "indexed_document_fingerprint": "fb8eb8c2bc099ab7081c836bf1217572393db1e6799f813a05269564f376da4a",
+  "precision_at_k_mean": 0.2,
+  "recall_at_k_mean": 1.0,
+  "mrr": 1.0,
+  "selected_evidence_accuracy": 1.0,
+  "selected_evidence_correct_count": 8,
+  "supported_count": 7,
+  "unsupported_count": 1,
+  "supported_answer_count": 7,
+  "unsupported_abstention_count": 1,
+  "retrieval_latency_ms_p50": 32.937,
+  "retrieval_latency_ms_p95": 1156.642,
+  "supported_query_answer_coverage": 1.0,
+  "first_evidence_relevance_when_answered": 1.0,
+  "unsupported_query_abstention": 1.0,
+  "fallback_verbatim_rate_when_answered": 1.0,
+  "per_language": {
+    "en": {
+      "count": 7,
+      "first_hit_rate": 0.8571428571428571,
+      "selected_evidence_accuracy": 1.0
+    },
+    "vi": {
+      "count": 1,
+      "first_hit_rate": 1.0,
+      "selected_evidence_accuracy": 1.0
+    }
+  },
+  "rows": [
+    {
+      "id": "payment-methods-en",
+      "language": "en",
+      "retrieval_ms": 719.257,
+      "gold": [
+        "What payment methods do you accept?"
+      ],
+      "retrieved": [
+        "What payment methods do you accept?"
+      ],
+      "selected_evidence": [
+        "What payment methods do you accept?"
+      ],
+      "score_at_first_hit": 0.6870395281793203,
+      "precision_at_k": 0.2,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "evidence_correct": true,
+      "fallback_answer": "Accepted payment methods, including cash, cards, transfers, and online payment, have not been published in this knowledge base. The booking system does not process online payments. Ask the branch which payment methods it currently accepts.",
+      "fallback_verbatim_from_evidence": true
+    },
+    {
+      "id": "payment-card-en",
+      "language": "en",
+      "retrieval_ms": 40.405,
+      "gold": [
+        "What payment methods do you accept?"
+      ],
+      "retrieved": [
+        "What payment methods do you accept?"
+      ],
+      "selected_evidence": [
+        "What payment methods do you accept?"
+      ],
+      "score_at_first_hit": 0.4726288400206522,
+      "precision_at_k": 0.2,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "evidence_correct": true,
+      "fallback_answer": "Accepted payment methods, including cash, cards, transfers, and online payment, have not been published in this knowledge base. The booking system does not process online payments. Ask the branch which payment methods it currently accepts.",
+      "fallback_verbatim_from_evidence": true
+    },
+    {
+      "id": "payment-vi",
+      "language": "vi",
+      "retrieval_ms": 1156.642,
+      "gold": [
+        "What payment methods do you accept?"
+      ],
+      "retrieved": [
+        "What payment methods do you accept?"
+      ],
+      "selected_evidence": [
+        "What payment methods do you accept?"
+      ],
+      "score_at_first_hit": 0.5110253373935443,
+      "precision_at_k": 0.2,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "evidence_correct": true,
+      "fallback_answer": "Accepted payment methods, including cash, cards, transfers, and online payment, have not been published in this knowledge base. The booking system does not process online payments. Ask the branch which payment methods it currently accepts.",
+      "fallback_verbatim_from_evidence": true
+    },
+    {
+      "id": "late-arrival-en",
+      "language": "en",
+      "retrieval_ms": 16.391,
+      "gold": [
+        "What if I arrive late?"
+      ],
+      "retrieved": [
+        "What if I arrive late?"
+      ],
+      "selected_evidence": [
+        "What if I arrive late?"
+      ],
+      "score_at_first_hit": 0.6183030432354543,
+      "precision_at_k": 0.2,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "evidence_correct": true,
+      "fallback_answer": "A late-arrival grace period, shortened-treatment rule, and late fee have not been published. Contact the branch about your arrival time; the chatbot cannot promise that the appointment can be extended or moved.",
+      "fallback_verbatim_from_evidence": true
+    },
+    {
+      "id": "walk-in-en",
+      "language": "en",
+      "retrieval_ms": 27.35,
+      "gold": [
+        "Can I walk in without a reservation?"
+      ],
+      "retrieved": [
+        "Can I walk in without a reservation?"
+      ],
+      "selected_evidence": [
+        "Can I walk in without a reservation?"
+      ],
+      "score_at_first_hit": 0.4990088194313296,
+      "precision_at_k": 0.2,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "evidence_correct": true,
+      "fallback_answer": "A walk-in policy has not been published. Available online slots are provisional and do not establish walk-in capacity. Contact the branch before arriving without a reservation.",
+      "fallback_verbatim_from_evidence": true
+    },
+    {
+      "id": "preparation-en",
+      "language": "en",
+      "retrieval_ms": 12.888,
+      "gold": [
+        "How should I prepare before a massage?"
+      ],
+      "retrieved": [
+        "How should I prepare before a massage?",
+        "How can I book a massage?",
+        "What massage advice or treatment details can you provide?"
+      ],
+      "selected_evidence": [
+        "How should I prepare before a massage?"
+      ],
+      "score_at_first_hit": 0.8497283548278733,
+      "precision_at_k": 0.2,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "evidence_correct": true,
+      "fallback_answer": "No business-specific preparation instructions have been published. Ask the branch for instructions for your chosen service. For personal medical suitability or treatment advice, consult a qualified clinician.",
+      "fallback_verbatim_from_evidence": true
+    },
+    {
+      "id": "cancellation-fee-en",
+      "language": "en",
+      "retrieval_ms": 32.937,
+      "gold": [
+        "What is the cancellation or refund policy?"
+      ],
+      "retrieved": [
+        "What is the cancellation or refund policy?",
+        "How can I cancel or change my booking?"
+      ],
+      "selected_evidence": [
+        "What is the cancellation or refund policy?",
+        "How can I cancel or change my booking?"
+      ],
+      "score_at_first_hit": 0.7823597452211684,
+      "precision_at_k": 0.2,
+      "recall_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "evidence_correct": true,
+      "fallback_answer": "The system allows cancellation of a verified booking while its status is Booked. A cancellation deadline, fee, and refund policy have not been published in this knowledge base. Ask the branch directly before relying on a particular fee or refund outcome.",
+      "fallback_verbatim_from_evidence": true
+    },
+    {
+      "id": "unsupported-airport-en",
+      "language": "en",
+      "retrieval_ms": 16.764,
+      "gold": [],
+      "retrieved": [],
+      "selected_evidence": [],
+      "score_at_first_hit": null,
+      "precision_at_k": 0.0,
+      "recall_at_k": null,
+      "reciprocal_rank": 0.0,
+      "evidence_correct": true,
+      "fallback_answer": null,
+      "fallback_verbatim_from_evidence": null
+    }
+  ],
+  "limitations": "Fallback evidence only. Selected-evidence accuracy is a proxy for answer relevance; LLM answer faithfulness is not measured."
+}

@@ -1,0 +1,413 @@
+"""Read-only, catalog-backed business inquiries and structured references."""
+
+import re
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+
+from chatbot.conversation.booking_details import extract_booking_details, local_today
+from chatbot.conversation.language import unaccent
+from chatbot.conversation.state import ConversationPhase, ConversationState
+from chatbot.models import (
+    GetTherapistProfileRequest,
+    GetTherapistsRequest,
+    ListTherapistsRequest,
+    SearchAvailableSlotsRequest,
+    SearchCoursesRequest,
+    SearchShopsRequest,
+)
+from chatbot.models.intent import IntentType
+from chatbot.tools.registry import ToolRegistry
+
+
+@dataclass
+class InquiryResult:
+    message: str
+    data: dict | list | None = None
+    success: bool = True
+
+
+_ORDINALS = {
+    "first": 0, "1st": 0, "second": 1, "2nd": 1,
+    "third": 2, "3rd": 2, "fourth": 3, "4th": 3,
+    "fifth": 4, "5th": 4, "dau tien": 0, "thu hai": 1,
+    "thu ba": 2, "thu tu": 3, "thu nam": 4,
+}
+
+
+def classify_information(message: str, state: ConversationState) -> IntentType | None:
+    """Classify explicit read requests before the booking state consumes them."""
+    text = unaccent(message)
+    ctx = state.information_context
+    if re.fullmatch(r"show(?: me)? shops?", text.strip()):
+        return None
+    if state.phase == ConversationPhase.SELECTING_THERAPIST and not re.search(
+        r"\b(?:who|what|which|when|where|available|free|schedule|profile|tell me|"
+        r"ai|nao|khi nao|ranh|lich lam|thong tin)\b", text
+    ):
+        return None
+    if re.search(r"\b(?:book|reserve|dat lich|dat cho|cancel my|change my|modify my)\b", text) and not re.search(
+        r"\b(?:how|can i|policy|quy dinh|co the|lam sao|nhu the nao)\b", text
+    ):
+        return None
+    if re.match(r"^(?:change|select|choose|pick|use|switch|doi|chon|thay doi)\b", text) and not re.search(
+        r"\b(?:who|what|which|when|where|how|can i|co the|ai|nao)\b", text
+    ):
+        return None
+    if re.search(r"\b(?:payment|pay|refund|late arrival|walk.in|prepar|cancellation policy|cancel.*policy|"
+                 r"thanh toan|den muon|di tre|khach vang lai|chuan bi|chinh sach|quy dinh)\b", text):
+        return IntentType.POLICY_FAQ
+    if re.search(r"\bhow (?:can|do) i book\b", text):
+        return None
+    if re.search(r"\b(?:how (?:can|do) i book|booking requirements|group booking|couple booking|"
+                 r"can i (?:request|choose|select) (?:a |specific |a specific )?therapist|"
+                 r"co the chon (?:nhan vien|ky thuat vien)|dat lich nhom)\b", text):
+        return IntentType.BOOKING_INQUIRY
+    staff = bool(re.search(r"\b(?:therapist|staff|therapists|nhan vien|ky thuat vien)\b", text))
+    available = bool(re.search(r"\b(?:available|free|availability|ranh|trong|con cho)\b", text))
+    if staff or (ctx.last_kind == "therapist" and re.search(r"\b(?:which ones|who|they|nhung ai)\b", text)):
+        if available or re.search(r"\b(?:which ones|who)\b.*\b(?:today|tomorrow|\d{4}-\d{2}-\d{2})\b", text):
+            return IntentType.STAFF_AVAILABILITY_INQUIRY
+        if re.search(r"\b(?:schedule|shift|working hours|lich lam|ca lam)\b", text):
+            return IntentType.SCHEDULE_INQUIRY
+        if re.search(r"\b(?:who|what|which|tell me|list|show|profile|about|ai|nao|thong tin|xem|liet ke)\b", text):
+            return IntentType.STAFF_INQUIRY
+        return None
+    if re.search(r"\bwhat time\b.*\b(?:open|close)\b", text):
+        return IntentType.STORE_INQUIRY
+    if re.search(r"\b(?:near me|nearest|closest|gan toi|gan nhat)\b", text):
+        return IntentType.STORE_INQUIRY
+    if re.search(r"\b(?:available slots?|free slots?|what times?|when can i|lich trong|gio trong)\b", text):
+        return IntentType.SCHEDULE_INQUIRY
+    if re.search(r"\b(?:available|availability|con cho|trong)\b", text) and re.search(
+        r"\b(?:course|service|massage|dich vu|lieu trinh)\b", text
+    ) and _date_from_message(message):
+        return IntentType.SCHEDULE_INQUIRY
+    if re.search(r"\b(?:compare|so san)\b", text) and not re.search(r"\b(?:course|service|massage|dich vu|lieu trinh)\b", text):
+        return IntentType.STORE_INQUIRY
+    if re.search(r"\b(?:tell me about|where is)\b", text) and not re.search(r"\b(?:course|service|massage|therapist|staff)\b", text):
+        return IntentType.STORE_INQUIRY
+    if re.search(r"\b(?:shops?|stores?|branch(?:es)?|locations?|chi nhanh|cua hang|dia chi)\b", text):
+        if re.search(r"\b(?:where|address|hours|open|close|compare|which|what|tell me|list|show|dia chi|"
+                     r"o dau|gio mo|gio dong|so san|nhung|xem|nao|co)\b", text):
+            return IntentType.STORE_INQUIRY
+    if ctx.last_kind == "shop" and re.search(r"\b(?:its|their|opening hours|closing|address|where|what about|gio mo|gio dong|dia chi)\b", text):
+        return IntentType.STORE_INQUIRY
+    if re.search(r"\b(?:course|courses|service|services|massage|add.on|dich vu|lieu trinh|gia)\b", text):
+        if text.startswith("what is ") and state.phase == ConversationPhase.SEARCHING_COURSES and ctx.last_kind != "course":
+            return None
+        if re.search(r"\b(?:what|which|how much|price|cost|compare|difference|describe|about|offer|available|"
+                     r"bao nhieu|gia|so san|khac|co nhung|xem|liet ke|mo ta|nao)\b", text):
+            return IntentType.COURSE_INQUIRY
+    if ctx.last_kind == "course" and re.search(r"\b(?:second|first|third|fourth|fifth|it|that one|these two|both|"
+                                               r"how much|price|difference|thu hai|thu ba|gia|bao nhieu)\b", text):
+        return IntentType.COURSE_INQUIRY
+    if ctx.faq_topic and re.search(r"\b(?:what about (?:that|it)|and (?:that|it)|does (?:that|it)|con .*thi sao)\b", text):
+        return IntentType.GENERAL_FAQ
+    if re.search(r"\b(?:opening hours|closing time|what time.*(?:open|close)|gio mo cua|gio dong cua)\b", text):
+        return IntentType.STORE_INQUIRY
+    return None
+
+
+def _index(message: str) -> int | None:
+    text = unaccent(message)
+    for word, index in _ORDINALS.items():
+        if re.search(rf"\b{re.escape(word)}\b", text):
+            return index
+    return None
+
+
+def _mentioned(message: str, items: list, name_attr: str) -> list:
+    text = unaccent(message)
+    matches = []
+    for item in items:
+        name = unaccent(getattr(item, name_attr))
+        short = re.sub(r"\s+(?:store|shop|branch)$", "", name)
+        if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text) or (
+            len(short) >= 4 and re.search(rf"(?<!\w){re.escape(short)}(?!\w)", text)
+        ):
+            matches.append(item)
+    return matches
+
+
+def _reference(message: str, items: list, id_attr: str, selected_id: int | None,
+               last_ids: list[int], kind_matches: bool) -> object | None:
+    ordinal = _index(message)
+    if ordinal is not None and kind_matches and ordinal < len(last_ids):
+        return next((item for item in items if getattr(item, id_attr) == last_ids[ordinal]), None)
+    if selected_id is not None:
+        return next((item for item in items if getattr(item, id_attr) == selected_id), None)
+    return None
+
+
+def _date_from_message(message: str) -> str | None:
+    parsed = extract_booking_details(message).get("date")
+    if isinstance(parsed, str):
+        return parsed
+    month = re.search(r"\b(december|january|february|march|april|may|june|july|august|september|october|november)\s+(\d{1,2})(?:,?\s+(\d{4}))?\b", message.casefold())
+    if month:
+        month_number = list(("january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december")).index(month.group(1)) + 1
+        year = int(month.group(3)) if month.group(3) else local_today().year
+        try:
+            day = date(year, month_number, int(month.group(2)))
+            if not month.group(3) and day < local_today():
+                day = date(year + 1, month_number, int(month.group(2)))
+            return day.isoformat()
+        except ValueError:
+            return None
+    return None
+
+
+class InformationAssistant:
+    def __init__(self, tools: ToolRegistry):
+        self.tools = tools
+
+    async def answer(self, intent: IntentType, message: str, state: ConversationState) -> InquiryResult:
+        if intent == IntentType.BOOKING_INQUIRY:
+            return InquiryResult("To book, choose a branch, bookable main course, duration, date, time, and guest count. A group needs enough available staff and beds. A specific therapist can be requested for one guest when offered for that slot. A booking is created only after you confirm and Flask accepts it.")
+        if intent == IntentType.SCHEDULE_INQUIRY and not re.search(r"\b(?:therapist|staff|nhan vien|ky thuat vien)\b", unaccent(message)):
+            return await self._slots(message, state)
+        if intent == IntentType.STORE_INQUIRY:
+            return await self._shops(message, state)
+        if intent == IntentType.COURSE_INQUIRY:
+            return await self._courses(message, state)
+        if intent in {IntentType.STAFF_INQUIRY, IntentType.STAFF_AVAILABILITY_INQUIRY, IntentType.SCHEDULE_INQUIRY}:
+            return await self._staff(message, state, availability=intent != IntentType.STAFF_INQUIRY)
+        return InquiryResult("I couldn't identify that information request.", success=False)
+
+    async def _shop_list(self):
+        result = await self.tools.get("searchShops").execute(SearchShopsRequest())
+        if not result.success:
+            raise ValueError("shop lookup failed")
+        return result.data
+
+    async def _shops(self, message: str, state: ConversationState) -> InquiryResult:
+        shops = await self._shop_list()
+        if not shops:
+            return InquiryResult("I couldn't find any currently open branches.")
+        ctx = state.information_context
+        mentioned = _mentioned(message, shops, "shopName")
+        if not mentioned:
+            referenced = _reference(message, shops, "shopId", ctx.shop_id or state.booking_context.shop_id,
+                                    ctx.last_ids, ctx.last_kind == "shop")
+            if referenced and (_index(message) is not None or re.search(r"\b(?:its|that|their|hours|address|open|close|gio mo|dia chi)\b", unaccent(message))):
+                mentioned = [referenced]
+        if not mentioned and re.search(r"\b(?:where is|dia chi)\b", unaccent(message)) and re.search(
+            r"\b(?:shop|store|branch|chi nhanh|cua hang)\b", unaccent(message)
+        ) and len(shops) > 1:
+            return InquiryResult("I couldn't identify that branch. Available branches: " + ", ".join(s.shopName for s in shops))
+        compare = bool(re.search(r"\b(?:compare|difference|so san|khac nhau)\b", unaccent(message)))
+        selected = mentioned if compare else mentioned[:1]
+        if compare and len(selected) < 2:
+            return InquiryResult("Which two branches would you like to compare? " + ", ".join(s.shopName for s in shops))
+        if not selected:
+            ctx.last_kind, ctx.last_ids = "shop", [s.shopId for s in shops]
+            intro = ("I can show branch addresses, but I can't verify which is nearest without your location.\n"
+                     if re.search(r"\b(?:near me|nearest|closest|gan toi|gan nhat)\b", unaccent(message)) else "")
+            return InquiryResult(intro + "Our open branches:\n" + "\n".join(
+                f"{i}. {s.shopName}: {s.address}; {s.openTime:%H:%M}–{s.closeTime:%H:%M}"
+                for i, s in enumerate(shops, 1)), [s.model_dump(mode="json") for s in shops])
+        if ctx.shop_id != selected[0].shopId:
+            ctx.course_id = None
+            ctx.therapist_id = None
+        ctx.shop_id = selected[0].shopId
+        ctx.last_kind, ctx.last_ids = "shop", [s.shopId for s in selected]
+        lines = [f"{s.shopName}: {s.address}; open {s.openTime:%H:%M}–{s.closeTime:%H:%M}"
+                 + (f". {s.description}" if s.description else "") for s in selected]
+        if compare:
+            for index, shop in enumerate(selected):
+                catalog = await self.tools.get("searchCourses").execute(SearchCoursesRequest(shopId=shop.shopId))
+                if not catalog.success:
+                    raise ValueError("catalog lookup failed")
+                services = ", ".join(
+                    c.courseName + " (" + ", ".join(
+                        f"{o.duration} min {o.price:,}đ"
+                        for o in (c.durations or ([c] if c.duration is not None and c.price is not None else []))
+                    ) + ")" for c in catalog.data
+                )
+                lines[index] += f". Services: {services or 'none listed'}"
+        return InquiryResult("\n".join(lines), [s.model_dump(mode="json") for s in selected])
+
+    async def _courses(self, message: str, state: ConversationState) -> InquiryResult:
+        shops = await self._shop_list()
+        if not shops:
+            return InquiryResult("No open branches or services are currently listed.")
+        ctx = state.information_context
+        named_shops = _mentioned(message, shops, "shopName")
+        selected_shop = named_shops[0] if named_shops else next(
+            (s for s in shops if s.shopId == (ctx.shop_id or state.booking_context.shop_id)), None)
+        if selected_shop and ctx.shop_id != selected_shop.shopId:
+            ctx.course_id = None
+        target_shops = [selected_shop] if selected_shop else shops
+        catalog = []
+        for shop in target_shops:
+            result = await self.tools.get("searchCourses").execute(SearchCoursesRequest(shopId=shop.shopId))
+            if not result.success:
+                raise ValueError("catalog lookup failed")
+            catalog.extend((shop, c) for c in result.data)
+        if not catalog:
+            return InquiryResult("No bookable courses are currently listed for that branch.")
+        courses = [c for _, c in catalog]
+        named = _mentioned(message, courses, "courseName")
+        ordinal = _index(message)
+        if not named and ordinal is not None and ctx.last_kind == "course" and ordinal < len(ctx.last_ids):
+            named = [c for c in courses if c.courseId == ctx.last_ids[ordinal]]
+        if not named and ctx.course_id and re.search(r"\b(?:it|that one|its|how much|price|gia|bao nhieu)\b", unaccent(message)):
+            named = [c for c in courses if c.courseId == ctx.course_id]
+        if not named and ctx.course_name and re.search(r"\b(?:this service|that service|dich vu nay|dich vu do)\b", unaccent(message)):
+            named = [c for c in courses if unaccent(c.courseName) == unaccent(ctx.course_name)]
+        if not named and re.search(r"\b(?:how much is|price of|cost of|describe|tell me about|does .+ offer)\b", unaccent(message)):
+            return InquiryResult("I couldn't verify that course in the current branch catalog.")
+        if re.search(r"\b(?:compare|difference|these two|so san|khac nhau)\b", unaccent(message)) and len(named) < 2:
+            if ctx.last_kind == "course" and len(ctx.last_ids) == 2:
+                named = [c for c in courses if c.courseId in ctx.last_ids]
+            else:
+                return InquiryResult("Which two courses would you like to compare?")
+        chosen = [(s, c) for s, c in catalog if c in named] if named else catalog
+        if named and not chosen:
+            return InquiryResult("I couldn't verify that course in the current branch catalog.")
+        requested_duration = extract_booking_details(message).get("duration")
+        lines = []
+        for shop, course in chosen:
+            all_options = course.durations or ([course] if course.duration is not None and course.price is not None else [])
+            options = [o for o in all_options if requested_duration is None or o.duration == requested_duration]
+            if requested_duration is not None and not options:
+                lines.append(f"{course.courseName} at {shop.shopName}: {requested_duration} minutes is not listed.")
+                continue
+            prices = ", ".join(f"{o.duration} min — {o.price:,}đ" for o in options) or "no current price listed"
+            kind = "add-on" if course.courseType == "addon" else "main course"
+            description = f" {course.description}" if course.description else " Description is not published."
+            lines.append(f"{course.courseName} at {shop.shopName} ({kind}): {prices}.{description}")
+        ctx.last_kind, ctx.last_ids = "course", [c.courseId for _, c in chosen]
+        if selected_shop:
+            ctx.shop_id = selected_shop.shopId
+        if len(chosen) == 1:
+            ctx.course_id = chosen[0][1].courseId
+            ctx.course_name = chosen[0][1].courseName
+        return InquiryResult("\n".join(lines), [
+            {"shopId": s.shopId, **c.model_dump(mode="json")} for s, c in chosen
+        ])
+
+    async def _staff(self, message: str, state: ConversationState, availability: bool) -> InquiryResult:
+        shops = await self._shop_list()
+        ctx = state.information_context
+        named_shops = _mentioned(message, shops, "shopName")
+        shop = named_shops[0] if named_shops else next(
+            (s for s in shops if s.shopId == (ctx.shop_id or state.booking_context.shop_id)), None)
+        if not shop:
+            return InquiryResult("Which branch do you mean? " + ", ".join(s.shopName for s in shops))
+        if ctx.shop_id != shop.shopId:
+            ctx.therapist_id = None
+        ctx.shop_id = shop.shopId
+        listed = await self.tools.get("listTherapists").execute(ListTherapistsRequest(shopId=shop.shopId))
+        if not listed.success:
+            raise ValueError("staff lookup failed")
+        staff = listed.data
+        if not staff:
+            return InquiryResult(f"No public therapist profiles are listed for {shop.shopName}.")
+        # "ngày mai" means tomorrow; it must not select a therapist named Mai.
+        name_query = re.sub(r"\b(?:ngay mai|sang mai|chieu mai)\b", "", unaccent(message))
+        named = _mentioned(name_query, staff, "name")
+        ordinal = _index(message)
+        if not named and ordinal is not None and ctx.last_kind == "therapist" and ordinal < len(ctx.last_ids):
+            named = [p for p in staff if p.therapistId == ctx.last_ids[ordinal]]
+        if not named and ctx.therapist_id and re.search(r"\b(?:this|that|their|his|her|about)\b", unaccent(message)):
+            named = [p for p in staff if p.therapistId == ctx.therapist_id]
+        shown = named or staff
+        if availability:
+            day = _date_from_message(message) or ctx.date
+            if not day:
+                return InquiryResult("What date should I check? You can say tomorrow or give YYYY-MM-DD.")
+            ctx.date = day
+            details = extract_booking_details(message)
+            duration = int(details.get("duration") or 60)
+            start = details.get("start_time")
+            if isinstance(start, str):
+                result = await self.tools.get("getTherapists").execute(GetTherapistsRequest(
+                    shopId=shop.shopId, date=date.fromisoformat(day),
+                    startTime=datetime.strptime(start, "%H:%M").time(), duration=duration,
+                ))
+                if not result.success:
+                    raise ValueError("staff availability lookup failed")
+                available_ids = {p.therapistId for p in result.data if p.isAvailable}
+                lines = [f"{p.name}: {'available' if p.therapistId in available_ids else 'unavailable'}"
+                         for p in shown]
+                prefix = f"For {duration} minutes at {shop.shopName} on {day} at {start}:"
+            else:
+                slots = await self.tools.get("searchAvailableSlots").execute(SearchAvailableSlotsRequest(
+                    shopId=shop.shopId, date=date.fromisoformat(day), duration=duration,
+                    numberOfPeople=1, showTherapists=True,
+                ))
+                if not slots.success:
+                    raise ValueError("staff availability lookup failed")
+                times = {p.therapistId: [] for p in shown}
+                for slot in slots.data:
+                    for staff_id in slot.availableTherapistIds or []:
+                        if staff_id in times:
+                            times[staff_id].append(slot.startTime.strftime("%H:%M"))
+                lines = [f"{p.name}: {', '.join(times[p.therapistId]) if times[p.therapistId] else 'no available slots shown'}"
+                         for p in shown]
+                prefix = f"Available {duration}-minute starts at {shop.shopName} on {day} (subject to change):"
+            ctx.last_kind, ctx.last_ids = "therapist", [p.therapistId for p in shown]
+            return InquiryResult(prefix + "\n" + "\n".join(lines))
+        if len(shown) == 1:
+            profile_result = await self.tools.get("getTherapistProfile").execute(
+                GetTherapistProfileRequest(therapistId=shown[0].therapistId))
+            if not profile_result.success:
+                raise ValueError("profile lookup failed")
+            p = profile_result.data
+            ctx.therapist_id = p.therapistId
+            ctx.last_kind, ctx.last_ids = "therapist", [p.therapistId]
+            details = "; ".join(filter(None, [p.specialties, p.bio,
+                        f"{p.experienceYears} years of experience" if p.experienceYears is not None else None]))
+            return InquiryResult(f"{p.name} at {shop.shopName}" + (f": {details}" if details else ". No further public profile details are listed."), p.model_dump(mode="json"))
+        ctx.last_kind, ctx.last_ids = "therapist", [p.therapistId for p in shown]
+        return InquiryResult(f"Public therapist profiles at {shop.shopName}:\n" + "\n".join(
+            f"{i}. {p.name}" + (f" — {p.specialties}" if p.specialties else "")
+            for i, p in enumerate(shown, 1)), [p.model_dump(mode="json") for p in shown])
+
+    async def _slots(self, message: str, state: ConversationState) -> InquiryResult:
+        shops = await self._shop_list()
+        ctx = state.information_context
+        named_shops = _mentioned(message, shops, "shopName")
+        shop = named_shops[0] if named_shops else next(
+            (s for s in shops if s.shopId == (ctx.shop_id or state.booking_context.shop_id)), None)
+        if not shop:
+            return InquiryResult("Which branch should I check? " + ", ".join(s.shopName for s in shops))
+        day = _date_from_message(message) or ctx.date
+        if not day:
+            return InquiryResult("What date should I check? You can say tomorrow or give YYYY-MM-DD.")
+        details = extract_booking_details(message)
+        duration = int(details.get("duration") or 60)
+        people = int(details.get("number_of_people") or 1)
+        course_ids = None
+        if re.search(r"\b(?:course|service|massage|dich vu|lieu trinh)\b", unaccent(message)):
+            catalog = await self.tools.get("searchCourses").execute(SearchCoursesRequest(shopId=shop.shopId))
+            if not catalog.success:
+                raise ValueError("catalog lookup failed")
+            named = _mentioned(message, catalog.data, "courseName")
+            if not named:
+                return InquiryResult("Which course should I check? " + ", ".join(c.courseName for c in catalog.data))
+            if len(named) != 1:
+                return InquiryResult("Which one course should I check?")
+            options = named[0].durations or ([named[0]] if named[0].duration is not None and named[0].price is not None else [])
+            if "duration" not in details:
+                if len(options) != 1:
+                    return InquiryResult("Which duration should I check for " + named[0].courseName + "? "
+                                         + ", ".join(str(o.duration) for o in options) + " minutes.")
+                duration = options[0].duration
+            if duration not in [o.duration for o in options]:
+                return InquiryResult(f"{duration} minutes is not listed for {named[0].courseName} at {shop.shopName}.")
+            course_ids = str(named[0].courseId)
+        result = await self.tools.get("searchAvailableSlots").execute(SearchAvailableSlotsRequest(
+            shopId=shop.shopId, date=date.fromisoformat(day), duration=duration,
+            numberOfPeople=people, courseIds=course_ids,
+        ))
+        if not result.success:
+            raise ValueError("availability lookup failed")
+        ctx.shop_id, ctx.date = shop.shopId, day
+        times = ", ".join(s.startTime.strftime("%H:%M") for s in result.data)
+        return InquiryResult(
+            f"Available {duration}-minute starts for {people} guest(s) at {shop.shopName} on {day}: "
+            + (times if times else "none shown") + ". Availability may change before booking.",
+            [s.model_dump(mode="json") for s in result.data],
+        )

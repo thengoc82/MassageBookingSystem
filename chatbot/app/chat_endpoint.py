@@ -25,6 +25,7 @@ from chatbot.conversation.booking_details import (
 )
 from chatbot.conversation.alternatives import find_alternatives
 from chatbot.conversation.intent_extractor import IntentExtractor
+from chatbot.conversation.inquiries import InformationAssistant, classify_information
 from chatbot.conversation.language import canonicalize_vietnamese, detect_language, localize_reply, unaccent
 from chatbot.conversation.planner import Planner
 from chatbot.conversation.response_generator import ResponseGenerator
@@ -79,6 +80,8 @@ from chatbot.tools.search_tools import (
     CheckEligibilityTool,
     FAQSearchTool,
     GetTherapistsTool,
+    GetTherapistProfileTool,
+    ListTherapistsTool,
     LookupBookingTool,
     SearchAvailableSlotsTool,
     SearchBookingSlotsTool,
@@ -460,6 +463,8 @@ class ChatEndpoint:
         self._tool_registry.register("searchBookingSlots", SearchBookingSlotsTool(self._http_client))
         self._tool_registry.register("suggestSlots", SuggestSlotsTool(self._http_client))
         self._tool_registry.register("getTherapists", GetTherapistsTool(self._http_client))
+        self._tool_registry.register("listTherapists", ListTherapistsTool(self._http_client))
+        self._tool_registry.register("getTherapistProfile", GetTherapistProfileTool(self._http_client))
         self._tool_registry.register("lookupBooking", LookupBookingTool(self._http_client))
         self._tool_registry.register("checkEligibility", CheckEligibilityTool(self._http_client))
 
@@ -664,9 +669,10 @@ class ChatEndpoint:
                 metrics.incr("go_back_total")
             else:
                 classified = self._classify_intent(message)
+                info_intent = classify_information(message, state)
                 if classified.intent == IntentType.BOOK_MASSAGE and state.phase == ConversationPhase.BOOKING_COMPLETE:
                     state = self._conversation_manager.reset(state)
-                informational = classified.intent == IntentType.FAQ
+                informational = classified.intent == IntentType.FAQ or info_intent in {IntentType.POLICY_FAQ, IntentType.GENERAL_FAQ}
                 lookup_reply = bool(state.lookup_awaiting_phone and re.search(r"(?<!\d)\d{9,11}(?!\d)", message))
                 if state.lookup_pending_phone and re.fullmatch(r"\s*\d{6}\s*", message):
                     response = await self._verify_lookup_code(message.strip(), state, conversation, metrics)
@@ -682,6 +688,18 @@ class ChatEndpoint:
                                }
                                and not re.search(r"\b(?:my|existing|confirmed)\s+(?:booking|appointment|reservation)\b", message.casefold()))):
                     response = await self._start_booking_management(classified.intent, message, state, conversation, metrics)
+                elif info_intent and info_intent not in {IntentType.POLICY_FAQ, IntentType.GENERAL_FAQ}:
+                    try:
+                        assert self._tool_registry is not None
+                        inquiry = await InformationAssistant(self._tool_registry).answer(info_intent, message, state)
+                        msg = inquiry.message + self._booking_resume_prompt(state)
+                        conversation.add_message("assistant", msg)
+                        response = IntentResponse(inquiry.success, msg, state, conversation, data=inquiry.data)
+                        metrics.incr("intents_handled_total", labels={"intent": info_intent.value})
+                    except (ChatbotError, ValueError, KeyError):
+                        msg = "I couldn't verify that business information right now. Please try again shortly."
+                        conversation.add_message("assistant", msg)
+                        response = IntentResponse(False, msg, state, conversation)
                 elif informational:
                     response = await self._run_faq(
                         message, state, conversation, metrics
@@ -3089,6 +3107,15 @@ class ChatEndpoint:
         assert self._tool_registry is not None
         if _is_price_question(message) or _is_hours_question(message) or _is_catalog_question(message):
             return await self._run_live_shop_information(message, state, conversation, metrics)
+        topic_terms = re.findall(r"\b(?:cancel(?:lation)?|refund|payment|late arrival|walk.in|prepar(?:ation|e)|"
+                                 r"thanh toan|den muon|di tre|chuan bi|chinh sach)\b", unaccent(message))
+        if topic_terms:
+            state.information_context.faq_topic = " ".join(topic_terms[:2])
+        query = message
+        if not topic_terms and state.information_context.faq_topic and re.search(
+            r"\b(?:that|it|this|there|con.*thi sao)\b", unaccent(message)
+        ):
+            query = state.information_context.faq_topic
         if not self._tool_registry.has("faqSearch"):
             msg = "I don't have a knowledge base configured, so I can't answer that yet."
             msg += self._booking_resume_prompt(state)
@@ -3097,9 +3124,9 @@ class ChatEndpoint:
         tool = self._tool_registry.get("faqSearch")
         try:
             result = await tool.execute(FAQSearchRequest(
-                query=message,
+                query=query,
                 topK=min(self._settings.vector_store_top_k, 10),
-                shopId=state.booking_context.shop_id,
+                shopId=state.information_context.shop_id or state.booking_context.shop_id,
             ))
         except Exception:
             self._logger.exception("Knowledge search failed")
@@ -3108,7 +3135,7 @@ class ChatEndpoint:
             conversation.add_message("assistant", msg)
             return IntentResponse(True, msg, state, conversation)
         metrics.incr("tools_executed_total", labels={"tool": "faqSearch"})
-        evidence_items = answerable_items(message, result.data)
+        evidence_items = answerable_items(query, result.data)
         if not evidence_items:
             if _is_health_question(message):
                 msg = (
@@ -3124,7 +3151,11 @@ class ChatEndpoint:
                 for item in evidence_items
             ))
             fallback = evidence_items[0].content.split("\n\n", 1)[-1].strip()
-            if self._settings.openai_api_key:
+            unsupported_policy = bool(re.search(
+                r"\b(?:not (?:been )?published|not documented|not available in this knowledge base)\b",
+                fallback.casefold(),
+            ))
+            if self._settings.openai_api_key and not unsupported_policy:
                 try:
                     generated = await self._llm_service.generate_grounded_answer(message, [
                         {"source": f"{item.citation.document_title} — {item.citation.heading or ''}",

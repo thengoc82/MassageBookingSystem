@@ -26,6 +26,7 @@ def get_courses(shop_id):
     data = [{
         'courseId': course.id,
         'courseName': course.name,
+        **({'description': course.description} if course.description else {}),
         'durations': options,
         'courseType': course.course_type
     } for course, options in courses if options]

@@ -265,6 +265,9 @@ VI_REPLIES.update({
 def localize_reply(message: str, locale: str) -> str:
     if locale != "vi":
         return message
+    inquiry = localize_information_reply(message)
+    if inquiry is not None:
+        return inquiry
     if message in VI_REPLIES:
         return VI_REPLIES[message]
     marker = " These choices were available when checked, but may change:"
@@ -349,3 +352,57 @@ def localize_reply(message: str, locale: str) -> str:
     for english, vietnamese in sorted(VI_REPLIES.items(), key=lambda item: -len(item[0])):
         result = result.replace(english, vietnamese)
     return result
+
+
+def localize_information_reply(message: str) -> str | None:
+    """Translate deterministic inquiry templates without altering catalog values."""
+    if message.startswith("According to our knowledge base: ") and "\n\nSource: " in message:
+        evidence, source = message.split("\n\nSource: ", 1)
+        known = {
+            "Accepted payment methods": "Các phương thức thanh toán được chấp nhận chưa được công bố. Vui lòng hỏi trực tiếp chi nhánh.",
+            "A late-arrival grace period": "Chưa có quy định công bố về thời gian đến muộn, rút ngắn dịch vụ hoặc phí đến muộn. Vui lòng liên hệ chi nhánh.",
+            "A walk-in policy": "Chưa có chính sách khách đến không đặt trước được công bố. Vui lòng liên hệ chi nhánh trước khi đến.",
+            "No business-specific preparation instructions": "Chưa có hướng dẫn chuẩn bị riêng cho dịch vụ được công bố. Vui lòng hỏi chi nhánh.",
+            "A cancellation deadline": "Chưa có quy định công bố về hạn hủy, phí hủy hoặc hoàn tiền. Vui lòng hỏi trực tiếp chi nhánh.",
+        }
+        for marker, translation in known.items():
+            if marker in evidence:
+                return f"Theo cơ sở kiến thức: {translation}\n\nNguồn: {source}"
+    exact = {
+        "I couldn't identify that information request.": "Tôi chưa xác định được thông tin bạn cần.",
+        "I couldn't verify that business information right now. Please try again shortly.": "Hiện tôi chưa kiểm tra được thông tin này. Vui lòng thử lại sau.",
+        "I couldn't verify that course in the current branch catalog.": "Tôi chưa xác minh được dịch vụ đó trong danh mục của chi nhánh hiện tại.",
+        "No bookable courses are currently listed for that branch.": "Hiện chi nhánh này chưa có dịch vụ nào có thể đặt.",
+        "What date should I check? You can say tomorrow or give YYYY-MM-DD.": "Bạn muốn kiểm tra ngày nào? Có thể nói ngày mai hoặc nhập YYYY-MM-DD.",
+        "Which two courses would you like to compare?": "Bạn muốn so sánh hai dịch vụ nào?",
+    }
+    if message in exact:
+        return exact[message]
+    if message.startswith("To book, choose a branch, bookable main course"):
+        return ("Để đặt lịch, hãy chọn chi nhánh, dịch vụ chính, thời lượng, ngày, giờ và số khách. "
+                "Đặt lịch nhóm cần đủ nhân viên và giường còn trống. Bạn có thể yêu cầu một kỹ thuật viên cụ thể "
+                "cho một khách khi người đó còn trống vào giờ đã chọn. Chỉ tạo lịch sau khi bạn xác nhận "
+                "và hệ thống chấp nhận yêu cầu.")
+    if message.startswith("Our open branches:\n"):
+        return message.replace("Our open branches:", "Các chi nhánh đang mở:", 1)
+    if message.startswith("Public therapist profiles at "):
+        return message.replace("Public therapist profiles at ", "Thông tin kỹ thuật viên công khai tại ", 1)
+    if message.startswith("Available ") and "starts at" in message:
+        result = message.replace("Available ", "Các giờ bắt đầu còn trống cho ", 1)
+        return result.replace("-minute starts at ", " phút tại ").replace(" on ", " ngày ").replace(
+            " (subject to change):", " (có thể thay đổi):"
+        ).replace("no available slots shown", "không có giờ trống được hiển thị")
+    if message.startswith("Available ") and "guest(s)" in message:
+        return message.replace("Available ", "Các giờ bắt đầu còn trống cho ", 1).replace(
+            "-minute starts for ", " phút, ").replace(" guest(s) at ", " khách tại ").replace(
+            " on ", " ngày ").replace("none shown", "không có").replace(
+            "Availability may change before booking.", "Giờ trống có thể thay đổi trước khi đặt lịch."
+        )
+    if " at " in message and ("(main course)" in message or "(add-on)" in message):
+        return message.replace(" at ", " tại ").replace("(main course)", "(dịch vụ chính)").replace(
+            "(add-on)", "(dịch vụ bổ sung)").replace("Description is not published.", "Chưa có mô tả.").replace(
+            " min — ", " phút — "
+        )
+    if message.startswith("Which branch do you mean?"):
+        return message.replace("Which branch do you mean?", "Bạn muốn hỏi chi nhánh nào?", 1)
+    return None

@@ -29,6 +29,20 @@ def test_closed_shop_has_no_public_catalog(client, sample_shop):
     assert client.get(f'/api/shops/{sample_shop.id}/courses').status_code == 404
 
 
+def test_public_catalog_returns_only_authored_description(client, sample_shop):
+    described = Course(shop_id=sample_shop.id, name='Described', course_type='main',
+                       description='Business-approved service description.')
+    described.set_durations([{'duration': 60, 'price': 1000}])
+    db.session.add(described)
+    db.session.commit()
+    catalog = client.get(f'/api/shops/{sample_shop.id}/courses').json['data']
+    assert catalog == [{
+        'courseId': described.id, 'courseName': 'Described',
+        'courseType': 'main', 'durations': [{'duration': 60, 'price': 1000}],
+        'description': 'Business-approved service description.',
+    }]
+
+
 def test_discovered_main_and_addon_options_create_group_booking(client, sample_shop, sample_therapists):
     main = Course(shop_id=sample_shop.id, name='Main', course_type='main')
     main.set_durations([{'duration': 30, 'price': 3000}])

@@ -15,9 +15,12 @@ _VIETNAMESE = {
     "chon": "choose", "huy": "cancel", "lich": "booking", "dat": "",
     "phong": "room", "rieng": "private", "cap": "couple", "doi": "",
     "nguoi": "guest", "nhom": "group", "dau": "parking", "xe": "",
+    "thanh": "payment", "toan": "", "tien": "payment", "muon": "late",
+    "tre": "late", "vang": "walkin", "lai": "", "chuan": "prepare",
+    "bi": "", "bang": "", "chinh": "policy", "sach": "", "hoan": "refund",
     "mien": "", "phi": "", "massage": "massage",
 }
-_VI_MARKERS = {"toi", "khong", "chon", "huy", "lich", "phong", "rieng", "nhan", "vien", "dau"}
+_VI_MARKERS = {"toi", "khong", "chon", "huy", "lich", "phong", "rieng", "nhan", "vien", "dau", "thanh", "muon", "chuan", "chinh"}
 
 _ENGLISH = {
     "reserve": "book", "reservation": "book", "appointment": "book",
@@ -31,6 +34,9 @@ _ENGLISH = {
     "contraindications": "medical", "contraindication": "medical",
     "online": "website", "arthritis": "condition", "documented": "contain",
     "confirmed": "confirm", "confirmation": "confirm",
+    "payments": "payment", "pay": "payment", "paid": "payment",
+    "cards": "card", "cashless": "payment", "walk-in": "walkin",
+    "walkins": "walkin", "preparation": "prepare", "arriving": "arrive",
 }
 
 

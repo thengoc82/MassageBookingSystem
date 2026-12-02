@@ -13,6 +13,10 @@ from chatbot.models import (
     FAQSearchResponse,
     GetTherapistsRequest,
     GetTherapistsResponse,
+    GetTherapistProfileRequest,
+    GetTherapistProfileResponse,
+    ListTherapistsRequest,
+    ListTherapistsResponse,
     LookupBookingRequest,
     LookupBookingResponse,
     SearchAvailableSlotsRequest,
@@ -149,6 +153,30 @@ class GetTherapistsTool(BaseTool[GetTherapistsRequest, GetTherapistsResponse]):
             params["gender"] = request.gender
         response = await self._client.get(path, params=params)
         return GetTherapistsResponse(**response)
+
+
+class ListTherapistsTool(BaseTool[ListTherapistsRequest, ListTherapistsResponse]):
+    """Read only the public therapist profile fields for a branch."""
+
+    def __init__(self, http_client: HTTPClient) -> None:
+        super().__init__("listTherapists", ListTherapistsRequest, ListTherapistsResponse)
+        self._client = http_client
+
+    async def execute(self, request: ListTherapistsRequest) -> ListTherapistsResponse:
+        response = await self._client.get(f"/shops/{request.shopId}/therapists")
+        return ListTherapistsResponse(**response)
+
+
+class GetTherapistProfileTool(BaseTool[GetTherapistProfileRequest, GetTherapistProfileResponse]):
+    """Read a single public therapist profile; no private staff fields."""
+
+    def __init__(self, http_client: HTTPClient) -> None:
+        super().__init__("getTherapistProfile", GetTherapistProfileRequest, GetTherapistProfileResponse)
+        self._client = http_client
+
+    async def execute(self, request: GetTherapistProfileRequest) -> GetTherapistProfileResponse:
+        response = await self._client.get(f"/therapists/{request.therapistId}")
+        return GetTherapistProfileResponse(**response)
 
 
 class LookupBookingTool(BaseTool[LookupBookingRequest, LookupBookingResponse]):

@@ -17,6 +17,7 @@ class ShopInfo(BaseModel):
     status: str
     openTime: time
     closeTime: time
+    description: str | None = None
 
 
 class SearchShopsResponse(BaseModel):
@@ -39,6 +40,7 @@ class CourseDuration(BaseModel):
 class CourseInfo(BaseModel):
     courseId: int
     courseName: str
+    description: str | None = None
     durations: list[CourseDuration] = Field(default_factory=list)
     duration: int | None = None
     price: int | None = None
@@ -75,6 +77,40 @@ class TherapistInfo(BaseModel):
     therapistId: int
     name: str
     gender: str
+    isAvailable: bool | None = None
+
+
+class TherapistProfile(BaseModel):
+    therapistId: int
+    name: str
+    gender: str
+    photoUrl: str | None = None
+    experienceYears: int | None = None
+    specialties: str | None = None
+    languages: str | None = None
+    bio: str | None = None
+    shopId: int | None = None
+    courseIds: list[int] = Field(default_factory=list)
+
+
+class ListTherapistsRequest(BaseModel):
+    shopId: int
+
+
+class ListTherapistsResponse(BaseModel):
+    success: bool
+    data: list[TherapistProfile]
+    message: str
+
+
+class GetTherapistProfileRequest(BaseModel):
+    therapistId: int
+
+
+class GetTherapistProfileResponse(BaseModel):
+    success: bool
+    data: TherapistProfile
+    message: str
 
 
 class SearchAvailableSlotsResponse(BaseModel):

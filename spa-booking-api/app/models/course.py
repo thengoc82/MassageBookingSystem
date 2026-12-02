@@ -10,6 +10,7 @@ class Course(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     shop_id = db.Column(db.Integer, db.ForeignKey('shops.id'), nullable=False, index=True)
     name = db.Column(db.String(100), nullable=False)
+    description = db.Column(db.Text, nullable=True)
     duration = db.Column(db.Integer, nullable=True)
     price = db.Column(db.Integer, nullable=True)
     durations_json = db.Column(db.Text, nullable=True)
