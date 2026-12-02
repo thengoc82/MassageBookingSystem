@@ -37,13 +37,11 @@ class RecoveryHandler:
             },
         )
 
-        # ponytail: simple reset-on-error strategy.
-        # Add more granular recovery when specific states can be salvaged, e.g.,
-        # by re-prompting for confirmation if a tool failed intermittently.
-        new_state = self._manager.reset(state)
-        message = (
-            "I'm sorry, I ran into an unexpected issue. Let's start over. "
-            "How can I help you?"
-        )
+        new_state = self._manager.recover_error_state(state)
+        if new_state.phase.value == "booking_uncertain":
+            message = "I couldn't verify the booking result. Please ask me to check it before trying again."
+        else:
+            message = ("I ran into an issue. Your booking details are saved. "
+                       "Please retry to check the shop and service again, or say 'start over'.")
 
         return new_state, message

@@ -369,22 +369,19 @@ class ConversationManager:
         return len(missing) == 0, missing
 
     def transition(self, state: ConversationState, action: str) -> tuple[ConversationState, bool]:
-        """Execute state transition."""
+        """Execute a declared transition without changing phase on failure."""
         if not self.can_transition(state.phase, action):
             previous_phase = state.phase
-            state.phase = ConversationPhase.ERROR
             state.error_message = f"Invalid transition: {action} from {previous_phase}"
             return state, False
 
         next_phase = self.get_next_phase(state.phase, action)
         if next_phase is None:
-            state.phase = ConversationPhase.ERROR
             state.error_message = f"Invalid transition: {action} from {state.phase}"
             return state, False
 
         valid, missing = self.validate_context(action, state.booking_context)
         if not valid:
-            state.phase = ConversationPhase.ERROR
             state.error_message = f"Missing context for {action}: {missing}"
             return state, False
 
@@ -393,12 +390,61 @@ class ConversationManager:
         state.error_message = None
         return state, True
 
+    def recover_error_state(self, state: ConversationState) -> ConversationState:
+        """Recheck catalog and availability after an invalid saved phase.
+
+        Explicit customer details survive. Catalog IDs and provisional choices
+        must be fetched from Flask again. An in-progress write keeps its exact
+        pending request so the existing reconciliation path can replay its key.
+        """
+        pending = state.pending_action
+        if pending and pending.status == "in_progress":
+            state.phase = ConversationPhase.BOOKING_UNCERTAIN
+            state.error_message = None
+            return state
+
+        ctx = state.booking_context
+        if ctx.booking_code and (state.last_write_status == "committed"
+                                 or state.phase == ConversationPhase.BOOKING_COMPLETE):
+            state.pending_action = None
+            state.phase = ConversationPhase.BOOKING_COMPLETE
+            state.error_message = None
+            return state
+        if ctx.booking_code:
+            state.pending_action = None
+            state.phase = ConversationPhase.BOOKING_UNCERTAIN
+            state.error_message = None
+            return state
+
+        state.pending_action = None
+        state.invalidate_availability()
+        ctx.shop_id = None
+        ctx.course_id = None
+        ctx.course_duration_options = []
+        ctx.addon_ids = []
+        ctx.catalog_courses = []
+        ctx.selected_course_options = []
+        ctx.primary_price = None
+        ctx.therapist_id = None
+        ctx.therapist_preference_type = None
+        ctx.therapist_preference_value = None
+        ctx.booking_code = None
+        state.previous_shop_id = None
+        state.phase = (ConversationPhase.SEARCHING_SHOPS if any((
+            ctx.shop_name, ctx.course_name, ctx.date, ctx.start_time,
+            ctx.duration, ctx.number_of_people, ctx.phone_number,
+        )) else ConversationPhase.GREETING)
+        state.error_message = None
+        return state
+
     def reset(self, state: ConversationState) -> ConversationState:
         """Reset conversation to greeting."""
         state.phase = ConversationPhase.GREETING
         state.booking_context = BookingContext()
         state.pending_action = None
         state.last_create_idempotency_key = None
+        state.last_write_operation_id = None
+        state.last_write_status = None
         state.lookup_code = None
         state.lookup_phone = None
         state.lookup_awaiting_phone = False
@@ -408,11 +454,17 @@ class ConversationManager:
         state.management_action = None
         state.management_booking_id = None
         state.management_booking_code = None
+        state.management_booking_date = None
+        state.management_booking_start_time = None
+        state.management_proposed_date = None
+        state.management_suggested_slot_times = []
         state.last_tool_result = None
+        state.previous_shop_id = None
         state.offered_slot_time = None
         state.slot_confirmed = False
         state.suggested_slot_times = []
         state.suggested_slots = []
+        state.suggested_alternatives = []
         state.error_message = None
         state.step_count = 0
         return state

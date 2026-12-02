@@ -80,7 +80,7 @@ def test_transition_invalid_action() -> None:
     state = ConversationState()
     new_state, ok = manager.transition(state, "nonexistent")
     assert ok is False
-    assert new_state.phase == ConversationPhase.ERROR
+    assert new_state.phase == ConversationPhase.GREETING
     assert new_state.error_message is not None
 
 
@@ -90,7 +90,7 @@ def test_transition_invalid_phase() -> None:
     state.phase = ConversationPhase.BOOKING_COMPLETE
     new_state, ok = manager.transition(state, "search_shops")
     assert ok is False
-    assert new_state.phase == ConversationPhase.ERROR
+    assert new_state.phase == ConversationPhase.BOOKING_COMPLETE
 
 
 def test_transition_missing_context() -> None:
@@ -99,7 +99,7 @@ def test_transition_missing_context() -> None:
     state.phase = ConversationPhase.SEARCHING_SHOPS
     new_state, ok = manager.transition(state, "select_shop")
     assert ok is False
-    assert new_state.phase == ConversationPhase.ERROR
+    assert new_state.phase == ConversationPhase.SEARCHING_SHOPS
     assert "shop_id" in (new_state.error_message or "")
 
 

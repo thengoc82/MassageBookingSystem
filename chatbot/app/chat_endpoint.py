@@ -10,7 +10,7 @@ from weakref import WeakValueDictionary
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from chatbot.app.config import Settings
 from chatbot.app.llm import LLMService, OpenAILLMService
@@ -97,6 +97,10 @@ BOOKING_PHONE_RE = re.compile(r"(?<![\d+])(?:0\d{9,10}|\+84\d{9,10}|84\d{9,10}|\
 
 class WriteCheckpointError(Exception):
     """The write was never sent because its durable checkpoint failed."""
+
+
+class SessionRecoveryRequired(Exception):
+    """A damaged write checkpoint cannot safely be replayed or discarded."""
 
 
 def _valid_course_options(course: CourseInfo) -> list[Any]:
@@ -502,6 +506,72 @@ class ChatEndpoint:
             self._knowledge_service.vector_store.close()
         self._initialized = False
 
+    def _restore_saved_state(self, session: SessionData) -> ConversationState:
+        """Repair old read state; never discard an uncertain write checkpoint."""
+        raw = session.conversation_state or {}
+        if not isinstance(raw, dict):
+            raise SessionRecoveryRequired("Saved conversation is not a mapping")
+        pending = raw.get("pending_action")
+        write_in_progress = (isinstance(pending, dict) and pending.get("status") == "in_progress"
+                             or raw.get("last_write_status") == "in_progress"
+                             or session.context.get("write_in_progress"))
+        if write_in_progress and not (isinstance(pending, dict) and pending.get("status") == "in_progress"):
+            raise SessionRecoveryRequired("In-progress write has no replayable action")
+        try:
+            state = ConversationState.model_validate(raw)
+        except ValidationError as e:
+            if write_in_progress:
+                raise SessionRecoveryRequired("Invalid in-progress write checkpoint") from e
+            self._logger.error("Invalid saved conversation state", exc_info=e,
+                               extra={"session_ref": hashlib.sha256(session.session_id.encode()).hexdigest()[:12]})
+            safe_context = BookingContext()
+            if isinstance(raw.get("booking_context"), dict):
+                try:
+                    safe_context = BookingContext.model_validate(raw["booking_context"])
+                except ValidationError:
+                    for field in ("shop_name", "course_name", "date", "start_time",
+                                  "time_preference", "duration", "number_of_people", "phone_number"):
+                        if field in raw["booking_context"]:
+                            try:
+                                value = BookingContext.model_validate({field: raw["booking_context"][field]})
+                            except ValidationError:
+                                continue
+                            setattr(safe_context, field, getattr(value, field))
+            state = ConversationState(phase=ConversationPhase.ERROR, booking_context=safe_context)
+        if state.phase == ConversationPhase.ERROR:
+            self._logger.error("Recovering saved error phase", extra={
+                "session_ref": hashlib.sha256(session.session_id.encode()).hexdigest()[:12],
+                "original_error": state.error_message,
+            })
+            return self._conversation_manager.recover_error_state(state)
+        try:
+            state.assert_invariants()
+            ctx = state.booking_context
+            if (state.phase in {ConversationPhase.SEARCHING_COURSES, ConversationPhase.COLLECTING_INFO,
+                                ConversationPhase.SEARCHING_SLOTS, ConversationPhase.COLLECTING_PHONE,
+                                ConversationPhase.SELECTING_THERAPIST}
+                    and ctx.shop_id is None):
+                raise ValueError("Booking phase requires selected shop")
+            if state.last_write_status == "in_progress" and not (state.pending_action and state.pending_action.status == "in_progress"):
+                raise ValueError("Missing in-progress write checkpoint")
+        except ValueError as e:
+            if write_in_progress:
+                raise SessionRecoveryRequired("Inconsistent in-progress write checkpoint") from e
+            self._logger.error("Inconsistent saved conversation state", exc_info=e,
+                               extra={"session_ref": hashlib.sha256(session.session_id.encode()).hexdigest()[:12]})
+            return self._conversation_manager.recover_error_state(state)
+        return state
+
+    def _transition_failed(self, state: ConversationState, conversation: Conversation) -> IntentResponse:
+        """Expose a retry path while retaining the internal failure in logs."""
+        self._logger.error("Conversation transition rejected", extra={
+            "phase": state.phase.value, "original_error": state.error_message,
+        })
+        state = self._conversation_manager.recover_error_state(state)
+        msg = "I couldn't continue that step. I saved your booking details. Say 'retry' to check the shop and service again, or 'start over' to begin again."
+        conversation.add_message("assistant", msg)
+        return IntentResponse(False, msg, state, conversation)
+
     async def process_message(self, request: ChatRequest) -> ChatResponse:
         """Process a chat message."""
         await self.initialize()
@@ -553,8 +623,7 @@ class ChatEndpoint:
             session.context["locale"] = locale
             message = canonicalize_vietnamese(request.message) if detect_language(request.message) == "vi" else request.message
 
-            state_dict = session.conversation_state or {}
-            state = ConversationState(**state_dict)
+            state = self._restore_saved_state(session)
             prior_write_status = state.last_write_status
             if state.pending_action and state.pending_action.status == "in_progress":
                 set_operation_id(str(state.pending_action.arguments.get("idempotencyKey") or ""))
@@ -720,6 +789,16 @@ class ChatEndpoint:
                 phase=state.phase if state else ConversationPhase.ERROR,
                 error="WRITE_NOT_STARTED",
                 booking_progress=state.booking_progress() if state else None,
+            )
+        except SessionRecoveryRequired as e:
+            self._logger.error("Unsafe saved booking state", exc_info=e,
+                               extra={"session_ref": hashlib.sha256(request.session_id.encode()).hexdigest()[:12]})
+            return ChatResponse(
+                success=False,
+                message=localize_reply("I couldn't verify a previous booking attempt. Please check your booking by phone before trying again.", reply_locale),
+                session_id=request.session_id,
+                phase=ConversationPhase.BOOKING_UNCERTAIN,
+                error="SESSION_RECOVERY_REQUIRED",
             )
         except RateLimitExceeded as e:
             record("result", "chat", "error")
@@ -1251,9 +1330,7 @@ class ChatEndpoint:
 
         state, ok = self._conversation_manager.transition(state, "choose_course")
         if not ok:
-            return IntentResponse(
-                False, state.error_message or "Invalid state", state, conversation
-            )
+            return self._transition_failed(state, conversation)
         return await self._advance_booking_details(
             state, conversation, invalid_duration=invalid_duration
         )
@@ -1681,13 +1758,11 @@ class ChatEndpoint:
             if state.booking_context.number_of_people == 1 and state.booking_context.therapist_preference_type is None:
                 state, ok = self._conversation_manager.transition(state, "select_slot")
                 if not ok:
-                    return IntentResponse(False, state.error_message or "Invalid state", state, conversation)
+                    return self._transition_failed(state, conversation)
                 return self._offer_therapist_choice(state, conversation)
             state, ok = self._conversation_manager.transition(state, "confirm_slot")
             if not ok:
-                return IntentResponse(
-                    False, state.error_message or "Invalid state", state, conversation
-                )
+                return self._transition_failed(state, conversation)
             if state.booking_context.phone_number:
                 return self._prepare_booking_confirmation(state, conversation)
             msg = "What phone number should we use for the booking?"
@@ -1915,9 +1990,7 @@ class ChatEndpoint:
         state.set_write_status("not_started")
         state, ok = self._conversation_manager.transition(state, "prepare_booking")
         if not ok:
-            return IntentResponse(
-                False, state.error_message or "Invalid state", state, conversation
-            )
+            return self._transition_failed(state, conversation)
         selection_summary = ", ".join(f"{item['courseName']} {item['duration']} min" for item in selections)
         price_summary = sum(item['price'] or 0 for item in selections) * ctx.number_of_people
         therapist_label = ctx.therapist_preference_value
@@ -2071,15 +2144,21 @@ class ChatEndpoint:
             msg = "I couldn't verify the booking result. Please check your booking by phone before trying again."
             conversation.add_message("assistant", msg)
             return IntentResponse(False, msg, state, conversation)
-        state, ok = self._conversation_manager.transition(state, "booking_created")
-        if not ok:
-            return IntentResponse(
-                False, state.error_message or "Invalid state", state, conversation
-            )
-        state.offered_slot_time = None
-        state.suggested_slot_times = []
+        # Flask has confirmed the write. Persist that fact before a local phase
+        # transition so a rejected transition cannot make a retry submit again.
         state.booking_context.booking_code = booking["bookingCode"]
         state.set_write_status("committed")
+        state, ok = self._conversation_manager.transition(state, "booking_created")
+        if not ok:
+            self._logger.error("Confirmed booking transition rejected", extra={
+                "phase": state.phase.value, "original_error": state.error_message,
+            })
+            state = self._conversation_manager.recover_error_state(state)
+            msg = f"Flask confirmed your booking. Code: {booking['bookingCode']}."
+            conversation.add_message("assistant", msg)
+            return IntentResponse(True, msg, state, conversation)
+        state.offered_slot_time = None
+        state.suggested_slot_times = []
         assignments = booking.get("therapistAssignments") or []
         names = [item.get("therapistName") for item in assignments if item.get("therapistName")]
         if not names and booking.get("therapistName"):
@@ -2222,7 +2301,10 @@ class ChatEndpoint:
 
         if message.casefold().strip() in {"retry", "try again"}:
             if state.phase == ConversationPhase.SEARCHING_SHOPS:
-                return await self._run_search_shops(state, conversation, metrics)
+                ctx = state.booking_context
+                selection = " ".join(value for value in (ctx.shop_name, ctx.course_name) if value)
+                return await self._run_search_shops(state, conversation, metrics,
+                                                    selection_message=selection or None)
             if state.phase == ConversationPhase.SEARCHING_COURSES:
                 return await self._run_search_courses(state, conversation, metrics)
             if state.phase == ConversationPhase.SEARCHING_SLOTS:
@@ -2317,9 +2399,7 @@ class ChatEndpoint:
         if state.phase != ConversationPhase.SEARCHING_SHOPS:
             state, ok = self._conversation_manager.transition(state, "search_shops")
             if not ok:
-                return IntentResponse(
-                    False, state.error_message or "Invalid state", state, conversation
-                )
+                return self._transition_failed(state, conversation)
 
         tool = self._tool_registry.get("searchShops")
         try:
@@ -2371,9 +2451,7 @@ class ChatEndpoint:
         if state.phase != ConversationPhase.SEARCHING_COURSES:
             state, ok = self._conversation_manager.transition(state, "select_shop")
             if not ok:
-                return IntentResponse(
-                    False, state.error_message or "Invalid state", state, conversation
-                )
+                return self._transition_failed(state, conversation)
 
         tool = self._tool_registry.get("searchCourses")
         try:
@@ -2402,7 +2480,7 @@ class ChatEndpoint:
                 self._set_primary_course(state, selected, courses, selection_message)
                 state, ok = self._conversation_manager.transition(state, "choose_course")
                 if not ok:
-                    return IntentResponse(False, state.error_message or "Invalid state", state, conversation)
+                    return self._transition_failed(state, conversation)
                 return await self._advance_booking_details(state, conversation)
         def course_label(course: Any) -> str:
             durations = _valid_course_options(course)
@@ -2460,9 +2538,7 @@ class ChatEndpoint:
             )
             state, ok = self._conversation_manager.transition(state, action)
             if not ok:
-                return IntentResponse(
-                    False, state.error_message or "Invalid state", state, conversation
-                )
+                return self._transition_failed(state, conversation)
 
         try:
             result = await self._fetch_available_slots(state)
@@ -2546,7 +2622,7 @@ class ChatEndpoint:
 
         state, ok = self._conversation_manager.transition(state, "select_therapist")
         if not ok and state.phase != ConversationPhase.CHECKING_ELIGIBILITY:
-            return IntentResponse(False, state.error_message or "Invalid state", state, conversation)
+            return self._transition_failed(state, conversation)
 
         tool = self._tool_registry.get("checkEligibility")
         result = await tool.execute(CheckEligibilityRequest(phoneNumber=phone))

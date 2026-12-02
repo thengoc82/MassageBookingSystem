@@ -84,6 +84,72 @@ async def send(chat, message, session="chat-contract"):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("use_redis", [False, True])
+async def test_exact_shinjuku_booking_recovers_from_error_and_creates_once(
+    app, sample_shop, sample_courses, sample_therapists, use_redis,
+):
+    if use_redis and os.getenv("TA12_REDIS_FLASK") != "1":
+        pytest.skip("requires a reachable, isolated Redis database")
+    sample_shop.name = "Shinjuku Store"
+    sample_courses[0].name = "Full Body Massage"
+    db.session.commit()
+    store = (RedisSessionStore(Settings(
+        redis_url=os.getenv("TA12_REDIS_URL", "redis://127.0.0.1:6379/15"),
+        openai_api_key=None,
+    )) if use_redis else None)
+    chat, sessions, calls = make_chat(app, store)
+    session_id = str(uuid4()) if use_redis else "chat-contract"
+    initial = SessionData(
+        session_id=session_id,
+        conversation_state=ConversationState(
+            phase=ConversationPhase.ERROR,
+            error_message="Invalid transition: select_shop from ConversationPhase.ERROR",
+        ).model_dump(),
+    )
+    if use_redis:
+        await sessions.save_session(initial)
+    else:
+        sessions.sessions[session_id] = initial
+
+    requested = await send(chat, "Book Full Body Massage at Shinjuku Store on 2026-12-09 at 17:00 for 1 person, 60 minutes.", session_id)
+    assert requested.phase == ConversationPhase.SEARCHING_SLOTS
+    assert "17:00" in requested.message
+    assert any(call[:2] == ("GET", "/api/shops") for call in calls)
+    assert any(call[:2] == ("GET", "/api/shops/1/courses") for call in calls)
+    assert any("available-slots" in call[1] and call[3] == 200 for call in calls)
+
+    therapist = await send(chat, "yes", session_id)
+    assert therapist.phase == ConversationPhase.SELECTING_THERAPIST
+    phone = await send(chat, "no preference", session_id)
+    assert phone.phase == ConversationPhase.COLLECTING_PHONE
+    confirmation = await send(chat, "0901234567", session_id)
+    assert confirmation.phase == ConversationPhase.CONFIRMING_ACTION
+    assert Booking.query.count() == 0
+    booked = await send(chat, "yes", session_id)
+    assert booked.phase == ConversationPhase.BOOKING_COMPLETE
+    booking = Booking.query.one()
+    assert booking.shop_id == sample_shop.id
+    assert [service.course_id for service in booking.services] == [sample_courses[0].id]
+    assert booking.booking_date.isoformat() == "2026-12-09"
+    assert booking.start_time.strftime("%H:%M") == "17:00"
+    assert (datetime.combine(booking.booking_date, booking.end_time)
+            - datetime.combine(booking.booking_date, booking.start_time)).total_seconds() == 3600
+    assert booking.number_of_people == 1
+    assert booking.status == "Booked"
+    assert booked.booking_progress["details"]["booking_code"] == booking.booking_code
+    repeated = await send(chat, "yes", session_id)
+    assert repeated.phase == ConversationPhase.BOOKING_COMPLETE
+    assert Booking.query.count() == 1
+    assert len([call for call in calls if call[:2] == ("POST", "/api/bookings")]) == 1
+    if use_redis:
+        persisted = ConversationState.model_validate((await sessions.get_session(session_id)).conversation_state)
+        assert persisted.phase == ConversationPhase.BOOKING_COMPLETE
+        assert persisted.booking_context.booking_code == booking.booking_code
+        await sessions.delete_session(session_id)
+        await sessions.close()
+
+
+@pytest.mark.asyncio
 async def test_real_redis_state_matches_flask_after_confirmed_create(
     app, sample_shop, sample_courses, sample_therapists,
 ):
