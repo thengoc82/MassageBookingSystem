@@ -639,7 +639,8 @@ async def test_confirmed_booking_uses_existing_pos_tool() -> None:
         {"personIndex": 1, "courseId": 7},
         {"personIndex": 2, "courseId": 7},
     ]
-    assert saved_state(sessions).booking_context.shop_id == 1
+    assert saved_state(sessions).booking_context.shop_id is None
+    assert saved_state(sessions).completed_booking.booking_code == "BK202611230001"
 
 
 @pytest.mark.asyncio

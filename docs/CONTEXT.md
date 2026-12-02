@@ -172,6 +172,9 @@ A presentation setting, `vi` or `en`, stored in the browser for the website and 
 **Chat session secret**
 The browser-generated UUIDv4 `session_id` is an anonymous bearer secret for `/chat`, kept in tab-scoped storage so the same tab can resume after a page remount. The public route rejects non-UUIDv4 values. A supplied `user_id` is not proof of identity. Phone-scoped booking access tokens are stored separately from the conversation JSON with a maximum 30-minute Redis lifetime.
 
+**Chat booking draft and completed booking reference**
+`ConversationState.booking_context` is the active, unfinished booking draft. Once Flask confirms creation, the chatbot clears that draft, ends the booking workflow, and stores only the confirmed code and ID in `completed_booking`. The confirmation remains in conversation history. `booking_progress.active` is false after completion and during unrelated inquiries. A new booking starts with a clean draft; an unfinished draft can resume from the same live session. There is no chat-owned `booking_history`: previous booking details, current status, and modifications use Flask's phone-verified booking APIs. Redis session expiry removes conversation state, never Flask booking records.
+
 ## Roles
 
 

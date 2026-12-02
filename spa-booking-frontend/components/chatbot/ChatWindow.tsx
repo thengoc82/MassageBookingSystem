@@ -115,12 +115,11 @@ export default function ChatWindow({ onClose }: Props) {
           <ChatMessage key={m.id} message={m} />
         ))}
 
-        {bookingProgress?.active && (
+        {bookingProgress?.active && bookingProgress.stage !== "complete" && (
           <div aria-label={t("Booking progress")} className="rounded-xl bg-white p-3 text-sm text-espresso ring-1 ring-line">
             <p className="font-semibold">{t("Booking progress")}</p>
             <p className="mt-1 text-ink-soft">
-              {bookingProgress.stage === "complete" ? t("Booked") :
-                t("Next: {stage}", { stage: t(bookingProgress.stage === "confirmation" ? "confirm details" : bookingProgress.stage || "") })}
+              {t("Next: {stage}", { stage: t(bookingProgress.stage === "confirmation" ? "confirm details" : bookingProgress.stage || "") })}
             </p>
             <dl className="mt-3 divide-y divide-line rounded-lg bg-cream px-3">
               {Object.entries(bookingProgress.details).map(([key, value]) => {

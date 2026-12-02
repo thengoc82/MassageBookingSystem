@@ -136,7 +136,8 @@ async def test_exact_shinjuku_booking_recovers_from_error_and_creates_once(
             - datetime.combine(booking.booking_date, booking.start_time)).total_seconds() == 3600
     assert booking.number_of_people == 1
     assert booking.status == "Booked"
-    assert booked.booking_progress["details"]["booking_code"] == booking.booking_code
+    assert booked.booking_progress["active"] is False
+    assert booking.booking_code in booked.message
     repeated = await send(chat, "yes", session_id)
     assert repeated.phase == ConversationPhase.BOOKING_COMPLETE
     assert Booking.query.count() == 1
@@ -144,7 +145,8 @@ async def test_exact_shinjuku_booking_recovers_from_error_and_creates_once(
     if use_redis:
         persisted = ConversationState.model_validate((await sessions.get_session(session_id)).conversation_state)
         assert persisted.phase == ConversationPhase.BOOKING_COMPLETE
-        assert persisted.booking_context.booking_code == booking.booking_code
+        assert persisted.booking_context.booking_code is None
+        assert persisted.completed_booking.booking_code == booking.booking_code
         await sessions.delete_session(session_id)
         await sessions.close()
 
@@ -179,9 +181,13 @@ async def test_real_redis_state_matches_flask_after_confirmed_create(
         stored = ConversationState(**(await sessions.get_session(session_id)).conversation_state)
         stored.assert_invariants()
         assert stored.phase == ConversationPhase.BOOKING_COMPLETE
-        assert stored.booking_context.booking_code == booking.booking_code
+        assert stored.booking_context.booking_code is None
+        assert stored.completed_booking.booking_code == booking.booking_code
         assert stored.pending_action is None and stored.last_write_status == "committed"
         assert len([call for call in calls if call[:2] == ("POST", "/api/bookings")]) == 1
+        await sessions.delete_session(session_id)
+        assert await sessions.get_session(session_id) is None
+        assert Booking.query.count() == 1
     finally:
         await sessions.delete_session(session_id)
         await sessions.close()

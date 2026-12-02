@@ -87,6 +87,24 @@ async def test_invalid_transition_does_not_poison_next_booking() -> None:
 
 
 @pytest.mark.asyncio
+async def test_legacy_completed_session_moves_confirmed_code_out_of_active_draft() -> None:
+    sessions = {}
+    endpoint, _ = endpoint_with_course(sessions)
+    sessions["s1"] = SessionData(session_id="s1", conversation_state=ConversationState(
+        phase=ConversationPhase.BOOKING_COMPLETE,
+        booking_context=BookingContext(
+            booking_code="BK202612020001", shop_id=1, shop_name="Shinjuku Store",
+            phone_number="0901234567",
+        ),
+        last_write_status="committed",
+    ).model_dump())
+    answer = await endpoint.process_message(ChatRequest(message="hello", session_id="s1"))
+    assert answer.booking_progress["active"] is False
+    assert saved(sessions).completed_booking.booking_code == "BK202612020001"
+    assert saved(sessions).booking_context == BookingContext()
+
+
+@pytest.mark.asyncio
 async def test_new_booking_after_failed_booking_revalidates_explicit_shop() -> None:
     sessions = {}
     endpoint, _ = endpoint_with_course(sessions)
@@ -234,6 +252,6 @@ async def test_transition_failure_after_confirmed_create_keeps_booking_complete(
     booked = await send(endpoint, "yes")
     assert booked.phase == ConversationPhase.BOOKING_COMPLETE
     assert saved(sessions).last_write_status == "committed"
-    assert saved(sessions).booking_context.booking_code
+    assert saved(sessions).completed_booking.booking_code
     await send(endpoint, "yes")
     assert create.execute.await_count == 1

@@ -110,6 +110,20 @@ describe("ChatWindow", () => {
     expect(screen.getByRole("button", { name: "Confirm" })).toBeInTheDocument();
   });
 
+  it("does not render a completed booking as current progress", () => {
+    mockUseChat.mockReturnValue({
+      messages: [{ id: "confirmation", role: "assistant", content: "Confirmed BK202612100001", timestamp: "2026-12-02T00:00:00Z" }],
+      input: "", setInput: mockSetInput, sendMessage: mockSendMessage,
+      isLoading: false, error: null, pendingConfirmation: false,
+      confirm: jest.fn(), cancel: jest.fn(),
+      bookingProgress: { active: true, stage: "complete",
+        details: { booking_code: "BK202612100001" }, missing: [], requires_confirmation: false },
+    });
+    render(<ChatWindow onClose={() => {}} />);
+    expect(screen.getByText(/Confirmed BK202612100001/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Booking progress")).not.toBeInTheDocument();
+  });
+
   it("shows suggested free times as quick replies", async () => {
     const user = userEvent.setup();
     const chooseSuggestion = jest.fn();

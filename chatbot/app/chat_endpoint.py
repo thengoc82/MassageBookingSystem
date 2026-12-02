@@ -557,6 +557,10 @@ class ChatEndpoint:
                 "original_error": state.error_message,
             })
             return self._conversation_manager.recover_error_state(state)
+        if (state.phase == ConversationPhase.BOOKING_COMPLETE
+                and state.booking_context.booking_code and not write_in_progress):
+            # Existing Redis sessions stored the confirmed booking in the draft.
+            state.finish_booking(state.booking_context.booking_code)
         try:
             state.assert_invariants()
             ctx = state.booking_context
@@ -697,7 +701,9 @@ class ChatEndpoint:
                     except Exception:
                         self._logger.exception("Read-only inquiry classification failed")
                 if classified.intent == IntentType.BOOK_MASSAGE and state.phase == ConversationPhase.BOOKING_COMPLETE:
+                    completed_booking = state.completed_booking
                     state = self._conversation_manager.reset(state)
+                    state.completed_booking = completed_booking
                 informational = classified.intent == IntentType.FAQ or info_intent in {IntentType.POLICY_FAQ, IntentType.GENERAL_FAQ}
                 lookup_reply = bool(state.lookup_awaiting_phone and re.search(r"(?<!\d)\d{9,11}(?!\d)", message))
                 if state.lookup_pending_phone and re.fullmatch(r"\s*\d{6}\s*", message):
@@ -1095,9 +1101,8 @@ class ChatEndpoint:
                 msg = "Flask returned an incomplete booking result. Please ask me to check again."
                 conversation.add_message("assistant", msg)
                 return IntentResponse(False, msg, state, conversation)
-            state.booking_context.booking_code = result.bookingCode
-            state.phase = ConversationPhase.BOOKING_COMPLETE
             state.set_write_status("committed")
+            state.finish_booking(result.bookingCode, result.bookingId)
             msg = f"Flask confirmed your booking. Code: {result.bookingCode}. Status: {result.status or 'Booked'}. Booking ID: {result.bookingId}."
         else:
             state.phase = ConversationPhase.ACTION_COMPLETE
@@ -2469,19 +2474,17 @@ class ChatEndpoint:
             return IntentResponse(False, msg, state, conversation)
         # Flask has confirmed the write. Persist that fact before a local phase
         # transition so a rejected transition cannot make a retry submit again.
-        state.booking_context.booking_code = booking["bookingCode"]
         state.set_write_status("committed")
         state, ok = self._conversation_manager.transition(state, "booking_created")
         if not ok:
             self._logger.error("Confirmed booking transition rejected", extra={
                 "phase": state.phase.value, "original_error": state.error_message,
             })
-            state = self._conversation_manager.recover_error_state(state)
+            state.finish_booking(booking["bookingCode"], booking.get("bookingId"))
             msg = f"Flask confirmed your booking. Code: {booking['bookingCode']}."
             conversation.add_message("assistant", msg)
             return IntentResponse(True, msg, state, conversation)
-        state.offered_slot_time = None
-        state.suggested_slot_times = []
+        state.finish_booking(booking["bookingCode"], booking.get("bookingId"))
         assignments = booking.get("therapistAssignments") or []
         names = [item.get("therapistName") for item in assignments if item.get("therapistName")]
         if not names and booking.get("therapistName"):
@@ -2988,7 +2991,7 @@ class ChatEndpoint:
         conversation: Conversation, metrics: Any,
     ) -> IntentResponse:
         state.pending_action = None
-        state.lookup_code = None
+        state.lookup_code = state.completed_booking.booking_code if state.completed_booking else None
         state.management_action = "cancel" if intent == IntentType.CANCEL_BOOKING else "modify"
         state.management_booking_id = None
         state.management_booking_code = None
@@ -3212,7 +3215,9 @@ class ChatEndpoint:
         assert self._tool_registry is not None
         import re
         m = re.search(r"BK\d{12}", message.upper())
-        booking_code = m.group(0) if m else state.lookup_code
+        booking_code = m.group(0) if m else state.lookup_code or (
+            state.completed_booking.booking_code if state.completed_booking else None
+        )
         phone_match = re.search(r"(?<!\d)\d{9,11}(?!\d)", message)
         phone = phone_match.group(0) if phone_match else state.lookup_phone or state.booking_context.phone_number
         if not phone:

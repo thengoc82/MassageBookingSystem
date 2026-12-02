@@ -3,7 +3,7 @@ import { useChat } from "./useChat";
 
 jest.mock("uuid", () => ({ v4: () => "test-id" }));
 
-it("uses server progress to show and clear final confirmation", async () => {
+it("shows only an active draft and clears it after confirmation and later questions", async () => {
   const fetchMock = jest.fn()
     .mockResolvedValueOnce({
       ok: true,
@@ -22,9 +22,16 @@ it("uses server progress to show and clear final confirmation", async () => {
         success: true, session_id: "s1", message: "Booked",
         phase: "booking_complete",
         booking_progress: {
-          active: true, stage: "complete", details: { booking_code: "BK1" },
+          active: false, stage: null, details: {},
           missing: [], requires_confirmation: false,
         },
+      }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        success: true, session_id: "s1", message: "Here are our services",
+        phase: "booking_complete",
       }),
     });
   const originalFetch = global.fetch;
@@ -36,7 +43,9 @@ it("uses server progress to show and clear final confirmation", async () => {
     expect(result.current.bookingProgress?.details.people).toBe(2);
     await act(async () => { await result.current.sendMessage("yes", true); });
     expect(result.current.pendingConfirmation).toBe(false);
-    expect(result.current.bookingProgress?.details.booking_code).toBe("BK1");
+    expect(result.current.bookingProgress).toBeNull();
+    await act(async () => { await result.current.sendMessage("What services do you offer?"); });
+    expect(result.current.bookingProgress).toBeNull();
   } finally {
     global.fetch = originalFetch;
   }

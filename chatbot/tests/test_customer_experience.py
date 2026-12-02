@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from chatbot.app.chat_endpoint import ChatRequest
 from chatbot.conversation.booking_details import local_today
-from chatbot.conversation.state import ConversationPhase, ConversationState
+from chatbot.conversation.state import BookingContext, ConversationPhase, ConversationState
 from chatbot.gateway.errors import GatewayTimeoutError
 from chatbot.models import (
     CreateBookingRequest,
@@ -15,6 +15,9 @@ from chatbot.models import (
     FAQCitation,
     FAQItem,
     FAQSearchResponse,
+    LookupBookingResponse,
+    ModifyBookingRequest,
+    ModifyBookingResponse,
     LookupBookingResponse,
     SearchAvailableSlotsResponse,
 )
@@ -64,6 +67,148 @@ def saved(sessions):
     return ConversationState(**sessions["s1"].conversation_state)
 
 
+async def complete_journey(endpoint):
+    for message in (
+        "Book a massage for 1 person tomorrow at 5pm for 15m",
+        "Shinjuku Store", "Full Body Massage", "yes", "0901234567", "yes",
+    ):
+        response = await send(endpoint, message)
+    return response
+
+
+@pytest.mark.asyncio
+async def test_completed_booking_is_not_active_during_later_faq() -> None:
+    endpoint, sessions, _, create_tool = setup_journey([("17:00", 2)])
+    response = await complete_journey(endpoint)
+    assert response.phase == ConversationPhase.BOOKING_COMPLETE
+    assert response.booking_progress["active"] is False
+    assert saved(sessions).booking_context.booking_code is None
+    assert saved(sessions).completed_booking.booking_code == "BK202611230001"
+
+    faq = await send(endpoint, "Do you offer services for couples?")
+    assert faq.booking_progress["active"] is False
+    assert saved(sessions).booking_context.booking_code is None
+    assert create_tool.execute.await_count == 1
+    repeated = await send(endpoint, "yes")
+    assert repeated.booking_progress["active"] is False
+    assert create_tool.execute.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_reopen_completed_booking_does_not_restore_active_progress() -> None:
+    endpoint, sessions, _, create_tool = setup_journey([("17:00", 2)])
+    await complete_journey(endpoint)
+    reopened, _, _, _ = setup_journey([("17:00", 2)])
+    reopened._session_store = endpoint._session_store
+    answer = await send(reopened, "Do you offer services for couples?")
+    assert answer.booking_progress["active"] is False
+    assert saved(sessions).completed_booking.booking_code == "BK202611230001"
+    assert saved(sessions).booking_context == BookingContext()
+    assert create_tool.execute.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_recommendation_after_completed_booking_reads_catalog_without_new_write() -> None:
+    endpoint, sessions, _, create_tool = setup_journey([("17:00", 2)])
+    await complete_journey(endpoint)
+    answer = await send(endpoint, "Tôi bị mỏi lưng, đề xuất dịch vụ cho tôi.")
+    assert answer.booking_progress["active"] is False
+    assert saved(sessions).booking_context == BookingContext()
+    assert create_tool.execute.await_count == 1
+    assert "chi nhánh" in answer.message.lower() or "mô tả" in answer.message.lower()
+
+
+@pytest.mark.asyncio
+async def test_new_booking_after_completion_has_clean_draft_and_new_operation() -> None:
+    endpoint, sessions, _, create_tool = setup_journey([("17:00", 2)])
+    await complete_journey(endpoint)
+    first_key = str(create_tool.execute.await_args.args[0].idempotencyKey)
+    started = await send(endpoint, "Book a massage")
+    assert started.booking_progress["active"] is True
+    assert saved(sessions).booking_context.booking_code is None
+    assert saved(sessions).booking_context.phone_number is None
+    assert saved(sessions).completed_booking.booking_code == "BK202611230001"
+    assert create_tool.execute.await_count == 1
+    create_tool.execute.return_value = CreateBookingResponse(
+        success=True, bookingId=92, bookingCode="BK202611230002",
+    )
+    endpoint._rate_limiter.check = MagicMock()
+    for message in ("Shinjuku Store", "Full Body Massage", "tomorrow at 5pm for 15m for 1 person",
+                    "yes", "0901234567", "yes"):
+        next_response = await send(endpoint, message)
+    assert next_response.phase == ConversationPhase.BOOKING_COMPLETE
+    assert saved(sessions).completed_booking.booking_code == "BK202611230002"
+    assert create_tool.execute.await_count == 2
+    assert str(create_tool.execute.await_args.args[0].idempotencyKey) != first_key
+
+
+@pytest.mark.asyncio
+async def test_reopen_unfinished_booking_retains_active_draft() -> None:
+    endpoint, sessions, _, _ = setup_journey([("17:00", 2)])
+    await send(endpoint, "Book a massage for 1 person tomorrow at 5pm for 15m")
+    reopened, _, _, _ = setup_journey([("17:00", 2)])
+    reopened._session_store = endpoint._session_store
+    resumed = await send(reopened, "Shinjuku Store")
+    assert resumed.booking_progress["active"] is True
+    assert saved(sessions).booking_context.shop_name == "Shinjuku Store"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("utterance", ["check my booking", "modify my booking"])
+async def test_explicit_previous_booking_request_uses_verified_flask_lookup(utterance) -> None:
+    endpoint, sessions, _, create_tool = setup_journey([("17:00", 2)])
+    endpoint._rate_limiter.check = MagicMock()
+    await complete_journey(endpoint)
+    lookup = MagicMock()
+    lookup.execute = AsyncMock(return_value=LookupBookingResponse(
+        success=True, message="Found", data=[{
+            "bookingId": 91, "bookingCode": "BK202611230001", "shopId": 1,
+            "shopName": "Shinjuku Store", "phoneNumber": "0901234567",
+            "bookingDate": "2026-12-09", "startTime": "17:00",
+            "numberOfPeople": 1, "status": "Booked",
+        }],
+    ))
+    previous_get = endpoint._tool_registry.get.side_effect
+    endpoint._tool_registry.get.side_effect = lambda name: (
+        lookup if name == "lookupBooking" else previous_get(name)
+    )
+    endpoint._http_client.post = AsyncMock(side_effect=[
+        {"data": {"delivery": "terminal"}}, {"data": {"accessToken": "verified-token"}},
+    ])
+    prompt = await send(endpoint, utterance)
+    assert "phone number" in prompt.message.lower()
+    assert saved(sessions).lookup_code == "BK202611230001"
+    await send(endpoint, "0901234567")
+    found = await send(endpoint, "123456")
+    assert lookup.execute.await_count == 1
+    assert lookup.execute.await_args.args[0].bookingCode == "BK202611230001"
+    assert lookup.execute.await_args.args[0].accessToken == "verified-token"
+    assert found.booking_progress["active"] is (utterance.startswith("modify"))
+    assert saved(sessions).booking_context == BookingContext()
+    assert create_tool.execute.await_count == 1
+    if utterance.startswith("modify"):
+        slots = MagicMock()
+        slots.execute = AsyncMock(return_value=SearchAvailableSlotsResponse(
+            success=True, message="Available",
+            data=[{"startTime": "18:00", "endTime": "19:00", "availableCapacity": 1}],
+        ))
+        modify = MagicMock()
+        modify.RequestModel = ModifyBookingRequest
+        modify.execute = AsyncMock(return_value=ModifyBookingResponse(
+            success=True, bookingId=91, status="Booked",
+        ))
+        prior_get = endpoint._tool_registry.get.side_effect
+        endpoint._tool_registry.get.side_effect = lambda name: {
+            "searchBookingSlots": slots, "modifyBooking": modify,
+        }.get(name) or prior_get(name)
+        proposed = await send(endpoint, "change to 2026-12-10 at 18:00")
+        assert proposed.phase == ConversationPhase.CONFIRMING_ACTION
+        confirmed = await send(endpoint, "yes")
+        assert confirmed.phase == ConversationPhase.ACTION_COMPLETE
+        assert modify.execute.await_count == 1
+        assert create_tool.execute.await_count == 1
+
+
 @pytest.mark.asyncio
 async def test_combined_details_skip_known_questions_and_confirm_once() -> None:
     endpoint, sessions, slots_tool, create_tool = setup_journey([
@@ -90,7 +235,8 @@ async def test_combined_details_skip_known_questions_and_confirm_once() -> None:
 
     booked = await send(endpoint, "yes")
     assert booked.phase == ConversationPhase.BOOKING_COMPLETE
-    assert booked.booking_progress["details"]["booking_code"] == "BK202611230001"
+    assert booked.booking_progress["active"] is False
+    assert saved(sessions).completed_booking.booking_code == "BK202611230001"
     assert create_tool.execute.await_count == 1
     request = create_tool.execute.await_args.args[0]
     assert request.phoneNumber == "0901234567"

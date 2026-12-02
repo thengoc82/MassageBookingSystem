@@ -34,7 +34,7 @@ class PendingAction(BaseModel):
 
 
 class BookingContext(BaseModel):
-    """Context for booking flow."""
+    """Active, unfinished booking draft; never a confirmed booking record."""
 
     shop_id: int | None = None
     shop_name: str | None = None
@@ -55,6 +55,13 @@ class BookingContext(BaseModel):
     therapist_preference_value: int | str | None = None
     phone_number: str | None = None
     booking_code: str | None = None
+
+
+class CompletedBooking(BaseModel):
+    """Reference to a Flask-confirmed booking, separate from the active draft."""
+
+    booking_code: str
+    booking_id: int | None = None
 
 
 class BookingAlternative(BaseModel):
@@ -95,6 +102,7 @@ class ConversationState(BaseModel):
 
     phase: ConversationPhase = ConversationPhase.GREETING
     booking_context: BookingContext = Field(default_factory=BookingContext)
+    completed_booking: CompletedBooking | None = None
     information_context: InformationContext = Field(default_factory=InformationContext)
     pending_action: PendingAction | None = None  # Updated to store structured PendingAction
     last_create_idempotency_key: str | None = None
@@ -168,6 +176,27 @@ class ConversationState(BaseModel):
         ctx.shop_id, ctx.shop_name = shop_id, shop_name
         self.previous_shop_id = shop_id
 
+    def finish_booking(self, booking_code: str, booking_id: int | None = None) -> None:
+        """End a confirmed create without discarding the conversation or write result."""
+        self.completed_booking = CompletedBooking(
+            booking_code=booking_code, booking_id=booking_id,
+        )
+        self.booking_context = BookingContext()
+        self.pending_action = None
+        self.previous_shop_id = None
+        self.last_tool_result = None
+        self.awaiting_draft_change = None
+        self.latest_change_field = None
+        self.latest_change_value = None
+        self.latest_change_status = None
+        self.offered_slot_time = None
+        self.slot_confirmed = False
+        self.suggested_slot_times = []
+        self.suggested_alternatives = []
+        self.suggested_slots = []
+        self.phase = ConversationPhase.BOOKING_COMPLETE
+        self.error_message = None
+
     def assert_invariants(self) -> None:
         """Check invariants at saved turn boundaries and in trace evaluations."""
         ctx = self.booking_context
@@ -182,11 +211,16 @@ class ConversationState(BaseModel):
                 raise ValueError("A create action requires confirmation or reconciliation")
             if self.pending_action.status == "pending" and self.phase != ConversationPhase.CONFIRMING_ACTION:
                 raise ValueError("An unconfirmed create action cannot be uncertain")
-        if self.phase == ConversationPhase.BOOKING_COMPLETE and not ctx.booking_code:
+        if self.phase == ConversationPhase.BOOKING_COMPLETE and not self.completed_booking:
             raise ValueError("A completed booking requires its Flask booking code")
+        if self.phase == ConversationPhase.BOOKING_COMPLETE and ctx != BookingContext():
+            raise ValueError("A completed booking cannot retain an active draft")
 
     def booking_progress(self) -> dict[str, Any]:
         """Return the customer-facing progress from the saved draft."""
+        if self.phase == ConversationPhase.BOOKING_COMPLETE:
+            return {"active": False, "stage": None, "details": {},
+                    "missing": [], "requires_confirmation": False}
         if self.pending_action and self.pending_action.tool_name in {"modifyBooking", "cancelBooking"}:
             return {
                 "active": True,
@@ -212,10 +246,12 @@ class ConversationState(BaseModel):
             ConversationPhase.SELECTING_THERAPIST: "therapist",
             ConversationPhase.COLLECTING_PHONE: "contact",
             ConversationPhase.CONFIRMING_ACTION: "confirmation",
-            ConversationPhase.BOOKING_COMPLETE: "complete",
             ConversationPhase.BOOKING_UNCERTAIN: "verification",
         }
         stage = stages.get(self.phase)
+        if stage is None:
+            return {"active": False, "stage": None, "details": {},
+                    "missing": [], "requires_confirmation": False}
         ctx = self.booking_context
         fields = {
             "shop": ctx.shop_name,
@@ -433,7 +469,10 @@ class ConversationManager:
         ctx = state.booking_context
         if ctx.booking_code and (state.last_write_status == "committed"
                                  or state.phase == ConversationPhase.BOOKING_COMPLETE):
-            state.pending_action = None
+            state.finish_booking(ctx.booking_code)
+            state.error_message = None
+            return state
+        if state.completed_booking and state.last_write_status == "committed":
             state.phase = ConversationPhase.BOOKING_COMPLETE
             state.error_message = None
             return state
@@ -468,6 +507,7 @@ class ConversationManager:
         """Reset conversation to greeting."""
         state.phase = ConversationPhase.GREETING
         state.booking_context = BookingContext()
+        state.completed_booking = None
         state.information_context = InformationContext()
         state.pending_action = None
         state.last_create_idempotency_key = None
@@ -488,6 +528,10 @@ class ConversationManager:
         state.management_suggested_slot_times = []
         state.last_tool_result = None
         state.previous_shop_id = None
+        state.awaiting_draft_change = None
+        state.latest_change_field = None
+        state.latest_change_value = None
+        state.latest_change_status = None
         state.offered_slot_time = None
         state.slot_confirmed = False
         state.suggested_slot_times = []

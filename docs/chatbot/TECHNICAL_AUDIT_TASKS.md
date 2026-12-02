@@ -4,7 +4,11 @@ The conversation correction work is tracked in [BOOKING_CORRECTION_TASKS.md](BOO
 
 The spa-wide information assistant extension is tracked separately in [SPA_INFORMATION_ASSISTANT_TASKS.md](SPA_INFORMATION_ASSISTANT_TASKS.md). It reuses the completed tasks below and records its five phases, API changes, and local verification.
 
-Updated: 2026-12-01. These tasks follow the source-code audit. Checked tasks have local implementation and measurement evidence in their linked progress notes; unchecked tasks remain proposed work. The earlier 12-task [implementation roadmap](../IMPLEMENTATION_ROADMAP.md) remains a historical record.
+Updated: 2026-12-02. These tasks follow the source-code audit. Checked tasks have local implementation and measurement evidence in their linked progress notes; unchecked tasks remain proposed work. The earlier 12-task [implementation roadmap](../IMPLEMENTATION_ROADMAP.md) remains a historical record.
+
+## Booking session lifecycle follow-up
+
+- [x] **TA-19 — End confirmed chat drafts and clear stale progress.** Move a Flask-confirmed booking reference out of the active draft, migrate existing completed Redis sessions on read, clear frontend progress from inactive or missing server snapshots, and keep phone-verified lookup and modification separate. The write checkpoint and Flask idempotency remain authoritative. **Evidence:** [booking lifecycle verification](../progress/chatbot-booking-lifecycle.md).
 
 **Tracking rule:** Change a task to `[x]` only after its acceptance criteria are verified. Record the test command, dataset version, raw counts, and result in a linked progress note. If evidence changes a recommendation, update the task before implementing it.
 

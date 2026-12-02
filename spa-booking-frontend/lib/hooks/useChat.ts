@@ -157,12 +157,13 @@ export const useChat = (userId: string | null) => {
         const offered = data.data?.suggestions;
         setSuggestions(Array.isArray(offered) ? (offered as SlotSuggestion[]) : []);
 
-        if (data.booking_progress) {
-          setBookingProgress(data.booking_progress);
-          setPendingConfirmation(data.booking_progress.requires_confirmation);
-        } else {
-          setPendingConfirmation(data.phase === "confirming_action");
-        }
+        // The server owns the active draft. A missing or inactive progress
+        // snapshot must clear the previous card, including after remount.
+        setBookingProgress(
+          data.booking_progress?.active && data.booking_progress.stage !== "complete"
+            ? data.booking_progress : null
+        );
+        setPendingConfirmation(data.booking_progress?.requires_confirmation ?? false);
       } catch (err: unknown) {
         const errorMessage =
           err instanceof Error
