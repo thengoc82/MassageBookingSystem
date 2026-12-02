@@ -86,6 +86,13 @@ def classify_information(message: str, state: ConversationState) -> IntentType |
         return IntentType.STORE_INQUIRY
     if re.search(r"\b(?:tell me about|where is)\b", text) and not re.search(r"\b(?:course|service|massage|therapist|staff)\b", text):
         return IntentType.STORE_INQUIRY
+    if re.search(r"\b(?:course|courses|service|services|massage|add.on|dich vu|lieu trinh|gia)\b", text) and re.search(
+        r"\b(?:what|which|how much|price|cost|compare|difference|describe|about|offer|available|"
+        r"bao nhieu|gia|so san|khac|co nhung|co dich vu|dich vu gi|xem|liet ke|mo ta|nao|gi)\b", text
+    ):
+        if text.startswith("what is ") and state.phase == ConversationPhase.SEARCHING_COURSES and ctx.last_kind != "course":
+            return None
+        return IntentType.COURSE_INQUIRY
     if re.search(r"\b(?:shops?|stores?|branch(?:es)?|locations?|chi nhanh|cua hang|dia chi)\b", text):
         if re.search(r"\b(?:where|address|hours|open|close|compare|which|what|tell me|list|show|dia chi|"
                      r"o dau|gio mo|gio dong|so san|nhung|xem|nao|co)\b", text):

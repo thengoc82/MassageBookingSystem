@@ -17,7 +17,7 @@ def detect_language(message: str) -> str | None:
     vi = len(re.findall(
         r"\b(?:toi|minh|muon|dat lich|ngay mai|hom nay|chi nhanh|nhan vien|ky thuat vien|"
         r"con cho|ranh|khong|nguoi|gio|phut|huy lich|doi lich|xin chao|cam on|"
-        r"giup|tam biet|tra cuu|dich vu|gia|sang mai|chieu mai|phong rieng|"
+        r"giup|tam biet|tra cuu|dich vu|gia|doi|chuyen|sang mai|chieu mai|phong rieng|"
         r"co the|bao nhieu|nhung)\b", plain
     ))
     en = len(re.findall(
@@ -34,7 +34,7 @@ def detect_language(message: str) -> str | None:
 def canonicalize_vietnamese(message: str) -> str:
     """Normalize common Vietnamese requests for the existing deterministic flow."""
     plain = unaccent(message).strip()
-    if re.search(r"\b(?:doi|sua|thay doi)\b.*\b(?:lich|gio)\b", plain):
+    if re.search(r"\b(?:doi|sua|thay doi)\b.*\blich\b", plain):
         return "change my booking " + message
     if re.search(r"\b(?:huy)\b.*\b(?:lich|dat)\b", plain):
         return "cancel my booking " + message
@@ -78,8 +78,6 @@ def canonicalize_vietnamese(message: str) -> str:
         return "check my booking " + message
     if re.search(r"\b(?:xem|liet ke|co nhung)\b.*\bdich vu\b", plain):
         return "show services " + message
-    if "gia" in plain and ("bao nhieu" in plain or "dich vu" in plain):
-        return "what is the price of services? " + message
     if plain in {"co", "vang", "dong y", "xac nhan"}:
         return "yes"
     if plain in {"khong", "huy", "thoi"}:
@@ -110,6 +108,8 @@ VI_REPLIES = {
     "Welcome! I'm your AI massage booking assistant. I can help you book a massage, check your booking, or answer questions. What would you like to do today?": "Xin chào! Tôi là trợ lý đặt lịch massage. Tôi có thể giúp bạn đặt lịch, tra cứu lịch hẹn hoặc trả lời câu hỏi. Hôm nay bạn cần hỗ trợ gì?",
     "Goodbye! Have a relaxing day.": "Tạm biệt! Chúc bạn một ngày thư giãn.",
     "What date would you like?": "Bạn muốn đặt vào ngày nào?",
+    "What date would you like instead?": "Bạn muốn đổi sang ngày nào?",
+    "What time would you like instead?": "Bạn muốn đổi sang giờ nào?",
     "What duration would you like?": "Bạn muốn đặt trong bao lâu?",
     "What start time would you like?": "Bạn muốn bắt đầu lúc mấy giờ?",
     "What time would you prefer?": "Bạn muốn đặt vào giờ nào?",
@@ -265,6 +265,35 @@ VI_REPLIES.update({
 def localize_reply(message: str, locale: str) -> str:
     if locale != "vi":
         return message
+    if "\n\nFor your booking: " in message:
+        information, prompt = message.rsplit("\n\nFor your booking: ", 1)
+        return localize_reply(information, "vi") + "\n\nVề lịch hẹn của bạn: " + localize_reply(prompt, "vi")
+    offered_time = re.fullmatch(r"Would you like (\d{2}:\d{2})\?", message)
+    if offered_time:
+        return f"Bạn muốn chọn giờ {offered_time.group(1)} chứ?"
+    duration_prompt = re.fullmatch(r"(That duration isn't available\. )?What duration would you like for (.+)\? Available: (.+) minutes\.", message)
+    if duration_prompt:
+        invalid, course, choices = duration_prompt.groups()
+        prefix = "Thời lượng đó không có. " if invalid else ""
+        return f"{prefix}Bạn muốn chọn thời lượng nào cho {course}? Hiện có: {choices} phút."
+    branch_changed = re.fullmatch(r"Branch changed to (.+?)\. Available services:\n(.+)\nWhich service would you like\?", message, re.DOTALL)
+    if branch_changed:
+        shop, catalog = branch_changed.groups()
+        return f"Đã đổi sang chi nhánh {shop}. Các dịch vụ hiện có:\n{catalog.replace(' min, ', ' phút, ')}\nBạn muốn chọn dịch vụ nào?"
+    if message.startswith("Branch changed to "):
+        prefix, _, rest = message.partition(". ")
+        return "Đã đổi sang chi nhánh " + prefix.removeprefix("Branch changed to ") + ". " + localize_reply(rest, "vi")
+    if message.startswith("Service changed to "):
+        prefix, _, rest = message.partition(". ")
+        return "Đã đổi sang dịch vụ " + prefix.removeprefix("Service changed to ") + ". " + localize_reply(rest, "vi")
+    if message.startswith("Which branch would you like? "):
+        return message.replace("Which branch would you like? ", "Bạn muốn đổi sang chi nhánh nào? ", 1)
+    if message.startswith("Which service would you like? "):
+        return message.replace("Which service would you like? ", "Bạn muốn đổi sang dịch vụ nào? ", 1)
+    if message.startswith("The booking is already at "):
+        return message.replace("The booking is already at ", "Lịch hẹn đã chọn chi nhánh ", 1)
+    if message.startswith("I couldn't verify") and "Your previous booking details remain unchanged." in message:
+        return "Hiện tôi chưa xác minh được thay đổi này. Thông tin đặt lịch trước đó không thay đổi."
     inquiry = localize_information_reply(message)
     if inquiry is not None:
         return inquiry

@@ -63,6 +63,15 @@ def extract_booking_details(message: str) -> dict[str, str | int]:
             details["date"] = date.fromisoformat(iso_date.group()).isoformat()
         except ValueError:
             pass
+    elif numeric_date := re.search(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{4}))?\b", text):
+        try:
+            year = int(numeric_date.group(3)) if numeric_date.group(3) else today.year
+            chosen = date(year, int(numeric_date.group(2)), int(numeric_date.group(1)))
+            if numeric_date.group(3) is None and chosen < today:
+                chosen = date(year + 1, chosen.month, chosen.day)
+            details["date"] = chosen.isoformat()
+        except ValueError:
+            pass
 
     people = re.search(r"\b(\d+)\s*(?:people|persons?|ppl|guests?|nguoi)\b", text)
     if people and int(people.group(1)) > 0:

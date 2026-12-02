@@ -24,6 +24,7 @@ from chatbot.conversation.booking_details import (
     validated_llm_details,
 )
 from chatbot.conversation.alternatives import find_alternatives
+from chatbot.conversation.draft_changes import DraftField, correction_field
 from chatbot.conversation.intent_extractor import IntentExtractor
 from chatbot.conversation.inquiries import InformationAssistant, classify_information
 from chatbot.conversation.language import canonicalize_vietnamese, detect_language, localize_reply, unaccent
@@ -301,6 +302,20 @@ def _shop_selection(message: str, shops: list[ShopInfo]) -> tuple[ShopInfo | Non
 
     # Match whole name prefixes so a short place name remains useful, while a
     # longer explicit name wins over a shorter prefix in the same reply.
+    suffix_matches = []
+    for shop in shops:
+        name_words = re.findall(r"\w+", unaccent(shop.shopName))
+        for length in range(min(3, len(name_words)), 1, -1):
+            suffix = " ".join(name_words[-length:])
+            if re.search(rf"(?<!\w){re.escape(suffix)}(?!\w)", reply):
+                suffix_matches.append(shop)
+                break
+    if suffix_matches:
+        if ordinal and (len(suffix_matches) != 1 or ordinal_choice is None
+                        or suffix_matches[0].shopId != ordinal_choice.shopId):
+            return None, "ambiguous"
+        return (suffix_matches[0], "selected") if len(suffix_matches) == 1 else (None, "ambiguous")
+
     scored: list[tuple[int, ShopInfo]] = []
     for shop in shops:
         full_name = " ".join(re.findall(r"\w+", unaccent(shop.shopName)))
@@ -688,6 +703,11 @@ class ChatEndpoint:
                                }
                                and not re.search(r"\b(?:my|existing|confirmed)\s+(?:booking|appointment|reservation)\b", message.casefold()))):
                     response = await self._start_booking_management(classified.intent, message, state, conversation, metrics)
+                elif (response := await self._handle_draft_change(message, state, conversation)) is not None:
+                    if (not response.success and response.state.pending_action
+                            and response.state.pending_action.tool_name == "createBooking"):
+                        response.state.invalidate_availability()
+                        response.state.phase = ConversationPhase.COLLECTING_INFO
                 elif info_intent and info_intent not in {IntentType.POLICY_FAQ, IntentType.GENERAL_FAQ}:
                     try:
                         assert self._tool_registry is not None
@@ -1061,6 +1081,257 @@ class ChatEndpoint:
             msg = f"Flask confirmed booking {result.bookingId} was {verb}. Status: {result.status}."
         conversation.add_message("assistant", msg)
         return IntentResponse(True, msg, state, conversation)
+
+    async def _handle_draft_change(
+        self, message: str, state: ConversationState, conversation: Conversation,
+    ) -> IntentResponse | None:
+        """Apply an explicit draft edit before the current step can consume it."""
+        active = state.phase in {
+            ConversationPhase.SEARCHING_SHOPS, ConversationPhase.SEARCHING_COURSES,
+            ConversationPhase.COLLECTING_INFO, ConversationPhase.SEARCHING_SLOTS,
+            ConversationPhase.SELECTING_THERAPIST, ConversationPhase.COLLECTING_PHONE,
+            ConversationPhase.CONFIRMING_ACTION,
+        }
+        if not active:
+            return None
+        field: DraftField | None = correction_field(message) or state.awaiting_draft_change
+        if field is None and state.booking_context.shop_id and state.phase not in {
+            ConversationPhase.SEARCHING_SHOPS, ConversationPhase.SELECTING_THERAPIST,
+        }:
+            # A bare branch name can replace the current branch at any step.
+            words = message.strip().split()
+            if 1 <= len(words) <= 5 and all(word[0].isupper() and word.isalpha() for word in words):
+                field = "shop"
+        if field is None:
+            return None
+
+        ctx = state.booking_context
+        details = extract_booking_details(message)
+        if field == "shop":
+            assert self._tool_registry is not None
+            try:
+                shops_tool = self._tool_registry.get("searchShops")
+                if shops_tool is None:
+                    return None
+                shops_result = await shops_tool.execute(SearchShopsRequest())
+                if not shops_result.success:
+                    raise ValueError("shop lookup failed")
+            except (ChatbotError, ValueError):
+                state.record_draft_change("shop", message, "failed")
+                msg = "I couldn't verify the branch change. Your previous booking details remain unchanged."
+                conversation.add_message("assistant", msg)
+                return IntentResponse(False, msg, state, conversation)
+            selected, status = _shop_selection(message, shops_result.data or [])
+            if selected is not None and correction_field(message) is None and state.awaiting_draft_change is None:
+                if unaccent(message).strip() not in unaccent(selected.shopName):
+                    return None
+            if selected is None:
+                if field != state.awaiting_draft_change and correction_field(message) is None:
+                    return None
+                state.awaiting_draft_change = "shop"
+                state.record_draft_change("shop", message, "awaiting_value")
+                if state.pending_action and state.pending_action.tool_name == "createBooking":
+                    state.invalidate_availability()
+                    state.phase = ConversationPhase.COLLECTING_INFO
+                names = ", ".join(shop.shopName for shop in shops_result.data or [])
+                msg = ("That branch is ambiguous. " if status == "ambiguous" else "") + f"Which branch would you like? {names}"
+                conversation.add_message("assistant", msg)
+                return IntentResponse(False, msg, state, conversation)
+            if selected.shopId == ctx.shop_id:
+                state.awaiting_draft_change = None
+                state.record_draft_change("shop", selected.shopName, "applied")
+                msg = f"The booking is already at {selected.shopName}."
+                conversation.add_message("assistant", msg)
+                return IntentResponse(True, msg, state, conversation)
+            try:
+                courses_result = await self._tool_registry.get("searchCourses").execute(SearchCoursesRequest(shopId=selected.shopId))
+                if not courses_result.success:
+                    raise ValueError("course lookup failed")
+            except (ChatbotError, ValueError):
+                state.record_draft_change("shop", selected.shopName, "failed")
+                msg = "I couldn't verify that branch's services. Your previous booking details remain unchanged."
+                conversation.add_message("assistant", msg)
+                return IntentResponse(False, msg, state, conversation)
+            previous = state.model_copy(deep=True)
+            old_name, old_duration = ctx.course_name, ctx.duration
+            state.select_shop(selected.shopId, selected.shopName)
+            catalog = [course for course in courses_result.data or [] if course.courseType in {"main", "addon"}
+                       and course.status not in {"inactive", "Inactive"} and _valid_course_options(course)]
+            ctx.catalog_courses = [course.model_dump(mode="json") for course in catalog]
+            compatible = next((course for course in catalog if course.courseType == "main"
+                               and old_name and unaccent(course.courseName) == unaccent(old_name)), None)
+            if compatible:
+                self._set_primary_course(state, compatible, catalog)
+                if old_duration in ctx.course_duration_options:
+                    ctx.duration = old_duration
+                else:
+                    ctx.duration = None
+                state.phase = ConversationPhase.COLLECTING_INFO
+                state.awaiting_draft_change = None
+                response = await self._advance_booking_details(state, conversation)
+                if not response.success:
+                    previous.invalidate_availability()
+                    previous.phase = ConversationPhase.COLLECTING_INFO
+                    previous.record_draft_change("shop", selected.shopName, "failed")
+                    msg = "I couldn't verify that branch change. Your previous booking details remain unchanged."
+                    conversation.add_message("assistant", msg)
+                    return IntentResponse(False, msg, previous, conversation)
+                response.message = f"Branch changed to {selected.shopName}. " + response.message
+                state.record_draft_change("shop", selected.shopName, "applied")
+                return response
+            state.phase = ConversationPhase.SEARCHING_COURSES
+            state.last_tool_result = SearchCoursesResponse(success=True, data=catalog, message="Success").model_dump(mode="json")
+            state.awaiting_draft_change = None
+            state.record_draft_change("shop", selected.shopName, "applied")
+            body = "\n".join(f"- {course.courseName}: " + ", ".join(
+                f"{option.duration} min, {option.price:,} VND" for option in _valid_course_options(course))
+                for course in catalog if course.courseType == "main")
+            msg = f"Branch changed to {selected.shopName}. Available services:\n{body or 'None listed.'}\nWhich service would you like?"
+            conversation.add_message("assistant", msg)
+            return IntentResponse(True, msg, state, conversation)
+
+        if field == "course":
+            if not ctx.shop_id:
+                state.record_draft_change("course", message, "failed")
+                msg = "Please choose a branch first."
+                conversation.add_message("assistant", msg)
+                return IntentResponse(False, msg, state, conversation)
+            assert self._tool_registry is not None
+            try:
+                result = await self._tool_registry.get("searchCourses").execute(SearchCoursesRequest(shopId=ctx.shop_id))
+                if not result.success:
+                    raise ValueError("catalog lookup failed")
+            except (ChatbotError, ValueError):
+                state.record_draft_change("course", message, "failed")
+                msg = "I couldn't verify the service change. Your previous booking details remain unchanged."
+                conversation.add_message("assistant", msg)
+                return IntentResponse(False, msg, state, conversation)
+            catalog = [item for item in result.data or [] if item.courseType == "main" and _valid_course_options(item)]
+            course, status = _course_selection(message, catalog)
+            if course is None:
+                state.awaiting_draft_change = "course"
+                state.record_draft_change("course", message, "awaiting_value")
+                if state.pending_action and state.pending_action.tool_name == "createBooking":
+                    state.invalidate_availability()
+                    state.phase = ConversationPhase.COLLECTING_INFO
+                names = ", ".join(item.courseName for item in catalog)
+                msg = ("That service is ambiguous. " if status == "ambiguous" else "") + f"Which service would you like? {names}"
+                conversation.add_message("assistant", msg)
+                return IntentResponse(False, msg, state, conversation)
+            previous = state.model_copy(deep=True)
+            old_duration = ctx.duration
+            state.invalidate_availability()
+            self._set_primary_course(state, course, catalog)
+            ctx.duration = details.get("duration") if "duration" in details else old_duration
+            if ctx.duration not in ctx.course_duration_options:
+                ctx.duration = None
+            state.phase = ConversationPhase.COLLECTING_INFO
+            state.awaiting_draft_change = None
+            response = await self._advance_booking_details(state, conversation)
+            if not response.success:
+                previous.invalidate_availability()
+                previous.phase = ConversationPhase.COLLECTING_INFO
+                previous.record_draft_change("course", course.courseName, "failed")
+                msg = "I couldn't verify that service change. Your previous booking details remain unchanged."
+                conversation.add_message("assistant", msg)
+                return IntentResponse(False, msg, previous, conversation)
+            response.message = f"Service changed to {course.courseName}. " + response.message
+            state.record_draft_change("course", course.courseName, "applied")
+            return response
+
+        key = field
+        if field == "therapist":
+            if ctx.number_of_people != 1:
+                state.record_draft_change("therapist", message, "failed")
+                msg = "A specific staff preference is available only for one guest. Your previous booking details remain unchanged."
+                conversation.add_message("assistant", msg)
+                return IntentResponse(False, msg, state, conversation)
+            if not all((ctx.shop_id, ctx.course_id, ctx.duration, ctx.date, ctx.start_time)):
+                state.record_draft_change("therapist", message, "awaiting_value")
+                msg = "Please choose a branch, service, duration, date and available time before choosing staff."
+                conversation.add_message("assistant", msg)
+                return IntentResponse(False, msg, state, conversation)
+            try:
+                fresh = await self._fetch_available_slots(state)
+                if not fresh.success:
+                    raise ValueError("availability lookup failed")
+            except (ChatbotError, ValueError):
+                state.record_draft_change("therapist", message, "failed")
+                msg = "I couldn't verify staff availability. Your previous booking details remain unchanged."
+                conversation.add_message("assistant", msg)
+                return IntentResponse(False, msg, state, conversation)
+            matches = [item for item in fresh.data if item.startTime.strftime("%H:%M") == ctx.start_time]
+            if not matches:
+                state.record_draft_change("therapist", message, "failed")
+                msg = "That time is no longer available. Your previous booking details remain unchanged."
+                conversation.add_message("assistant", msg)
+                return IntentResponse(False, msg, state, conversation)
+            state.invalidate_availability()
+            state.last_tool_result = fresh.model_dump(mode="json")
+            state.phase = ConversationPhase.SELECTING_THERAPIST
+            state.awaiting_draft_change = None
+            target = re.sub(r"^.*?\b(?:therapist|staff|nhan vien|ky thuat vien)\b\s*(?:to|sang|la)?\s*", "", unaccent(message))
+            if target and target != unaccent(message):
+                reply = await self._handle_therapist_reply(target, state, conversation)
+                if reply:
+                    state.record_draft_change("therapist", target, "applied" if reply.success else "failed")
+                    return reply
+            state.record_draft_change("therapist", message, "awaiting_value")
+            return self._offer_therapist_choice(state, conversation)
+        value = details.get(key)
+        if value is None and field in {"number_of_people", "duration", "start_time"}:
+            value, _ = contextual_number(message, "time" if field == "start_time" else field)
+        if value is None:
+            state.awaiting_draft_change = field
+            state.record_draft_change(field, None, "awaiting_value")
+            if state.pending_action and state.pending_action.tool_name == "createBooking":
+                state.invalidate_availability()
+                state.phase = ConversationPhase.COLLECTING_INFO
+            questions = {
+                "date": "What date would you like instead?",
+                "start_time": "What time would you like instead?",
+                "number_of_people": "For how many people?",
+                "duration": "What duration would you like?",
+            }
+            msg = questions[field]
+            conversation.add_message("assistant", msg)
+            return IntentResponse(True, msg, state, conversation)
+        if field == "duration" and ctx.course_id and value not in self._selected_course_durations(state):
+            state.record_draft_change(field, value, "failed")
+            msg = "That duration is not offered for the selected service. Your previous booking details remain unchanged."
+            conversation.add_message("assistant", msg)
+            return IntentResponse(False, msg, state, conversation)
+        previous = state.model_copy(deep=True)
+        state.awaiting_draft_change = None
+        setattr(ctx, key, value)
+        if field == "start_time":
+            ctx.time_preference = None
+        if field == "duration":
+            ctx.selected_course_options = []
+            ctx.primary_price = None
+        if field == "number_of_people":
+            ctx.therapist_id = None
+            ctx.therapist_preference_type = None
+            ctx.therapist_preference_value = None
+        state.invalidate_availability()
+        if not ctx.shop_id:
+            state.phase = ConversationPhase.SEARCHING_SHOPS
+            response = await self._run_search_shops(state, conversation, get_metrics())
+        elif not ctx.course_id:
+            state.phase = ConversationPhase.SEARCHING_COURSES
+            response = await self._run_search_courses(state, conversation, get_metrics())
+        else:
+            state.phase = ConversationPhase.COLLECTING_INFO
+            response = await self._advance_booking_details(state, conversation)
+        if not response.success:
+            previous.invalidate_availability()
+            previous.phase = ConversationPhase.COLLECTING_INFO
+            previous.record_draft_change(field, value, "failed")
+            msg = "I couldn't verify that change. Your previous booking details remain unchanged."
+            conversation.add_message("assistant", msg)
+            return IntentResponse(False, msg, previous, conversation)
+        state.record_draft_change(field, value, "applied")
+        return response
 
     async def _apply_booking_revision(
         self, message: str, details: dict[str, str | int],
@@ -1924,6 +2195,8 @@ class ChatEndpoint:
             elif match and any(item.therapistId == int(match.group(1)) for item in result.therapists or []):
                 invalid_reason = "That staff member is not available at the selected time."
         if preference_type is None:
+            if state.latest_change_field == "therapist" and state.latest_change_status == "awaiting_value":
+                state.record_draft_change("therapist", message, "failed")
             msg = invalid_reason or "Please choose any staff member, an offered gender, or a listed staff member by name or ID."
             conversation.add_message("assistant", msg)
             return IntentResponse(False, msg, state, conversation)
@@ -1934,6 +2207,8 @@ class ChatEndpoint:
             fresh = await self._fetch_available_slots(state)
         except ChatbotError:
             ctx.therapist_preference_type, ctx.therapist_preference_value = old_preference
+            if state.latest_change_field == "therapist":
+                state.record_draft_change("therapist", message, "failed")
             msg = "I couldn't check that staff choice right now. Please try again."
             conversation.add_message("assistant", msg)
             return IntentResponse(False, msg, state, conversation)
@@ -1941,10 +2216,14 @@ class ChatEndpoint:
         if not fresh.success or ctx.start_time not in {
             item.startTime.strftime("%H:%M") for item in self._available_slots(state)
         }:
+            if state.latest_change_field == "therapist":
+                state.record_draft_change("therapist", message, "failed")
             state.phase = ConversationPhase.SEARCHING_SLOTS
             state.slot_confirmed = False
             return await self._recover_alternatives(state, conversation, "That staff member is unavailable at the selected time.")
         state.phase = ConversationPhase.COLLECTING_PHONE
+        if state.latest_change_field == "therapist" and state.latest_change_status == "awaiting_value":
+            state.record_draft_change("therapist", message, "applied")
         if ctx.phone_number:
             return self._prepare_booking_confirmation(state, conversation)
         msg = "What phone number should we use for the booking?"
