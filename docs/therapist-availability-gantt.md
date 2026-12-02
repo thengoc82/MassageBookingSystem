@@ -2,7 +2,7 @@
 
 Feature: a dashboard grid showing each therapist as a row (name on the left) and time slots as
 columns, where a green cell means that therapist is available at that time. Clicking a green cell
-books that specific therapist at that time.
+opens the booking form; the therapist is selected only when the dashboard preference is specific.
 
 ## Backend (spa-booking-api)
 
@@ -43,8 +43,10 @@ books that specific therapist at that time.
 
 ### `app/dashboard/page.tsx`
 - Replaced the old single-row 24h grid with `<TherapistGantt>`.
-- `handleSlotClick(time, therapistId)` routes to
-  `/reservation?shopId=&date=&time=&therapistId=<id>`.
+- `handleSlotClick(time, therapistId)` routes to `/reservation` with the shop,
+  date, time, duration, and guest count. It includes `therapistId` only for
+  the specific-therapist preference and a gender parameter only for a
+  single-guest gender preference.
 
 ### `app/reservation/page.tsx`
 - Reads `therapistId` from query. If present, sets `therapistPref='specific'` and injects
@@ -52,10 +54,11 @@ books that specific therapist at that time.
   (backend locks that exact therapist). Shows a "Locked to selected therapist" badge.
 
 ## Flow
-Dashboard cell click → `/reservation?...&therapistId=X` → booking created with that therapist
-locked → dashboard Gantt updates (cell turns white) while the time column remains visible.
+Dashboard cell click → `/reservation` with the selected slot → booking form.
+For a specific-therapist preference, the therapist ID is also passed and
+validated at booking creation.
 
 ## Notes / not yet done
-- `TherapistGantt` `duration` is hardcoded to 60 on the dashboard call (no duration selector yet).
-- Multi-person (`number_of_people > 1`) not considered — grid is built for single-therapist booking.
+- The dashboard now derives duration choices from the shop catalog.
+- Group booking still cannot request one specific therapist.
 - Removed the temporary `/debug` test page; dashboard is now the home for the Gantt.

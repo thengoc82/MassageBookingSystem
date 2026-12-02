@@ -1,5 +1,9 @@
 # AI Agent — Voice Booking Prompts
 
+> Proposed voice-booking design, not the prompt used by the running web chatbot.
+> Voice booking remains unimplemented. The active chatbot prompts are in
+> [`chatbot/prompts/`](../chatbot/prompts/README.md).
+
 ## Phone Booking Agent (System Prompt)
 
 ```text

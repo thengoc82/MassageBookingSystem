@@ -57,13 +57,18 @@ System users (admin, therapist login).
 | id          | SERIAL        | PK                       |
 | shop_id     | INTEGER       | FK → shops.id, NOT NULL  |
 | name        | VARCHAR(100)  | NOT NULL                 |
-| duration    | INTEGER       | NOT NULL (minutes)       |
-| price       | INTEGER       | NOT NULL (VND)           |
+| duration    | INTEGER       | Nullable legacy single-option duration |
+| price       | INTEGER       | Nullable legacy single-option price |
+| durations_json | TEXT      | Nullable JSON list of duration and price options |
 | course_type | VARCHAR(10)   | NOT NULL CHECK IN ('main','addon') |
 | status      | VARCHAR(10)   | NOT NULL DEFAULT 'active'|
 | created_at  | TIMESTAMP     | DEFAULT NOW()            |
 
 **Indexes:** `ix_courses_shop` on shop_id.
+
+The active catalog uses `durations_json` when present. The `duration` and
+`price` columns are retained as a fallback for older rows. Booking accepts
+only positive-duration options with nonnegative prices.
 
 ---
 

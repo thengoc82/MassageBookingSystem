@@ -1,5 +1,9 @@
 # Booking Management System
 
+> Historical business analysis. Reservation holds and stored time slots in this
+> document were superseded by [ADR 0002](../docs/adr/0002-optimistic-availability.md).
+> Use [docs/CONTEXT.md](../docs/CONTEXT.md) for current domain rules.
+
 ## 1. Business Entities
 
 ### Customer

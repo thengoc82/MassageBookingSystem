@@ -5,19 +5,19 @@ Next.js frontend for the AI Massage Booking system.
 ## Quick Start
 
 ### Prerequisites
-- Node.js 18+
+- Node.js 20.9+
 - npm or yarn
 
 ### Installation
 
 1. Install dependencies:
 ```bash
-npm install
+npm ci
 ```
 
 2. Set up environment:
 ```bash
-cp .env.local.example .env.local
+cp -n .env.local.example .env.local
 ```
 
 3. Configure `.env.local`:
@@ -47,7 +47,7 @@ spa-booking-frontend/
 │   └── api.ts             # API client
 ├── types/                 # TypeScript definitions
 │   └── index.ts
-└── public/                # Static assets
+└── e2e/                   # Browser tests
 ```
 
 ## Features
@@ -83,3 +83,7 @@ vercel deploy
 See [RUNNING.md](../RUNNING.md) for the complete local configuration and test
 commands. The phone code is printed only by the Flask development server;
 knowing a phone number or booking code does not grant booking access.
+
+## Languages
+
+The website defaults to Vietnamese and offers English from the selector in the shared navigation. The selected language is stored as `massage-booking-language` in browser storage. Add matching entries to `messages/vi.json` and `messages/en.json` for new customer or staff text; `messages/messages.test.ts` checks key parity and literal translation calls. Keep API field names, statuses, course types, and saved booking values canonical, and translate them when displayed. The chat UI sends the selected locale as a hint; the chatbot also detects the customer's message language and retains it in its session.

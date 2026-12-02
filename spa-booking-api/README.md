@@ -74,7 +74,8 @@ See [docs/REST_API_Specification.md](../docs/REST_API_Specification.md) for the 
 
 ## Docker
 
-Run with Docker:
+Run the API and Redis with Docker Compose (the frontend, chatbot, and pgvector
+database still need separate setup):
 ```bash
 docker-compose up -d
 ```

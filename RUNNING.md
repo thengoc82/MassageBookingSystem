@@ -7,8 +7,15 @@ retrieval. Booking data uses SQLite by default.
 
 ## Configuration
 
-Use the existing `spa-booking-api/.env`, `chatbot/.env`, and
-`spa-booking-frontend/.env.local` templates without committing secrets.
+Copy the tracked examples to local configuration files, then set the
+PostgreSQL connection in `chatbot/.env`. These local files are ignored by Git:
+
+```sh
+cp -n spa-booking-api/.env.example spa-booking-api/.env
+cp -n chatbot/.env.example chatbot/.env
+cp -n spa-booking-frontend/.env.local.example spa-booking-frontend/.env.local
+```
+
 The essential settings are:
 
 | Component | Setting | Local value or purpose |
@@ -19,7 +26,7 @@ The essential settings are:
 | Flask | `SECRET_KEY`, `JWT_SECRET_KEY` | Set strong, private values for a deployment. |
 | Frontend | `NEXT_PUBLIC_API_URL` | `http://localhost:5000/api`. |
 | Frontend | `NEXT_PUBLIC_CHATBOT_URL` | `http://localhost:8001`. |
-| Chatbot | `CHATBOT_GATEWAY_FLASK_BASE_URL` | Default `http://localhost:5000/api`. |
+| Chatbot | `CHATBOT_GATEWAY_FLASK_BASE_URL` | Default `http://localhost:5000/api`. For a different API origin, export this variable in the chatbot process environment; the gateway config does not read `chatbot/.env`. |
 | Chatbot | `CHATBOT_REDIS_URL` | Default `redis://localhost:6379/0`. |
 | Chatbot | `CHATBOT_PG_DSN` | PostgreSQL connection for indexed FAQ retrieval. |
 | Chatbot | `CHATBOT_OPENAI_API_KEY` | Optional. Without it, supported FAQs return cited excerpts. |
@@ -35,7 +42,7 @@ are unavailable there until a provider is added.
    root Python environment with `python3 -m venv venv`, then install both
    service manifests with
    `venv/bin/python -m pip install -r spa-booking-api/requirements.txt -r chatbot/requirements.txt`.
-   From `spa-booking-frontend`, install Node dependencies with `npm install`.
+   From `spa-booking-frontend`, install Node dependencies with `npm ci`.
 2. From `spa-booking-api`, run
    `../venv/bin/python -m flask --app run:app db upgrade`. On an empty
    development database, run `../venv/bin/python seed_dev.py` for local

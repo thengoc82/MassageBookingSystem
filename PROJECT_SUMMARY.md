@@ -41,10 +41,11 @@
 
 ### Documentation
 - **README.md** - Project overview and architecture
-- **GETTING_STARTED.md** - Step-by-step setup guide
+- **RUNNING.md** - Current local setup guide
 - **REST_API_Specification.md** - Complete API documentation (869 lines)
 - **Database_Schema.md** - Full schema with relationships
-- **Business_Analysis_Domain_Model.md** - Business rules and constraints
+- **docs/CONTEXT.md** - Current business rules and domain terms
+- **doc/Business_Analysis_Domain_Model.md** - Historical business analysis
 - **User_Stories_Process_Flow.md** - Use cases and workflows
 - Backend and Frontend specific README files
 
@@ -330,4 +331,4 @@ The system is fully scaffolded and functional. You can now:
 4. Test the booking flow end-to-end
 5. Deploy to staging/production
 
-Refer to `GETTING_STARTED.md` for setup instructions.
+Refer to `RUNNING.md` for current setup instructions.

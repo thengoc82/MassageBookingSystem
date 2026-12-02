@@ -48,7 +48,18 @@ export default function ChatMessage({ message }: Props) {
         }`}
       >
         <div className="prose prose-sm max-w-none text-inherit prose-p:my-1 prose-headings:my-2 prose-a:text-inherit prose-a:underline">
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm]}
+            components={{
+              table: ({ children }) => (
+                <div className="my-2 max-w-full overflow-x-auto rounded-lg border border-line">
+                  <table className="min-w-full border-collapse text-left text-sm">{children}</table>
+                </div>
+              ),
+              th: ({ children }) => <th className="whitespace-nowrap border-b border-line bg-cream px-2 py-1.5 font-semibold">{children}</th>,
+              td: ({ children }) => <td className="border-b border-line px-2 py-1.5 align-top last:whitespace-nowrap">{children}</td>,
+            }}
+          >
             {message.content}
           </ReactMarkdown>
         </div>

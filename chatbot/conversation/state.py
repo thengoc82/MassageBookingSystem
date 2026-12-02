@@ -78,13 +78,16 @@ class InformationContext(BaseModel):
     """Public inquiry references, independent of the booking draft."""
 
     shop_id: int | None = None
+    shop_name: str | None = None
     course_id: int | None = None
     course_name: str | None = None
+    awaiting_booking_course: bool = False
     therapist_id: int | None = None
     date: str | None = None
     faq_topic: str | None = None
     last_kind: Literal["shop", "course", "therapist"] | None = None
     last_ids: list[int] = Field(default_factory=list)
+    last_names: list[str] = Field(default_factory=list)
 
 
 class ConversationState(BaseModel):
@@ -112,6 +115,10 @@ class ConversationState(BaseModel):
     management_suggested_slot_times: list[str] = Field(default_factory=list)
     last_tool_result: dict | None = None
     previous_shop_id: int | None = None
+    awaiting_draft_change: Literal["shop", "course", "date", "start_time", "number_of_people", "duration", "therapist"] | None = None
+    latest_change_field: str | None = None
+    latest_change_value: str | int | None = None
+    latest_change_status: Literal["awaiting_value", "applied", "failed"] | None = None
     offered_slot_time: str | None = None
     slot_confirmed: bool = False
     suggested_slot_times: list[str] = Field(default_factory=list)
@@ -139,6 +146,12 @@ class ConversationState(BaseModel):
         self.suggested_alternatives = []
         self.suggested_slots = []
         self.last_tool_result = None
+
+    def record_draft_change(self, field: str, value: str | int | None, status: Literal["awaiting_value", "applied", "failed"]) -> None:
+        """Keep the most recent request outcome separate from the confirmed draft."""
+        self.latest_change_field = field
+        self.latest_change_value = value
+        self.latest_change_status = status
 
     def select_shop(self, shop_id: int, shop_name: str) -> None:
         """A branch change invalidates its catalog and all later choices."""

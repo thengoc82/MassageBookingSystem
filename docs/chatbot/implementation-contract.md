@@ -1,12 +1,13 @@
 # Chatbot Implementation Contract
 
-Status: Approved
+Status: Historical implementation contract; see the current application overview and tests
 Version: 1.0
 Purpose: Define the mandatory implementation rules and roadmap for the chatbot service.
 
 ## Authority
 
-This document is the source of truth for chatbot implementation.
+This document records the chatbot's original implementation plan. The current
+behavior is described in [the application overview](../APPLICATION_OVERVIEW.md).
 
 Any implementation decision must follow this contract.
 
@@ -38,7 +39,8 @@ Implement the system incrementally, following the architecture exactly.
 ## Service Boundary
 
 - Separate chatbot service.
-- No direct database access.
+- No direct access to Flask's booking database. The FAQ knowledge subsystem
+  uses its own PostgreSQL pgvector store.
 - No direct Flask internal imports.
 - Communication only through HTTP APIs.
 

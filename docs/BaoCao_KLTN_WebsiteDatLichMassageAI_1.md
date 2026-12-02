@@ -167,6 +167,12 @@ Major: Computer Science
 
 [PHỤ LỤC D. Ví dụ minh họa luồng hội thoại đặt lịch qua chatbot AI	1](#_toc246366745)
 
+[PHỤ LỤC E. Kịch bản thuyết trình hai người và demo](#phu-luc-e-kich-ban-thuyet-trinh-hai-nguoi-va-demo)
+
+[E.1. Người 1 — Tổng quan, cơ sở lý thuyết và thiết kế](#kich-ban-nguoi-1)
+
+[E.2. Người 2 — Cài đặt, kiểm thử và demo](#kich-ban-nguoi-2)
+
 
 
 
@@ -551,6 +557,80 @@ Các đoạn mã dưới đây được trích từ mã nguồn thật của d�
 | :- |
 
 *Phụ lục D.1: Ví dụ minh họa luồng đặt lịch qua chatbot AI*
+
+## <a name="phu-luc-e-kich-ban-thuyet-trinh-hai-nguoi-va-demo"></a>**PHỤ LỤC E. Kịch bản thuyết trình hai người và demo**
+
+*Tổng thời lượng dự kiến: 15 phút. Người 1 trình bày khoảng 7 phút; người 2 trình bày và demo khoảng 8 phút. Cả hai trình bày trực tiếp trên tài liệu này, không cần slide. Nội dung trong ngoặc vuông là thao tác, không đọc thành tiếng.*
+
+### <a name="kich-ban-nguoi-1"></a>**E.1. Người 1 — Tổng quan, cơ sở lý thuyết và thiết kế (7 phút)**
+
+**0:00–0:35 — Mở đầu.** [Mở tên đề tài ở đầu tài liệu, rồi chuyển đến [Chương 1](#_toc246366697).]
+
+“Kính thưa thầy cô, nhóm em xin trình bày đề tài ‘Website đặt lịch massage tích hợp trí tuệ nhân tạo hội thoại’. Trong phần đầu, em sẽ giới thiệu bài toán, mục tiêu và cách nhóm phân tích, thiết kế hệ thống. Sau đó, bạn em sẽ trình bày phần cài đặt, kiểm thử và demo trực tiếp.”
+
+**0:35–1:45 — Vấn đề cần giải quyết.** [Chỉ vào [mục 1.1](#_toc246366698); có thể cuộn đến [mục 3.1](#_toc246366713) khi nói về quy trình thủ công.]
+
+“Ở nhiều cơ sở massage, khách vẫn đặt lịch qua điện thoại hoặc tin nhắn. Nhân viên phải xem sổ hoặc bảng tính để tìm giờ trống rồi xác nhận lại. Cách làm này dễ mất thời gian, khó theo dõi ca làm việc và có nguy cơ ghi trùng lịch khi nhiều khách cùng liên hệ. Ngoài giờ làm việc, khách cũng khó nhận được tư vấn ngay. Vì vậy, nhóm xây dựng một hệ thống để khách tự tra cứu và đặt lịch trên website, đồng thời có thể trao đổi với chatbot khi muốn được hỗ trợ bằng hội thoại.”
+
+**1:45–2:50 — Mục tiêu và phạm vi.** [Mở [mục 1.2](#_toc246366699) và [mục 1.3](#_toc246366700).]
+
+“Nhóm đặt ra ba mục tiêu chính. Thứ nhất là phân tích quy trình và thiết kế các thực thể, ca sử dụng của hệ thống. Thứ hai là xây dựng website cùng API để khách đặt lịch và nhân viên quản lý lịch hẹn. Thứ ba là xây dựng chatbot có thể tư vấn, tra cứu thông tin và hỗ trợ đặt lịch sau khi khách xác nhận. Phạm vi hiện tại gồm đặt lịch cho một người hoặc theo nhóm, tra cứu và quản lý lịch hẹn, quản lý nhân viên và ca làm việc. Đặt lịch bằng cuộc gọi thoại và thanh toán trực tuyến là hướng phát triển sau này.”
+
+**2:50–4:05 — Ý tưởng kỹ thuật cần hiểu.** [Mở [mục 2.1](#_toc246366704), rồi [mục 2.2](#_toc246366705) và lướt qua [mục 2.3](#_toc246366706).]
+
+“Có hai ý quan trọng trong cơ sở lý thuyết. Một là ‘khung giờ còn trống’ chỉ phản ánh tình trạng tại lúc khách tra cứu. Hệ thống không giữ chỗ trước; khi khách xác nhận đặt lịch, hệ thống phải kiểm tra lại. Hai là chatbot không chỉ trả lời bằng văn bản. Nó có thể gọi công cụ để hỏi API về dịch vụ, giờ trống hoặc đề xuất tạo lịch. Với hành động tạo lịch, chatbot phải chờ khách xác nhận. Cơ chế RAG được dùng để tìm thông tin liên quan trong cơ sở tri thức khi trả lời câu hỏi về dịch vụ. Về công nghệ, nhóm dùng Next.js cho website, Flask cho API nghiệp vụ và FastAPI cho dịch vụ chatbot.”
+
+**4:05–5:15 — Yêu cầu và ca sử dụng.** [Mở [mục 3.2](#_toc246366714) và bảng ở [mục 3.3](#_toc246366717).]
+
+“Từ bài toán trên, nhóm xác định ba vai trò chính: khách hàng, trợ lý hội thoại và quản trị viên. Khách hàng xem dịch vụ, giờ trống và đặt hoặc quản lý lịch. Chatbot hỗ trợ khách thực hiện các thao tác đó qua hội thoại. Quản trị viên quản lý danh mục, nhân viên, ca làm việc và trạng thái lịch hẹn. Một yêu cầu quan trọng là khách có thể chọn nhân viên cụ thể khi đặt cho một người; với nhóm từ hai người trở lên, hệ thống sẽ tự phân công những nhân viên phù hợp.”
+
+**5:15–6:25 — Thiết kế dữ liệu và quy tắc nghiệp vụ.** [Mở sơ đồ ở [mục 3.4](#_toc246366718), rồi bảng ở [mục 3.5](#_toc246366719).]
+
+“Sơ đồ lớp và cơ sở dữ liệu xoay quanh những đối tượng dễ hình dung: chi nhánh có dịch vụ và nhân viên; nhân viên có ca làm việc; khách hàng có lịch hẹn; mỗi lịch hẹn gắn với dịch vụ và thời gian cụ thể. Nhóm đặt các quy tắc ở tầng nghiệp vụ: nhân viên phải đang trong ca và không có lịch trùng; mỗi khách trong lịch hẹn có một dịch vụ chính; lịch chỉ được chỉnh sửa khi còn ở trạng thái Booked. Các quy tắc này giúp cả website và chatbot nhận cùng một kết quả kiểm tra.”
+
+**6:25–7:00 — Tóm tắt và chuyển người.** [Dừng ở cuối [Chương 3](#_toc246366720).]
+
+“Tóm lại, phần phân tích đã xác định ai sử dụng hệ thống, họ cần thao tác gì và lịch hẹn phải tuân theo những quy tắc nào. Từ bản thiết kế này, nhóm đã xây dựng các thành phần chạy được và kiểm thử những luồng chính. Em xin chuyển sang bạn em để trình bày kết quả cài đặt và demo.”
+
+### <a name="kich-ban-nguoi-2"></a>**E.2. Người 2 — Cài đặt, kiểm thử và demo (8 phút)**
+
+*Trước buổi trình bày, chuẩn bị hai khung giờ còn trống khác nhau và dữ liệu chi nhánh, dịch vụ có thật trong hệ thống.*
+
+**0:00–0:55 — Cấu trúc hệ thống.** [Mở [mục 4.2](#_toc246366723), chỉ vào Hình 4.1.]
+
+“Tiếp theo, em xin trình bày phần cài đặt và minh họa hệ thống. Như sơ đồ trong báo cáo, ứng dụng có ba thành phần: website để khách hàng thao tác, API Flask xử lý nghiệp vụ đặt lịch và dịch vụ chatbot xử lý hội thoại. Cả website lẫn chatbot đều gửi yêu cầu đến cùng API đặt lịch. Vì vậy, việc kiểm tra ca làm việc, nhân viên còn trống và lịch bị trùng được thực hiện thống nhất.”
+
+**0:55–1:35 — Chức năng đã cài đặt.** [Cuộn đến [mục 4.3](#_toc246366724).]
+
+“Trên website, khách hàng có thể xem chi nhánh và dịch vụ, chọn giờ, đặt lịch và tra cứu lịch hẹn. Với chatbot, khách hàng nêu nhu cầu bằng hội thoại. Chatbot tra cứu thông tin cần thiết rồi hiển thị lại nội dung đặt lịch để khách xác nhận trước khi tạo lịch.”
+
+**1:35–2:20 — Kết quả kiểm thử.** [Cuộn đến bảng ở [mục 4.4](#_toc246366725); chỉ vào TC-01, TC-04 và TC-07.]
+
+“Nhóm đã kiểm thử cả trường hợp đặt lịch thành công và các trường hợp phải bị từ chối. Ví dụ, TC-01 kiểm tra đặt lịch cho một người; TC-04 kiểm tra hai yêu cầu cùng chọn một nhân viên và khung giờ; TC-07 kiểm tra chatbot chỉ tạo lịch sau khi khách xác nhận. Các kết quả này được xác minh trong môi trường phát triển với dữ liệu mẫu. Phần FAQ có dẫn nguồn đã được thử, còn đường sinh câu trả lời bằng LLM bên ngoài chưa được gọi trực tiếp trong đợt kiểm thử này.”
+
+**2:20–2:45 — Chuyển sang demo.** [Cuộn đến [mục 5.2](#_toc246366730) để chỉ nhanh giới hạn môi trường kiểm thử, sau đó mở website đang chạy.]
+
+“Báo cáo cũng ghi rõ các giới hạn hiện tại, đặc biệt là chưa đánh giá tải lớn hay triển khai sản xuất. Sau đây em sẽ minh họa hai cách đặt lịch đang hoạt động: qua website và qua chatbot.”
+
+**2:45–5:05 — Demo đặt lịch trên website.** [Mở danh sách chi nhánh; chọn một chi nhánh và dịch vụ; vào biểu mẫu đặt lịch; chọn ngày tương lai, một khách và khung giờ còn trống thứ nhất; nhập thông tin rồi xác nhận.]
+
+“Đầu tiên, khách chọn chi nhánh và dịch vụ. Hệ thống hiển thị khung giờ còn trống theo thông tin đã chọn. Em chọn một giờ, nhập thông tin khách và xem lại trước khi gửi. Khi bấm xác nhận, API kiểm tra lại khả năng phục vụ ở thời điểm tạo lịch, vì khung giờ hiển thị trước đó có thể đã được người khác chọn.”
+
+[Chỉ vào mã lịch hẹn hoặc thông báo thành công.] “Đây là kết quả đặt lịch trên website.”
+
+**5:05–7:20 — Demo đặt lịch qua chatbot.** [Mở khung chat; nhập “Tôi muốn đặt lịch massage”; trả lời lần lượt theo câu hỏi của chatbot, dùng chi nhánh, dịch vụ và khung giờ còn trống thứ hai.]
+
+“Ở cách thứ hai, khách bắt đầu bằng một yêu cầu tự nhiên. Chatbot hỏi thêm các thông tin còn thiếu và tra cứu dữ liệu đặt lịch từ API.”
+
+[Dừng ở bản tóm tắt trước khi xác nhận.] “Đến đây, chatbot mới chuẩn bị nội dung đặt lịch, **chưa lưu lịch hẹn**. Khách cần kiểm tra và xác nhận lần cuối.”
+
+[Xác nhận và chỉ vào mã lịch hẹn trả về.] “Sau khi em xác nhận, chatbot mới gọi API để tạo lịch. Đây là mã lịch hẹn được trả về.”
+
+**7:20–8:00 — Kết luận.** [Quay lại [mục 5.1–5.3](#_toc246366729) trong tài liệu.]
+
+“Như vậy, đề tài đã xây dựng được hai cách đặt lịch dùng chung nghiệp vụ: thao tác trực tiếp trên website và hội thoại với chatbot. Hệ thống hiện được kiểm chứng trong môi trường phát triển. Hướng hoàn thiện tiếp theo gồm thông báo, thanh toán, cập nhật giao diện theo thời gian thực và đánh giá chatbot trên nhiều hội thoại thực tế hơn. Em xin kết thúc phần trình bày, cảm ơn thầy cô đã lắng nghe.”
+
+*Nếu demo chậm hơn dự kiến, rút ngắn phần giới thiệu các chức năng ở mục 4.3 và giữ lại hai điểm quan trọng nhất: API kiểm tra lại khi tạo lịch; chatbot chỉ tạo lịch sau xác nhận.*
 2
 
 [ref1]: Aspose.Words.396207f1-bfe1-4f21-8134-477e6a572cc3.001.png

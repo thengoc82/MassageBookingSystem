@@ -45,4 +45,5 @@ describe("ChatMessage", () => {
     expect(link).toBeInTheDocument();
     expect(link).toHaveAttribute("href", "http://example.com");
   });
+
 });

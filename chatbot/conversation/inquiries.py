@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from chatbot.conversation.booking_details import extract_booking_details, local_today
-from chatbot.conversation.language import unaccent
+from chatbot.conversation.catalog import valid_course_options
+from chatbot.conversation.language import detect_language, unaccent
 from chatbot.conversation.state import ConversationPhase, ConversationState
 from chatbot.models import (
     GetTherapistProfileRequest,
@@ -32,6 +33,21 @@ _ORDINALS = {
     "fifth": 4, "5th": 4, "dau tien": 0, "thu hai": 1,
     "thu ba": 2, "thu tu": 3, "thu nam": 4,
 }
+
+_SERVICE_WORDS = r"course|courses|service|services|massage|add.on|dich vu|lieu trinh|gia"
+_BRANCH_WORDS = r"shops?|stores?|branch(?:es)?|locations?|chi nhanh|cua hang|co so|dia diem|spa"
+_RECOMMEND_WORDS = r"recommend|suggest|suitable|looking for|de xuat|goi y|tu van|nen chon|phu hop"
+
+
+def _recommendation_request(text: str) -> bool:
+    if re.search(r"\b(?:gia|bao nhieu|price|cost|how much|mo ta|describe|compare|so sanh)\b", text):
+        return False
+    preference = re.search(r"\b(?:moi|dau lung|thu gian|nhe nhang|tinh dau|da nong|stress|tired|sore|relax|gentle|oil|hot stone)\b", text)
+    asks = re.search(rf"\b(?:{_RECOMMEND_WORDS})\b", text)
+    preference_request = preference and re.search(r"\b(?:prefer|want|like|muon|thich)\b", text)
+    personal_concern = preference and re.search(r"\b(?:toi|minh|my|i feel|i have)\b", text)
+    return bool((asks and (preference or re.search(rf"\b(?:{_SERVICE_WORDS})\b", text)))
+                or preference_request or personal_concern)
 
 
 def classify_information(message: str, state: ConversationState) -> IntentType | None:
@@ -82,22 +98,37 @@ def classify_information(message: str, state: ConversationState) -> IntentType |
         r"\b(?:course|service|massage|dich vu|lieu trinh)\b", text
     ) and _date_from_message(message):
         return IntentType.SCHEDULE_INQUIRY
-    if re.search(r"\b(?:compare|so san)\b", text) and not re.search(r"\b(?:course|service|massage|dich vu|lieu trinh)\b", text):
+    if _recommendation_request(text):
+        return IntentType.COURSE_RECOMMENDATION
+    if re.search(r"\b(?:compare|so sanh)\b", text) and not re.search(r"\b(?:course|service|massage|dich vu|lieu trinh)\b", text):
         return IntentType.STORE_INQUIRY
     if re.search(r"\b(?:tell me about|where is)\b", text) and not re.search(r"\b(?:course|service|massage|therapist|staff)\b", text):
         return IntentType.STORE_INQUIRY
-    if re.search(r"\b(?:shops?|stores?|branch(?:es)?|locations?|chi nhanh|cua hang|dia chi)\b", text):
+    if re.search(r"\b(?:course|courses|service|services|massage|add.on|dich vu|lieu trinh|gia)\b", text) and re.search(
+        r"\b(?:what|which|how much|price|cost|compare|difference|describe|about|offer|available|"
+        r"bao nhieu|gia|so sanh|khac|co nhung|co dich vu|dich vu gi|xem|liet ke|mo ta|nao|gi)\b", text
+    ):
+        if text.startswith("what is ") and state.phase == ConversationPhase.SEARCHING_COURSES and ctx.last_kind != "course":
+            return None
+        return IntentType.COURSE_INQUIRY
+    if re.search(rf"\b(?:{_BRANCH_WORDS}|dia chi)\b", text):
         if re.search(r"\b(?:where|address|hours|open|close|compare|which|what|tell me|list|show|dia chi|"
-                     r"o dau|gio mo|gio dong|so san|nhung|xem|nao|co)\b", text):
+                     r"o dau|gio mo|gio dong|so sanh|nhung|xem|nao|co|bao nhieu|how many|are there|do you have)\b", text):
             return IntentType.STORE_INQUIRY
-    if ctx.last_kind == "shop" and re.search(r"\b(?:its|their|opening hours|closing|address|where|what about|gio mo|gio dong|dia chi)\b", text):
+    if ctx.last_kind == "shop" and re.search(r"\b(?:its|their|opening hours|closing|address|where|what about|gio mo|gio dong|dia chi|co so do|chi nhanh do|cua hang do)\b", text):
+        return IntentType.STORE_INQUIRY
+    if (ctx.last_kind == "shop" and state.phase != ConversationPhase.SEARCHING_SHOPS
+            and any(text.strip(" .!?") == unaccent(name) for name in ctx.last_names)):
         return IntentType.STORE_INQUIRY
     if re.search(r"\b(?:course|courses|service|services|massage|add.on|dich vu|lieu trinh|gia)\b", text):
         if text.startswith("what is ") and state.phase == ConversationPhase.SEARCHING_COURSES and ctx.last_kind != "course":
             return None
         if re.search(r"\b(?:what|which|how much|price|cost|compare|difference|describe|about|offer|available|"
-                     r"bao nhieu|gia|so san|khac|co nhung|xem|liet ke|mo ta|nao)\b", text):
+                     r"bao nhieu|gia|so sanh|khac|co nhung|xem|liet ke|mo ta|nao|phut|more details|chi tiet)\b", text):
             return IntentType.COURSE_INQUIRY
+    if (ctx.last_kind == "course" and state.phase != ConversationPhase.SEARCHING_COURSES
+            and any(text.strip(" .!?") == unaccent(name) for name in ctx.last_names)):
+        return IntentType.COURSE_INQUIRY
     if ctx.last_kind == "course" and re.search(r"\b(?:second|first|third|fourth|fifth|it|that one|these two|both|"
                                                r"how much|price|difference|thu hai|thu ba|gia|bao nhieu)\b", text):
         return IntentType.COURSE_INQUIRY
@@ -157,6 +188,57 @@ def _date_from_message(message: str) -> str | None:
     return None
 
 
+def _options(course):
+    """Use the same published, bookable options for every inquiry view."""
+    return sorted(valid_course_options(course), key=lambda option: (option.duration, option.price))
+
+
+def _money(price: int) -> str:
+    return f"{price:,} VND"
+
+
+def _unknown_shop_reference(message: str) -> bool:
+    match = re.search(r"\b(?:at|o)\s+([^?.!]+)", unaccent(message))
+    if not match:
+        return False
+    reference = match.group(1).strip()
+    return not bool(re.match(r"^(?:this|that|the|current|here|day|do|chi nhanh|co so|cua hang)\b", reference))
+
+
+def _catalog_rows(courses, *, prices: bool, vi: bool) -> list[str]:
+    rows = []
+    for course in courses:
+        if prices:
+            options = _options(course)
+            amount = _money(min(option.price for option in options)) if options else ("Chưa có giá" if vi else "Price unavailable")
+            rows.append(f"| {course.courseName} | {amount} |")
+        else:
+            rows.append(f"- {course.courseName}")
+    return rows
+
+
+def _concepts(value: str) -> set[str]:
+    """Normalize customer preferences and authored catalog text, without service-specific rules."""
+    text = unaccent(value)
+    concepts = set()
+    groups = {
+        "back": ("lung", "back"), "foot": ("chan", "foot", "feet"),
+        "oil": ("tinh dau", "essential oil", "aromatherapy", "oil"),
+        "gentle": ("nhe nhang", "gentle", "light pressure", "soft"),
+        "relax": ("thu gian", "relax", "unwind", "stress"),
+        "stone": ("da nong", "hot stone"),
+        "neck": ("co vai gay", "neck", "shoulder"),
+    }
+    for concept, words in groups.items():
+        if any(re.search(rf"\b{re.escape(word)}\b", text) for word in words):
+            concepts.add(concept)
+    return concepts
+
+
+def _unsafe_medical_claim(value: str) -> bool:
+    return bool(re.search(r"\b(?:treat\w*|cure(?:s|d)?|curing|prevent\w*|heal(?:s|ed|ing)?|diagnos\w*|dieu tri|chua benh|ngan ngua)\b", unaccent(value)))
+
+
 class InformationAssistant:
     def __init__(self, tools: ToolRegistry):
         self.tools = tools
@@ -170,6 +252,8 @@ class InformationAssistant:
             return await self._shops(message, state)
         if intent == IntentType.COURSE_INQUIRY:
             return await self._courses(message, state)
+        if intent == IntentType.COURSE_RECOMMENDATION:
+            return await self._recommend(message, state)
         if intent in {IntentType.STAFF_INQUIRY, IntentType.STAFF_AVAILABILITY_INQUIRY, IntentType.SCHEDULE_INQUIRY}:
             return await self._staff(message, state, availability=intent != IntentType.STAFF_INQUIRY)
         return InquiryResult("I couldn't identify that information request.", success=False)
@@ -189,29 +273,39 @@ class InformationAssistant:
         if not mentioned:
             referenced = _reference(message, shops, "shopId", ctx.shop_id or state.booking_context.shop_id,
                                     ctx.last_ids, ctx.last_kind == "shop")
-            if referenced and (_index(message) is not None or re.search(r"\b(?:its|that|their|hours|address|open|close|gio mo|dia chi)\b", unaccent(message))):
+            if referenced and (_index(message) is not None or re.search(r"\b(?:its|that|their|hours|address|open|close|gio mo|dia chi|co so do|chi nhanh do|cua hang do)\b", unaccent(message))):
                 mentioned = [referenced]
         if not mentioned and re.search(r"\b(?:where is|dia chi)\b", unaccent(message)) and re.search(
             r"\b(?:shop|store|branch|chi nhanh|cua hang)\b", unaccent(message)
         ) and len(shops) > 1:
             return InquiryResult("I couldn't identify that branch. Available branches: " + ", ".join(s.shopName for s in shops))
-        compare = bool(re.search(r"\b(?:compare|difference|so san|khac nhau)\b", unaccent(message)))
+        compare = bool(re.search(r"\b(?:compare|difference|so sanh|khac nhau)\b", unaccent(message)))
         selected = mentioned if compare else mentioned[:1]
         if compare and len(selected) < 2:
             return InquiryResult("Which two branches would you like to compare? " + ", ".join(s.shopName for s in shops))
         if not selected:
             ctx.last_kind, ctx.last_ids = "shop", [s.shopId for s in shops]
-            intro = ("I can show branch addresses, but I can't verify which is nearest without your location.\n"
+            ctx.last_names = [s.shopName for s in shops]
+            vi = detect_language(message) == "vi"
+            intro = (("Tôi có thể liệt kê địa chỉ, nhưng chưa biết chi nhánh nào gần bạn nhất khi chưa có vị trí của bạn.\n"
+                      if vi else "I can show branch addresses, but I can't verify which is nearest without your location.\n")
                      if re.search(r"\b(?:near me|nearest|closest|gan toi|gan nhat)\b", unaccent(message)) else "")
-            return InquiryResult(intro + "Our open branches:\n" + "\n".join(
+            count = ((f"Có {len(shops)} chi nhánh đang mở.\n" if vi else f"{len(shops)} branches are open.\n")
+                     if re.search(r"\b(?:bao nhieu|how many)\b", unaccent(message)) else "")
+            heading = "Các chi nhánh đang mở:\n" if vi else "Our open branches:\n"
+            return InquiryResult(intro + count + heading + "\n".join(
                 f"{i}. {s.shopName}: {s.address}; {s.openTime:%H:%M}–{s.closeTime:%H:%M}"
                 for i, s in enumerate(shops, 1)), [s.model_dump(mode="json") for s in shops])
         if ctx.shop_id != selected[0].shopId:
             ctx.course_id = None
             ctx.therapist_id = None
+            ctx.awaiting_booking_course = False
         ctx.shop_id = selected[0].shopId
+        ctx.shop_name = selected[0].shopName
         ctx.last_kind, ctx.last_ids = "shop", [s.shopId for s in selected]
-        lines = [f"{s.shopName}: {s.address}; open {s.openTime:%H:%M}–{s.closeTime:%H:%M}"
+        ctx.last_names = [s.shopName for s in selected]
+        vi = detect_language(message) == "vi"
+        lines = [f"{s.shopName}: {s.address}; {'mở cửa' if vi else 'open'} {s.openTime:%H:%M}–{s.closeTime:%H:%M}"
                  + (f". {s.description}" if s.description else "") for s in selected]
         if compare:
             for index, shop in enumerate(selected):
@@ -224,17 +318,30 @@ class InformationAssistant:
                         for o in (c.durations or ([c] if c.duration is not None and c.price is not None else []))
                     ) + ")" for c in catalog.data
                 )
-                lines[index] += f". Services: {services or 'none listed'}"
+                lines[index] += f". {'Dịch vụ' if vi else 'Services'}: {services or ('chưa có' if vi else 'none listed')}"
         return InquiryResult("\n".join(lines), [s.model_dump(mode="json") for s in selected])
 
     async def _courses(self, message: str, state: ConversationState) -> InquiryResult:
         shops = await self._shop_list()
+        vi = detect_language(message) == "vi"
         if not shops:
-            return InquiryResult("No open branches or services are currently listed.")
+            return InquiryResult("Hiện chưa có chi nhánh hoặc dịch vụ nào được công bố." if vi else
+                                 "No open branches or services are currently listed.")
         ctx = state.information_context
+        ctx.awaiting_booking_course = False
         named_shops = _mentioned(message, shops, "shopName")
+        if not named_shops and _unknown_shop_reference(message):
+            names = ", ".join(s.shopName for s in shops)
+            return InquiryResult(("Bạn muốn hỏi chi nhánh nào? Các chi nhánh hiện có: " if vi else
+                                  "Which shop do you mean? Available shops: ") + names)
         selected_shop = named_shops[0] if named_shops else next(
             (s for s in shops if s.shopId == (ctx.shop_id or state.booking_context.shop_id)), None)
+        if selected_shop is None and len(shops) == 1:
+            selected_shop = shops[0]
+        if not selected_shop and len(shops) > 1:
+            names = ", ".join(s.shopName for s in shops)
+            return InquiryResult((f"Bạn muốn xem dịch vụ tại chi nhánh nào? {names}"
+                                  if vi else f"Which branch's services would you like? {names}"))
         if selected_shop and ctx.shop_id != selected_shop.shopId:
             ctx.course_id = None
         target_shops = [selected_shop] if selected_shop else shops
@@ -255,37 +362,161 @@ class InformationAssistant:
             named = [c for c in courses if c.courseId == ctx.course_id]
         if not named and ctx.course_name and re.search(r"\b(?:this service|that service|dich vu nay|dich vu do)\b", unaccent(message)):
             named = [c for c in courses if unaccent(c.courseName) == unaccent(ctx.course_name)]
-        if not named and re.search(r"\b(?:how much is|price of|cost of|describe|tell me about|does .+ offer)\b", unaccent(message)):
+        text = unaccent(message)
+        wants_price = bool(re.search(r"\b(?:gia|bao nhieu|price|cost|how much|rates?)\b", text))
+        wants_description = bool(re.search(r"\b(?:mo ta|description|describe|tell me about|thong tin|la gi|more details|chi tiet|xem them)\b", text))
+        wants_compare = bool(re.search(r"\b(?:compare|difference|these two|so sanh|khac nhau)\b", text))
+        bare_selection = bool(ctx.last_kind == "course" and any(text.strip(" .!?") == unaccent(name) for name in ctx.last_names))
+        wants_price = wants_price or bare_selection
+        addons_only = bool(re.search(r"\b(?:add.on|bo sung|kem theo)\b", text))
+        if not named and (wants_description or re.search(r"\b(?:how much is|price of|cost of|does .+ offer)\b", text)):
             return InquiryResult("I couldn't verify that course in the current branch catalog.")
-        if re.search(r"\b(?:compare|difference|these two|so san|khac nhau)\b", unaccent(message)) and len(named) < 2:
+        if wants_compare and len(named) < 2:
             if ctx.last_kind == "course" and len(ctx.last_ids) == 2:
                 named = [c for c in courses if c.courseId in ctx.last_ids]
             else:
                 return InquiryResult("Which two courses would you like to compare?")
         chosen = [(s, c) for s, c in catalog if c in named] if named else catalog
+        if addons_only and not named:
+            chosen = [(s, c) for s, c in chosen if c.courseType == "addon"]
         if named and not chosen:
             return InquiryResult("I couldn't verify that course in the current branch catalog.")
         requested_duration = extract_booking_details(message).get("duration")
-        lines = []
-        for shop, course in chosen:
-            all_options = course.durations or ([course] if course.duration is not None and course.price is not None else [])
-            options = [o for o in all_options if requested_duration is None or o.duration == requested_duration]
-            if requested_duration is not None and not options:
-                lines.append(f"{course.courseName} at {shop.shopName}: {requested_duration} minutes is not listed.")
-                continue
-            prices = ", ".join(f"{o.duration} min — {o.price:,}đ" for o in options) or "no current price listed"
-            kind = "add-on" if course.courseType == "addon" else "main course"
-            description = f" {course.description}" if course.description else " Description is not published."
-            lines.append(f"{course.courseName} at {shop.shopName} ({kind}): {prices}.{description}")
+        if not chosen:
+            return InquiryResult("Hiện chi nhánh này không có dịch vụ bổ sung có thể đặt." if vi else "No bookable add-ons are listed for this branch.")
+        shop_name = selected_shop.shopName if selected_shop else chosen[0][0].shopName
+        main = [c for _, c in chosen if c.courseType != "addon"]
+        addons = [c for _, c in chosen if c.courseType == "addon"]
+        if wants_compare:
+            heading = "| Dịch vụ | Giá từ | Thời lượng |" if vi else "| Service | From | Durations |"
+            lines = [heading, "| --- | --- | --- |"]
+            for _, course in chosen:
+                options = _options(course)
+                price = _money(min(o.price for o in options)) if options else ("Chưa có giá" if vi else "Price unavailable")
+                durations = ", ".join(f"{o.duration} {'phút' if vi else 'min'}" for o in options) or "—"
+                lines.append(f"| {course.courseName} | {price} | {durations} |")
+        elif named and requested_duration is not None:
+            lines = []
+            for _, course in chosen:
+                options = [o for o in _options(course) if o.duration == requested_duration]
+                if options:
+                    lines.append(f"{course.courseName}, {requested_duration} {'phút' if vi else 'min'}: " + ", ".join(_money(o.price) for o in options))
+                else:
+                    lines.append(f"{course.courseName}: {requested_duration} {'phút chưa có trong bảng giá.' if vi else 'min is not listed.'}")
+        elif named and wants_description:
+            lines = [f"**{c.courseName}**: " +
+                     (c.description if c.description and not _unsafe_medical_claim(c.description) else
+                      ("Chưa có mô tả phù hợp để cung cấp." if vi else "No suitable description is available."))
+                     for _, c in chosen]
+        elif named and wants_price:
+            lines = []
+            for _, course in chosen:
+                options = _options(course)
+                lines.append(f"**{course.courseName}**" + (f" tại {shop_name}" if vi else f" at {shop_name}"))
+                lines.extend(f"- {o.duration} {'phút' if vi else 'min'}: {_money(o.price)}" for o in options)
+                if not options:
+                    lines.append("Chưa có giá được công bố." if vi else "No current price is published.")
+                if course.courseType == "addon":
+                    lines.append("Dịch vụ bổ sung đặt kèm dịch vụ chính." if vi else "Add-ons accompany a main service.")
+        else:
+            heading = ("Bảng giá dịch vụ" if wants_price else "Dịch vụ") if vi else ("Service prices" if wants_price else "Services")
+            lines = [f"**{heading} {'tại' if vi else 'at'} {shop_name}**"]
+            if main:
+                if wants_price:
+                    lines += ["", "| Dịch vụ | Giá từ |" if vi else "| Service | Starting price |", "| --- | --- |"]
+                lines += _catalog_rows(main, prices=wants_price, vi=vi)
+            if addons:
+                lines += ["", "**Dịch vụ bổ sung (đặt kèm dịch vụ chính)**" if vi else "**Add-ons (with a main service)**"]
+                if wants_price:
+                    lines += ["", "| Dịch vụ | Giá từ |" if vi else "| Service | Starting price |", "| --- | --- |"]
+                else:
+                    lines.append("")
+                lines += _catalog_rows(addons, prices=wants_price, vi=vi)
+            if wants_price:
+                lines += ["", "Bạn muốn xem chi tiết giá của dịch vụ nào?" if vi else "Which service's full prices would you like to see?"]
         ctx.last_kind, ctx.last_ids = "course", [c.courseId for _, c in chosen]
+        ctx.last_names = [c.courseName for _, c in chosen]
         if selected_shop:
             ctx.shop_id = selected_shop.shopId
+            ctx.shop_name = selected_shop.shopName
         if len(chosen) == 1:
             ctx.course_id = chosen[0][1].courseId
             ctx.course_name = chosen[0][1].courseName
+        else:
+            ctx.course_id = None
+            ctx.course_name = None
         return InquiryResult("\n".join(lines), [
             {"shopId": s.shopId, **c.model_dump(mode="json")} for s, c in chosen
         ])
+
+    async def _recommend(self, message: str, state: ConversationState) -> InquiryResult:
+        shops = await self._shop_list()
+        vi = detect_language(message) == "vi"
+        if not shops:
+            return InquiryResult("Hiện chưa có chi nhánh hoặc dịch vụ nào để gợi ý." if vi else
+                                 "No open branches or services are available to recommend.")
+        ctx = state.information_context
+        ctx.awaiting_booking_course = False
+        named_shops = _mentioned(message, shops, "shopName")
+        if not named_shops and _unknown_shop_reference(message):
+            return InquiryResult("Bạn muốn hỏi chi nhánh nào? " + ", ".join(s.shopName for s in shops)
+                                 if vi else "Which branch do you mean? " + ", ".join(s.shopName for s in shops))
+        shop = named_shops[0] if named_shops else next(
+            (s for s in shops if s.shopId == (ctx.shop_id or state.booking_context.shop_id)), None)
+        if shop is None and len(shops) == 1:
+            shop = shops[0]
+        if not shop:
+            names = ", ".join(s.shopName for s in shops)
+            return InquiryResult((f"Bạn muốn được gợi ý dịch vụ tại chi nhánh nào? {names}"
+                                  if vi else f"Which branch should I check for recommendations? {names}"))
+        result = await self.tools.get("searchCourses").execute(SearchCoursesRequest(shopId=shop.shopId))
+        if not result.success:
+            raise ValueError("catalog lookup failed")
+        courses = [c for c in result.data if c.courseType == "main" and _options(c)]
+        ctx.shop_id = shop.shopId
+        ctx.shop_name = shop.shopName
+        if not courses:
+            return InquiryResult("Hiện chưa có dịch vụ chính để gợi ý tại chi nhánh này." if vi else "No main services are listed for this branch.")
+        wanted = _concepts(message)
+        named = _mentioned(message, courses, "courseName")
+        scored = []
+        for course in courses:
+            if _unsafe_medical_claim(course.courseName) or _unsafe_medical_claim(course.description or ""):
+                continue
+            name_hits = wanted & _concepts(course.courseName)
+            description_hits = wanted & _concepts(course.description or "")
+            if course in named or description_hits or name_hits:
+                scored.append((len(description_hits) * 2 + len(name_hits) + (3 if course in named else 0), course))
+        scored.sort(key=lambda pair: (-pair[0], pair[1].courseName))
+        if not scored:
+            missing = all(not c.description for c in courses)
+            if vi:
+                msg = ("Chưa có mô tả dịch vụ được công bố tại chi nhánh này. " if missing else
+                       "Tôi chưa tìm thấy dịch vụ có mô tả phù hợp với sở thích bạn nêu. ")
+                return InquiryResult(msg + "Bạn thích kiểu massage nào, ví dụ nhẹ nhàng, chân, tinh dầu hay đá nóng?")
+            msg = ("Service descriptions are not published for this branch. " if missing else
+                   "I couldn't match that preference to the published service details. ")
+            return InquiryResult(msg + "What style do you prefer, such as gentle, foot, oil, or hot stone massage?")
+        recommended = [course for _, course in scored[:2]]
+        ctx.last_kind, ctx.last_ids = "course", [c.courseId for c in recommended]
+        ctx.last_names = [c.courseName for c in recommended]
+        if len(recommended) == 1:
+            ctx.course_id, ctx.course_name = recommended[0].courseId, recommended[0].courseName
+        else:
+            ctx.course_id = ctx.course_name = None
+        lines = [f"**{'Gợi ý tại' if vi else 'Suggestions at'} {shop.shopName}**"]
+        for course in recommended:
+            reason = (course.description if course.description else
+                      ("Tên dịch vụ phù hợp với sở thích bạn nêu; chưa có mô tả được công bố." if vi else
+                       "The service name matches your preference; no description is published."))
+            lines.append(f"- **{course.courseName}**: {reason}")
+            lines.append("  " + ", ".join(f"{o.duration} {'phút' if vi else 'min'}: {_money(o.price)}" for o in _options(course)))
+        if re.search(r"\b(?:moi|dau|pain|sore|injury)\b", unaccent(message)):
+            lines.append("Đây là gợi ý thư giãn, không phải tư vấn y tế." if vi else
+                         "These are relaxation suggestions, not medical advice.")
+        lines.append("Bạn muốn xem thêm chi tiết hay đặt lịch dịch vụ nào?" if vi else
+                     "Would you like more details or to book one of these services?")
+        return InquiryResult("\n".join(lines), [c.model_dump(mode="json") for c in recommended])
 
     async def _staff(self, message: str, state: ConversationState, availability: bool) -> InquiryResult:
         shops = await self._shop_list()

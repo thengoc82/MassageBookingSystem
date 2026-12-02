@@ -4,8 +4,33 @@
 skills-lock.json
 .DS_Store
 
-# Secrets (defense in depth; sub-project gitignores also exclude these)
-**/.env
-**/.env.local
+# Secrets (keep example templates under version control)
+.env*
+!.env*.example
+!**/.env*.example
 
-# Python / Node build artifacts are ignored per sub-project .gitignore
+# Python caches and local environments
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+venv/
+.venv/
+
+# Frontend dependencies, builds, and test output
+node_modules/
+.next/
+*.tsbuildinfo
+test-results/
+playwright-report/
+spa-booking-frontend/e2e/screenshot-*.png
+
+# Local logs and databases
+*.log
+*.db
+*.sqlite
+*.sqlite3
+
+# An accidental root lockfile; the frontend lockfile is tracked separately
+/package-lock.json

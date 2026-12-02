@@ -1,5 +1,7 @@
 # Chatbot technical audit: task tracker
 
+The conversation correction work is tracked in [BOOKING_CORRECTION_TASKS.md](BOOKING_CORRECTION_TASKS.md), including its gap analysis, incremental implementation and verification.
+
 The spa-wide information assistant extension is tracked separately in [SPA_INFORMATION_ASSISTANT_TASKS.md](SPA_INFORMATION_ASSISTANT_TASKS.md). It reuses the completed tasks below and records its five phases, API changes, and local verification.
 
 Updated: 2026-12-01. These tasks follow the source-code audit. Checked tasks have local implementation and measurement evidence in their linked progress notes; unchecked tasks remain proposed work. The earlier 12-task [implementation roadmap](../IMPLEMENTATION_ROADMAP.md) remains a historical record.

@@ -299,10 +299,10 @@ npm test
 
 - **API Spec**: `docs/REST_API_Specification.md` (869 lines)
 - **Database**: `docs/Database_Schema.md` 
-- **Business Rules**: `docs/Business_Analysis_Domain_Model.md` + `doc/Business_Analysis_Domain_Model.md`
-- **Architecture**: `docs/CONTEXT.md`
-- **Setup**: `GETTING_STARTED.md`
-- **Status**: `RUNNING.md`
+- **Current business rules and domain terms**: `docs/CONTEXT.md`
+- **Historical business analysis**: `doc/Business_Analysis_Domain_Model.md`
+- **Setup**: `RUNNING.md`
+- **Status**: `docs/PROJECT_STATUS.md`
 
 ---
 
@@ -310,4 +310,4 @@ npm test
 
 This system is fully scaffolded with no major architectural decisions remaining. All business rules from specifications have been implemented. The frontend and backend are integrated with type safety across the stack.
 
-Refer to `GETTING_STARTED.md` for detailed setup instructions.
+Refer to `RUNNING.md` for current setup instructions.
