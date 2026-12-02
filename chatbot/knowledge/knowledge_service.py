@@ -13,6 +13,7 @@ from typing import Any, List
 import numpy as np
 
 from chatbot.knowledge.embedding_service import EmbeddingService
+from chatbot.knowledge.query_normalization import retrieval_query
 from chatbot.knowledge.vector_store import VectorStore
 
 
@@ -60,6 +61,7 @@ class KnowledgeService:
     def query(
         self, query_text: str, top_k: int = 5,
         filter: dict[str, Any] | None = None,  # noqa: A002
+        *, normalize_query: bool = True,
     ) -> List[KnowledgeResult]:
         """Query the knowledge base with a text query.
 
@@ -72,7 +74,7 @@ class KnowledgeService:
         # PgVectorStore owns a single psycopg2 connection. FAQ calls run in
         # worker threads; serialize embedding/search on this service instance.
         with self._query_lock:
-            return self._query_locked(query_text, top_k, filter)
+            return self._query_locked(retrieval_query(query_text) if normalize_query else query_text, top_k, filter)
 
     def _query_locked(self, query_text: str, top_k: int,
                       filter: dict[str, Any] | None) -> List[KnowledgeResult]:

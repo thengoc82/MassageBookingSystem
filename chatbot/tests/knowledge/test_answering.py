@@ -5,6 +5,7 @@ from pathlib import Path
 from chatbot.knowledge.answering import answerable_items
 from chatbot.knowledge.chunking import ChunkingConfig, chunk_document
 from chatbot.knowledge.document_loader import load_document
+from chatbot.knowledge.query_normalization import retrieval_query
 from chatbot.models import FAQCitation, FAQItem
 
 
@@ -35,6 +36,18 @@ def test_unknown_couples_facilities_can_use_explicitly_unknown_faq() -> None:
         "Room type and couples facilities are not documented.",
     )
     assert answerable_items("Do you have private couples rooms?", [evidence]) == [evidence]
+
+
+def test_vietnamese_query_uses_english_faq_evidence() -> None:
+    evidence = item("Can I choose a therapist?", "You can choose a specific therapist.")
+    assert retrieval_query("Tôi có thể chọn nhân viên không?").count("therapist") == 1
+    assert answerable_items("Tôi có thể chọn nhân viên không?", [evidence]) == [evidence]
+
+
+def test_paraphrase_gate_keeps_unsupported_question_out() -> None:
+    booking = item("How can I book a massage?", "Book through the website.")
+    assert answerable_items("How do I reserve an appointment online?", [booking]) == [booking]
+    assert answerable_items("Do you provide airport pickup?", [booking]) == []
 
 
 def test_current_faq_chunks_only_documented_information() -> None:

@@ -1,7 +1,9 @@
 """Chatbot requests exercised against the real Flask booking routes."""
 
 import json
+import os
 from datetime import datetime, timedelta
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -11,9 +13,9 @@ from app.models import Booking, Course
 from app.services import booking_access
 from chatbot.app.chat_endpoint import ChatEndpoint, ChatRequest
 from chatbot.app.config import Settings
-from chatbot.conversation.state import ConversationPhase
+from chatbot.conversation.state import ConversationPhase, ConversationState
 from chatbot.gateway.client import HTTPClient
-from chatbot.session.store import SessionData
+from chatbot.session.store import RedisSessionStore, SessionData
 from chatbot.tools.registry import ToolRegistry
 from chatbot.tools.search_tools import (
     LookupBookingTool, SearchAvailableSlotsTool, SearchBookingSlotsTool,
@@ -39,7 +41,7 @@ class MemorySessions:
         self.sessions[session.session_id] = SessionData.model_validate_json(session.model_dump_json())
 
 
-def make_chat(app):
+def make_chat(app, session_store=None):
     calls = []
 
     def flask_transport(request):
@@ -68,7 +70,7 @@ def make_chat(app):
         ("cancelBooking", CancelBookingTool(gateway)),
     ):
         registry.register(name, tool)
-    sessions = MemorySessions()
+    sessions = session_store if session_store is not None else MemorySessions()
     chat = ChatEndpoint(
         settings=Settings(openai_api_key=None), http_client=gateway,
         session_store=sessions, tool_registry=registry,
@@ -79,6 +81,44 @@ def make_chat(app):
 
 async def send(chat, message, session="chat-contract"):
     return await chat.process_message(ChatRequest(message=message, session_id=session))
+
+
+@pytest.mark.asyncio
+async def test_real_redis_state_matches_flask_after_confirmed_create(
+    app, sample_shop, sample_courses, sample_therapists,
+):
+    if os.getenv("TA12_REDIS_FLASK") != "1":
+        pytest.skip("requires a reachable, isolated Redis database")
+    settings = Settings(redis_url=os.getenv("TA12_REDIS_URL", "redis://127.0.0.1:6379/15"),
+                        openai_api_key=None)
+    sessions = RedisSessionStore(settings)
+    chat, _, calls = make_chat(app, sessions)
+    session_id = str(uuid4())
+    booking_date = (datetime.utcnow().date() + timedelta(days=7)).isoformat()
+    try:
+        for message in (
+            f"Book a massage for 1 person on {booking_date} at 10am",
+            "Test Spa", "Full Body 60m", "yes", "no preference", "0901234567",
+        ):
+            reply = await send(chat, message, session_id)
+        assert reply.phase == ConversationPhase.CONFIRMING_ACTION
+        assert Booking.query.count() == 0
+        stored = ConversationState(**(await sessions.get_session(session_id)).conversation_state)
+        stored.assert_invariants()
+        assert stored.pending_action is not None
+
+        confirmed = await send(chat, "yes", session_id)
+        assert confirmed.phase == ConversationPhase.BOOKING_COMPLETE
+        booking = Booking.query.one()
+        stored = ConversationState(**(await sessions.get_session(session_id)).conversation_state)
+        stored.assert_invariants()
+        assert stored.phase == ConversationPhase.BOOKING_COMPLETE
+        assert stored.booking_context.booking_code == booking.booking_code
+        assert stored.pending_action is None and stored.last_write_status == "committed"
+        assert len([call for call in calls if call[:2] == ("POST", "/api/bookings")]) == 1
+    finally:
+        await sessions.delete_session(session_id)
+        await sessions.close()
 
 
 @pytest.mark.asyncio

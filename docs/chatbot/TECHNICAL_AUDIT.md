@@ -1,16 +1,16 @@
 # Chatbot technical audit and implementation phases
 
-Updated: 2026-12-01. The source-based audit found a deterministic booking dialogue with bounded LLM detail extraction, optional pgvector FAQ retrieval, Redis state, and Flask as the authoritative booking service. The strongest engineering contribution is the boundary between natural-language interpretation and transactional booking validation. Phase 1 measured multilingual intent and retrieval gaps; Phase 2 addressed the measured dialogue gaps and added uncertain-write reconciliation. Retrieval coverage and system-level performance remain to be evaluated and improved.
+Updated: 2026-12-01. The source-based audit found a deterministic booking dialogue with bounded LLM detail extraction, optional pgvector FAQ retrieval, Redis state, and Flask as the authoritative booking service. The strongest engineering contribution is the boundary between natural-language interpretation and transactional booking validation. Phases 1–4 established baselines, repaired dialogue and write recovery, added feasible alternatives, and measured request-path performance. Phase 5 measured a targeted FAQ normalization change and a fixed local booking workload; see the linked records for limits.
 
-The detailed task definitions and acceptance criteria are in the [technical audit task tracker](TECHNICAL_AUDIT_TASKS.md). The [Phase 1 record](../progress/chatbot-phase-1.md) contains foundation evidence and NLP/RAG baselines; the [Phase 2 record](../progress/chatbot-phase-2.md) contains dialogue and write-recovery results. These local measurements are not production results.
+The detailed task definitions and acceptance criteria are in the [technical audit task tracker](TECHNICAL_AUDIT_TASKS.md). The [Phase 1 record](../progress/chatbot-phase-1.md) contains foundation evidence and NLP/RAG baselines; [Phase 2](../progress/chatbot-phase-2.md) covers dialogue and write recovery; [Phase 3](../progress/chatbot-phase-3.md) covers alternatives; [Phase 4](../progress/chatbot-phase-4.md) covers telemetry and event-loop responsiveness; [Phase 5](../progress/chatbot-phase-5.md) covers FAQ and booking experiments and thesis claims. These local measurements are not production results.
 
 | Phase | Focus | Tasks | Current status |
 |---|---|---|---|
 | 1 | Establish the foundation | TA-01, TA-03, TA-04, TA-05, TA-08 | Completed locally; see Phase 1 record |
 | 2 | Improve intelligence | TA-15, TA-16, TA-06, TA-07, TA-18 | Completed locally, with TA-02 prerequisite; see Phase 2 record |
-| 3 | Improve decision-making | TA-17 | Proposed |
-| 4 | Improve reliability and performance | TA-02, TA-10, TA-11 | TA-02 completed locally; TA-10 and TA-11 proposed |
-| 5 | Evaluate the complete system | TA-09, TA-12, TA-13, TA-14 | Proposed |
+| 3 | Improve decision-making | TA-17 | Completed locally; see Phase 3 record |
+| 4 | Improve reliability and performance | TA-02, TA-10, TA-11 | Completed locally; see Phases 2 and 4 records |
+| 5 | Evaluate the complete system | TA-09, TA-12, TA-13, TA-14 | Completed locally; TA-14 unnecessary by measured decision; see Phase 5 record |
 
 The phases group work by purpose rather than impose a strict execution sequence. TA-07 requires TA-02, TA-10 requires TA-11, TA-15 and TA-16 require TA-07, and TA-17 requires TA-15 and TA-16. Complete those prerequisites when needed, even if they appear in a later phase.
 
@@ -30,3 +30,9 @@ The phases group work by purpose rather than impose a strict execution sequence.
 ## Thesis interpretation
 
 The project should claim a hybrid conversational transaction architecture, explicit dialogue state, and constraint-aware scheduling. It should describe live intent routing as rule based and LLM slot extraction as bounded. The existing planner class is not part of the live booking path. RAG and multilingual quality should be discussed using their labeled datasets, sample sizes, and limitations, with no claims beyond the measured configuration.
+
+## Phase 5 outcome and limits
+
+- On the fixed 18-query FAQ set, normalization raised supported fallback-answer coverage from 7/15 to 14/15 while retaining 3/3 unsupported abstentions. A new one-pass 18-query holdout rose from 6/15 to 9/15 with 3/3 abstentions. Median retrieval time on the original set was 13.943 ms baseline and 14.595 ms after the change in local repeated runs. Both sets are too small for a broad quality estimate.
+- A five-case dialogue workload completed 5/5 cases in each of three runs, with state invariants checked. Two runs of selected SQLite booking, modification, and chat/Flask contract tests each passed 30/30. The local tests do not establish non-SQLite concurrency or production performance.
+- The thesis now identifies the live rule-based path, optional FAQ and LLM components, SQLite default, and POS stub. The labeled results did not justify an advanced method in TA-14.

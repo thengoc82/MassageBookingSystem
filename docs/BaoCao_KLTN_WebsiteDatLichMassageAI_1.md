@@ -185,7 +185,7 @@ Do kiến thức và thời gian còn hạn chế, bài khóa luận khó tránh
 # <a name="_toc246366692"></a>**TÓM TẮT**
 Trong bối cảnh chuyển đổi số và nhu cầu đặt lịch dịch vụ trực tuyến ngày càng tăng, khóa luận trình bày quá trình phân tích, thiết kế và xây dựng một hệ thống đặt lịch massage trực tuyến có tích hợp trí tuệ nhân tạo hội thoại (Conversational AI), cho phép khách hàng tra cứu chi nhánh, dịch vụ, khung giờ trống theo thời gian thực, đặt lịch (đơn hoặc theo nhóm), và trò chuyện với chatbot để được tư vấn và đặt lịch tự động.
 
-Hệ thống được xây dựng theo kiến trúc ba thành phần: giao diện web (Next.js/React/TypeScript), dịch vụ API quản lý nghiệp vụ đặt lịch (Flask, SQLAlchemy, SQLite) và một dịch vụ trí tuệ nhân tạo hội thoại độc lập (FastAPI) sử dụng mô hình ngôn ngữ lớn GPT-4o của OpenAI, có khả năng trích xuất ý định, lập kế hoạch và gọi trực tiếp các nghiệp vụ đặt lịch thông qua cơ chế tool-calling, kết hợp cơ sở tri thức dạng vector (RAG) để tư vấn dịch vụ.
+Hệ thống gồm giao diện web (Next.js/React/TypeScript), API nghiệp vụ đặt lịch (Flask, SQLAlchemy; mặc định SQLite) và dịch vụ hội thoại FastAPI. Luồng đặt lịch đang chạy định tuyến ý định bằng luật, trích xuất thông tin theo quy tắc với tùy chọn trích xuất giới hạn bằng LLM, rồi gọi các công cụ đọc hoặc ghi qua API Flask sau khi khách xác nhận. Tra cứu FAQ bằng pgvector là tùy chọn; khi không có khóa OpenAI, chatbot trả đoạn trích có dẫn nguồn thay vì sinh câu trả lời bằng GPT-4o.
 
 Khóa luận đã khảo sát quy trình đặt lịch thủ công hiện tại, mô hình hóa hệ thống bằng UML, thiết kế cơ sở dữ liệu quan hệ cho các thực thể nghiệp vụ chính (khách hàng, chi nhánh, dịch vụ, nhân viên, ca làm việc, lịch hẹn), cài đặt đầy đủ các chức năng đặt lịch cho khách hàng và quản trị cho nhân viên, đồng thời xây dựng kế hoạch kiểm thử cho cả hai luồng: đặt lịch qua giao diện web và đặt lịch qua chatbot AI hội thoại. Kết quả là một hệ thống hoạt động được trong môi trường phát triển/kiểm thử, làm nền tảng để mở rộng sang các hướng như đặt lịch qua giọng nói, thanh toán trực tuyến và bảng điều khiển quản trị đầy đủ trong tương lai.
 
@@ -195,7 +195,7 @@ Khóa luận đã khảo sát quy trình đặt lịch thủ công hiện tại,
 # <a name="_toc246366693"></a>**ABSTRACT**
 In the context of digital transformation and the growing demand for online service booking, this thesis presents the analysis, design and development of an online massage booking system integrated with Conversational AI, allowing customers to browse shops, services and real-time available time slots, make single or group bookings, and chat with an AI assistant to receive consultation and complete bookings automatically.
 
-The system follows a three-component architecture: a web frontend (Next.js/React/TypeScript), a booking business-logic API (Flask, SQLAlchemy, SQLite), and an independent Conversational AI service (FastAPI) built on OpenAI's GPT-4o large language model, capable of intent extraction, planning, and directly invoking booking operations through a tool-calling mechanism, combined with a vector-based knowledge base (RAG) for service consultation.
+The system has a web frontend (Next.js/React/TypeScript), a Flask booking API (SQLAlchemy; SQLite by default), and a FastAPI conversation service. The live booking path routes intents with rules, extracts details deterministically with optional bounded LLM extraction, and invokes Flask read or write tools after customer confirmation. Pgvector FAQ retrieval is optional; without an OpenAI key, the chatbot returns a cited excerpt rather than a GPT-4o generated answer.
 
 The thesis surveys the current manual booking process, models the system with UML, designs a relational database for the core business entities (customer, shop, course, therapist, shift, booking), implements the full customer-facing booking features and staff administration features, and establishes a test plan covering both the web booking flow and the AI chatbot booking flow. The result is a working system in a development/testing environment, providing a foundation for future extensions such as voice booking, online payment, and a full admin dashboard.
 
@@ -249,7 +249,7 @@ Xuất phát từ thực tế đó, đề tài “Website đặt lịch massage 
 - Khảo sát và phân tích quy trình đặt lịch dịch vụ massage hiện tại, xác định các hạn chế cần khắc phục.
 - Thiết kế hệ thống theo hướng đối tượng bằng UML: xác định thực thể nghiệp vụ, mối quan hệ, các ca sử dụng chính.
 - Xây dựng website đặt lịch (Next.js) và dịch vụ API nghiệp vụ (Flask) với đầy đủ chức năng đặt lịch cho khách hàng và quản trị cho nhân viên.
-- Xây dựng dịch vụ trí tuệ nhân tạo hội thoại (FastAPI + GPT-4o) có khả năng trích xuất ý định, lập kế hoạch và gọi trực tiếp các nghiệp vụ đặt lịch thông qua tool-calling.
+- Xây dựng dịch vụ hội thoại FastAPI định tuyến ý định, thu thập thông tin đặt lịch và gọi API nghiệp vụ sau cổng xác nhận; khảo sát LLM như một thành phần tùy chọn cho trích xuất giới hạn và trả lời FAQ có căn cứ.
 - Thiết lập kế hoạch kiểm thử và đánh giá hệ thống trên cả hai luồng: đặt lịch qua giao diện web và đặt lịch qua chatbot.
 ## <a name="_toc246366700"></a>**1.3. Đối tượng và phạm vi nghiên cứu**
 **Đối tượng nghiên cứu:** Quy trình nghiệp vụ đặt lịch dịch vụ massage (khách hàng, chi nhánh, dịch vụ, nhân viên, ca làm việc, lịch hẹn) và kiến trúc trợ lý hội thoại AI ứng dụng mô hình ngôn ngữ lớn.
@@ -285,14 +285,14 @@ Trong phạm vi đề tài, tính sẵn sàng của khung giờ (availability) �
 ## <a name="_toc246366705"></a>**2.2. Trí tuệ nhân tạo hội thoại (Conversational AI)**
 Trí tuệ nhân tạo hội thoại là lĩnh vực ứng dụng xử lý ngôn ngữ tự nhiên (Natural Language Processing – NLP) để xây dựng các hệ thống có khả năng giao tiếp với con người bằng ngôn ngữ tự nhiên. Có hai hướng tiếp cận phổ biến: chatbot dựa trên luật/kịch bản cố định (rule-based), phù hợp với các tình huống hội thoại đơn giản nhưng khó mở rộng; và chatbot dựa trên mô hình ngôn ngữ lớn (Large Language Model – LLM), có khả năng hiểu ngữ cảnh linh hoạt hơn và tổng hợp phản hồi tự nhiên hơn.
 
-Đề tài sử dụng hướng tiếp cận thứ hai, cụ thể là mô hình GPT-4o của OpenAI, kết hợp với kỹ thuật tool-calling (gọi công cụ): thay vì chỉ sinh văn bản, mô hình được cung cấp một tập các “công cụ” (tool) tương ứng với các nghiệp vụ thực tế của hệ thống (ví dụ: tra cứu khung giờ trống, tạo lịch hẹn), và có thể quyết định gọi đúng công cụ với tham số phù hợp dựa trên nội dung hội thoại. Luồng xử lý một lượt hội thoại trong đề tài gồm 4 bước:
+Trong bản cài đặt đang chạy, luồng đặt lịch kết hợp luật và công cụ nghiệp vụ. GPT-4o chỉ là tùy chọn cho việc trích xuất các trường được giới hạn và diễn đạt câu trả lời FAQ; mô hình không tự chọn công cụ ghi dữ liệu. Luồng xử lý một lượt hội thoại gồm 4 bước:
 
-- Trích xuất ý định (Intent Extraction): phân tích câu nói của khách hàng để xác định ý định (ví dụ: tìm dịch vụ, đặt lịch, hủy lịch) và các tham số liên quan.
-- Lập kế hoạch (Planning): dựa trên ý định và trạng thái hội thoại hiện tại, xác định công cụ cần gọi (đọc dữ liệu hay thực hiện một hành động ghi dữ liệu).
+- Định tuyến ý định và trích xuất thông tin: luật nhận diện ý định, bộ trích xuất giới hạn thu thập các trường đặt lịch; ID chi nhánh và dịch vụ chỉ được lấy từ danh mục Flask.
+- Chuyển trạng thái hội thoại: trạng thái đã lưu xác định câu hỏi tiếp theo, dữ liệu cần tra cứu và hành động cần khách xác nhận; lớp `planner` tồn tại trong mã nguồn nhưng không thuộc luồng đặt lịch đang chạy.
 - Thực thi công cụ (Tool Orchestration): gọi API nghiệp vụ tương ứng; với các hành động ghi dữ liệu (ví dụ tạo lịch hẹn), hệ thống yêu cầu xác nhận của khách hàng trước khi thực sự thực thi, nhằm tránh đặt lịch ngoài ý muốn.
 - Sinh phản hồi (Response Generation): tổng hợp kết quả thành câu trả lời tự nhiên gửi lại cho khách hàng.
 
-Để tư vấn dịch vụ chính xác hơn, hệ thống còn sử dụng kỹ thuật sinh văn bản có truy xuất (Retrieval-Augmented Generation – RAG): nội dung mô tả dịch vụ được chia nhỏ (chunking), chuyển thành vector embedding và lưu trong kho vector (pgvector); khi cần trả lời, hệ thống truy xuất các đoạn nội dung liên quan nhất rồi đưa vào ngữ cảnh của mô hình ngôn ngữ trước khi sinh câu trả lời, giúp giảm hiện tượng mô hình “bịa” thông tin không có thật.
+Đối với FAQ, hệ thống có thể chia tài liệu thành đoạn, lưu embedding trong pgvector và chọn bằng chứng liên quan. Nếu không có khóa LLM, hệ thống sao chép đoạn bằng chứng đã chọn và dẫn nguồn; nếu có khóa, mô hình chỉ được dùng để diễn đạt câu trả lời từ các đoạn đó. Chất lượng truy xuất và mức độ có căn cứ được đo trên tập câu hỏi cố định ở mục 4.4; chưa có phép đo trực tiếp cho câu trả lời do LLM sinh.
 ## <a name="_toc246366706"></a>**2.3. Công nghệ sử dụng**
 ## <a name="_toc246366707"></a>**2.3.1. Giao diện người dùng (Frontend)**
 - Next.js 16 (App Router) kết hợp React 19 và TypeScript: xây dựng giao diện dạng Single Page Application, gọi trực tiếp API từ trình duyệt.
@@ -306,14 +306,14 @@ Trí tuệ nhân tạo hội thoại là lĩnh vực ứng dụng xử lý ngôn
 - Redis (tùy chọn): lưu phiên làm việc/cache, hệ thống vẫn hoạt động nếu không có Redis.
 ## <a name="_toc246366709"></a>**2.3.3. Dịch vụ trí tuệ nhân tạo hội thoại**
 - FastAPI + Uvicorn: xây dựng dịch vụ chatbot độc lập, giao tiếp qua HTTP, tách biệt với dịch vụ API nghiệp vụ.
-- OpenAI GPT-4o: mô hình ngôn ngữ lớn dùng để trích xuất ý định, lập kế hoạch và sinh phản hồi.
+- OpenAI GPT-4o (tùy chọn): trích xuất giới hạn một số trường và diễn đạt câu trả lời FAQ từ bằng chứng; định tuyến ý định và cổng ghi dữ liệu dùng luật.
 - pgvector + sentence-transformers (all-MiniLM-L6-v2): lưu trữ và truy vấn vector embedding phục vụ cơ chế RAG.
 - Redis: lưu trạng thái phiên hội thoại và giới hạn tần suất gọi (rate limiting).
 - Pydantic: định nghĩa và kiểm tra dữ liệu (schema) trao đổi giữa các thành phần.
 ## <a name="_toc246366710"></a>**2.4. Công cụ mô hình hóa UML**
 UML (Unified Modeling Language) là ngôn ngữ mô hình hóa trực quan được sử dụng phổ biến trong phân tích và thiết kế hệ thống hướng đối tượng. Trong khóa luận, UML được dùng để: mô tả các ca sử dụng (use case) chính của hệ thống dưới dạng đặc tả chức năng, và xây dựng biểu đồ lớp (class diagram) thể hiện các thực thể nghiệp vụ cùng mối quan hệ giữa chúng, làm cơ sở cho thiết kế cơ sở dữ liệu ở Chương 3.
 ## <a name="_toc246366711"></a>**2.5. Kết luận chương 2**
-Chương này đã trình bày cơ sở lý thuyết về hệ thống đặt lịch trực tuyến và trí tuệ nhân tạo hội thoại dựa trên mô hình ngôn ngữ lớn kết hợp tool-calling và RAG, đồng thời giới thiệu các công nghệ cụ thể được sử dụng ở ba thành phần: giao diện web, dịch vụ API nghiệp vụ và dịch vụ chatbot AI. Đây là nền tảng cho việc phân tích và thiết kế hệ thống ở Chương 3.
+Chương này đã trình bày cơ sở lý thuyết về đặt lịch trực tuyến và kiến trúc hội thoại kết hợp luật, công cụ API, tra cứu FAQ tùy chọn và thành phần LLM giới hạn. Đây là nền tảng cho việc phân tích và thiết kế hệ thống ở Chương 3.
 # <a name="_toc246366712"></a>**CHƯƠNG 3: PHÂN TÍCH VÀ THIẾT KẾ HỆ THỐNG**
 ## <a name="_toc246366713"></a>**3.1. Khảo sát và phân tích hiện trạng**
 Qua khảo sát quy trình đặt lịch tại các cơ sở massage/spa hiện nay, quy trình phổ biến gồm các bước: khách hàng gọi điện hoặc nhắn tin cho cơ sở; nhân viên tiếp nhận kiểm tra lịch làm việc (thường bằng sổ tay hoặc bảng tính) để xác định khung giờ còn trống; nhân viên xác nhận lại với khách hàng; thông tin đặt lịch được ghi chép thủ công.
@@ -382,18 +382,18 @@ Chương này đã khảo sát hiện trạng, xác định yêu cầu chức n�
 |**Ngôn ngữ**|Python 3.11+ (backend, chatbot), TypeScript 5 (frontend)|
 |**Frontend**|Next.js 16 (App Router), React 19, Tailwind CSS 4, Axios|
 |**Backend API**|Flask 3, SQLAlchemy, Alembic, Flask-JWT-Extended|
-|**Chatbot AI**|FastAPI, Uvicorn, OpenAI GPT-4o, pgvector, sentence-transformers|
+|**Chatbot AI**|FastAPI, Uvicorn, pgvector, sentence-transformers; OpenAI GPT-4o tùy chọn|
 |**Cơ sở dữ liệu**|SQLite (chính), Redis (cache/phiên hội thoại, tùy chọn)|
 |**Kiểm thử**|pytest (backend), pytest-asyncio (chatbot)|
 |**Khác**|Docker / Docker Compose để đóng gói triển khai|
 ## <a name="_toc246366723"></a>**4.2. Cấu trúc chương trình**
-Hệ thống được tổ chức thành ba thành phần độc lập, giao tiếp với nhau qua HTTP/REST, như minh họa ở hình bên dưới: giao diện web (Next.js) gọi API của dịch vụ đặt lịch (Flask) để thực hiện các nghiệp vụ đặt lịch, đồng thời gọi API của dịch vụ chatbot (FastAPI) khi khách hàng trò chuyện với trợ lý AI; dịch vụ chatbot sử dụng mô hình GPT-4o để xử lý hội thoại và, khi cần, gọi ngược lại API của dịch vụ đặt lịch để tra cứu hoặc tạo lịch hẹn thay cho khách hàng.
+Hệ thống được tổ chức thành ba thành phần giao tiếp qua HTTP/REST: giao diện web Next.js, API đặt lịch Flask và dịch vụ hội thoại FastAPI. Chatbot định tuyến ý định bằng luật, lưu trạng thái trên Redis và gọi API Flask để tra cứu hoặc gửi hành động đã được khách xác nhận. GPT-4o và kho FAQ pgvector là các thành phần tùy chọn.
 
 ![](Aspose.Words.396207f1-bfe1-4f21-8134-477e6a572cc3.003.png)
 
 *Hình 4.1: Sơ đồ kiến trúc tổng thể hệ thống*
 
-Về phía backend, mã nguồn được tổ chức theo lớp: tầng blueprints tiếp nhận yêu cầu HTTP và kiểm tra tham số; tầng services (BookingService, SlotService, TherapistService, CustomerService) xử lý nghiệp vụ; tầng models (SQLAlchemy) ánh xạ xuống cơ sở dữ liệu. Dịch vụ chatbot được tổ chức theo luồng xử lý hội thoại: intent\_extractor → planner → tool\_orchestrator → response\_generator, cùng với module knowledge phục vụ truy xuất tri thức (RAG) và module session lưu trạng thái hội thoại trên Redis.
+Về phía backend, tầng blueprints tiếp nhận HTTP, tầng services kiểm tra nghiệp vụ và tầng models SQLAlchemy lưu dữ liệu. [Luồng hội thoại thực tế](../chatbot/app/chat_endpoint.py) định tuyến ý định, cập nhật trạng thái, gọi công cụ đọc, chuẩn bị hành động chờ xác nhận, rồi mới gọi công cụ ghi. [Lớp planner](../chatbot/conversation/planner.py) tồn tại trong mã nguồn nhưng không được endpoint này gọi; [`BookingService._call_pos_api`](../spa-booking-api/app/services/booking_service.py) hiện chỉ trả dữ liệu mô phỏng, chưa tích hợp POS bên ngoài. [Cấu hình Flask](../spa-booking-api/app/config.py) sử dụng SQLite theo mặc định.
 ## <a name="_toc246366724"></a>**4.3. Giao diện và chức năng chính của chương trình**
 - Trang chủ (/): điểm vào hệ thống, dẫn hướng đến danh sách chi nhánh.
 - Danh sách chi nhánh (/shops): hiển thị các chi nhánh cùng dịch vụ và giá.
@@ -417,6 +417,12 @@ Việc kiểm thử được thực hiện bằng pytest, Jest, Chromium/Playwri
 |TC-06|Check-in rồi check-out.|Booked → CheckedIn → CheckedOut đúng thứ tự, đúng vai trò.|Đạt: giao diện admin check-in và nhân viên được phân công check-out; HTTP xác nhận trạng thái cuối và từ chối thao tác lặp.|
 |TC-07|Khách trò chuyện với chatbot để đặt lịch.|Chỉ tạo sau khi xác nhận cuối cùng.|Đạt: `/chat` thật thu thập cửa hàng, dịch vụ, ngày giờ, nhân viên và số điện thoại; sau xác nhận Flask lưu Booked. Ví dụ dịch vụ “vai gáy” chưa có trong dữ liệu mẫu nên chưa thử đúng câu ví dụ đó.|
 |TC-08|Hỏi chatbot một câu chưa có trong hội thoại.|Trả lời dựa trên tri thức được lập chỉ mục và dẫn nguồn.|Đạt: `/chat` thật trả câu trả lời về hủy lịch với trích dẫn FAQ từ pgvector; đường sinh văn bản bằng LLM bên ngoài chưa thử trực tiếp.|
+
+**Đánh giá có nhãn bổ sung (01/12/2026).** Tập NLU `nlu_v1.jsonl` gồm 30 câu kiểm tra: định tuyến ý định ban đầu đúng 21/30; sau các sửa đổi có mục tiêu đúng 30/30 trên chính tập đã dùng để phân tích lỗi. Tập hội thoại giữ lại `conversation_v2_holdout.jsonl` gồm 8 vết: bản hội thoại hiện tại đạt 8/8 sau khi đã sửa một lỗi lộ ra ở lượt chạy đầu; các số này không còn là ước lượng mù. Xem [bản ghi giai đoạn 1](progress/chatbot-phase-1.md) và [giai đoạn 2](progress/chatbot-phase-2.md), cùng mã đánh giá [NLU](../chatbot/scripts/evaluate_nlu.py) và [hội thoại](../chatbot/scripts/evaluate_dialogue.py).
+
+Với [FAQ tiếng Anh](knowledge/faq.md) và tập [rag_v1.jsonl](../chatbot/evaluation/rag_v1.jsonl) (15 câu có bằng chứng, 3 câu không có), đường trả lời bằng đoạn trích đạt 7/15 câu có đáp án ở mốc ban đầu và 14/15 sau chuẩn hóa thuật ngữ truy vấn/cổng bằng chứng; 3/3 câu không có bằng chứng vẫn không được trả lời. Recall@5 tăng từ 0,667 lên 0,933; 14/14 đoạn bằng chứng đầu tiên được chọn đúng theo nhãn. Thời gian truy xuất trung vị trong phép đo cục bộ lặp ba lần mỗi câu là 13,943 ms → 14,595 ms; p95 là 22,646 ms → 28,475 ms. Tập này đã được xem trong quá trình sửa lỗi. Trên [tập giữ lại mới](../chatbot/evaluation/rag_v2_holdout.jsonl) chạy một lượt sau khi đóng băng mã, số câu có bằng chứng được trả lời tăng từ 6/15 lên 9/15 và cả hai cách vẫn từ chối đúng 3/3 câu không có bằng chứng. Các tập đều nhỏ; chưa đo trực tiếp tính đúng đắn của câu trả lời do LLM bên ngoài sinh. Xem [bản ghi giai đoạn 5](progress/chatbot-phase-5.md) và [mã đánh giá RAG](../chatbot/scripts/evaluate_rag.py).
+
+Khối lượng hội thoại cố định `phase5_dialogue_v1` chạy ba lần: mỗi lần 5/5 kịch bản hoàn tất, 5/5 trạng thái cuối thỏa bất biến; số lượt đến hoàn tất lần lượt là 6, 7, 8, 7, 7. FAQ ngắt quãng phục hồi 1/1, kết quả ghi không chắc chắn phục hồi 1/1 bằng cùng khóa thao tác, và hai xác nhận đồng thời chỉ tạo một lời gọi ghi trong mô phỏng. Bộ kiểm thử Flask/SQLite cho tạo/sửa/hủy, quyền truy cập và đồng thời đạt 30/30 ở mỗi lượt chạy trong hai lượt. Một phép kiểm tra riêng dùng Redis thật và Flask/SQLite đạt 2/2 lượt: trước xác nhận không có lịch trong Flask, sau xác nhận Redis lưu cùng mã lịch với một hàng Flask và trạng thái ghi `committed`. [Kịch bản HTTP và trình duyệt thật trước đó](progress/task-12.md) đã được ghi riêng; chưa có thử nghiệm đồng thời trên cơ sở dữ liệu Flask khác SQLite. Các phép đo này mô tả dữ liệu mẫu và môi trường cục bộ, không chứng minh hiệu năng hay độ chính xác trong sản xuất.
 ## <a name="_toc246366726"></a>**4.5. Đánh giá hệ thống**
 **Ưu điểm:**
 

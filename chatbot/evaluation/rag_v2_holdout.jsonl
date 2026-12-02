@@ -1,0 +1,18 @@
+{"id":"r2_01","split":"test","language":"en","query":"Where can I make a massage appointment?","relevant_headings":["How can I book a massage?"],"supported_answer":true}
+{"id":"r2_02","split":"test","language":"en","query":"Is my reservation final before the API sends a booking code?","relevant_headings":["How can I book a massage?"],"supported_answer":true}
+{"id":"r2_03","split":"test","language":"en","query":"May a group pick the same named therapist for everyone?","relevant_headings":["Can I choose a therapist?"],"supported_answer":true}
+{"id":"r2_04","split":"test","language":"en","query":"Can I request a woman therapist?","relevant_headings":["Can I choose a therapist?"],"supported_answer":true}
+{"id":"r2_05","split":"test","language":"en","query":"Will two guests each have their own therapist?","relevant_headings":["Can I choose a therapist?","Can I book for a group or couple?"],"supported_answer":true}
+{"id":"r2_06","split":"test","language":"en","query":"Does booking for two include a private room?","relevant_headings":["Do you have private couples rooms?"],"supported_answer":true}
+{"id":"r2_07","split":"test","language":"en","query":"When am I allowed to edit an appointment?","relevant_headings":["How can I cancel or change my booking?"],"supported_answer":true}
+{"id":"r2_08","split":"test","language":"en","query":"Do you charge a cancellation fee?","relevant_headings":["How can I cancel or change my booking?"],"supported_answer":true}
+{"id":"r2_09","split":"test","language":"en","query":"Is an add-on required with my main course?","relevant_headings":["What are main courses and add-ons?"],"supported_answer":true}
+{"id":"r2_10","split":"test","language":"en","query":"Must the selected service durations add up to the booking duration?","relevant_headings":["What are main courses and add-ons?"],"supported_answer":true}
+{"id":"r2_11","split":"test","language":"en","query":"Can you guarantee massage treatment for back pain?","relevant_headings":["What massage advice or treatment details can you provide?"],"supported_answer":true}
+{"id":"r2_12","split":"test","language":"vi","query":"Tôi muốn hủy lịch thì làm sao?","relevant_headings":["How can I cancel or change my booking?"],"supported_answer":true}
+{"id":"r2_13","split":"test","language":"vi","query":"Có thể đặt lịch cho nhóm hai người không?","relevant_headings":["Can I book for a group or couple?"],"supported_answer":true}
+{"id":"r2_14","split":"test","language":"vi","query":"Tôi chọn nhân viên nữ được không?","relevant_headings":["Can I choose a therapist?"],"supported_answer":true}
+{"id":"r2_15","split":"test","language":"vi_ascii","query":"Toi co the doi gio lich dat khong?","relevant_headings":["How can I cancel or change my booking?"],"supported_answer":true}
+{"id":"r2_16","split":"test","language":"en","query":"Can I pay with cryptocurrency?","relevant_headings":[],"supported_answer":false}
+{"id":"r2_17","split":"test","language":"en","query":"Is there a sauna?","relevant_headings":[],"supported_answer":false}
+{"id":"r2_18","split":"test","language":"vi","query":"Có xe đưa đón sân bay không?","relevant_headings":[],"supported_answer":false}

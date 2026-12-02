@@ -1,0 +1,493 @@
+{
+  "dataset_version": "rag_v2_holdout",
+  "first_pass": true,
+  "modes": {
+    "baseline": {
+      "mode": "baseline",
+      "dataset": "rag_v2_holdout.jsonl",
+      "split": "test",
+      "sample_count": 18,
+      "supported_count": 15,
+      "unsupported_count": 3,
+      "precision_at_k_mean": 0.16000000000000003,
+      "recall_at_k_mean": 0.7333333333333333,
+      "mrr": 0.7,
+      "supported_answer_count": 6,
+      "unsupported_abstention_count": 3,
+      "selected_evidence_correct_count": 8,
+      "first_evidence_relevance_when_answered": 0.8333333333333334,
+      "retrieval_latency_ms_p50": 27.846,
+      "retrieval_latency_ms_p95": 636.721,
+      "rows": [
+        {
+          "id": "r2_01",
+          "language": "en",
+          "gold": [
+            "How can I book a massage?"
+          ],
+          "retrieved": [
+            "How can I book a massage?",
+            "What massage advice or treatment details can you provide?",
+            "Can I choose a therapist?"
+          ],
+          "selected_evidence": [],
+          "retrieval_ms": 636.721
+        },
+        {
+          "id": "r2_02",
+          "language": "en",
+          "gold": [
+            "How can I book a massage?"
+          ],
+          "retrieved": [
+            "How can I cancel or change my booking?",
+            "How can I book a massage?"
+          ],
+          "selected_evidence": [
+            "How can I cancel or change my booking?",
+            "How can I book a massage?"
+          ],
+          "retrieval_ms": 33.476
+        },
+        {
+          "id": "r2_03",
+          "language": "en",
+          "gold": [
+            "Can I choose a therapist?"
+          ],
+          "retrieved": [
+            "Can I choose a therapist?",
+            "Can I book for a group or couple?"
+          ],
+          "selected_evidence": [],
+          "retrieval_ms": 30.888
+        },
+        {
+          "id": "r2_04",
+          "language": "en",
+          "gold": [
+            "Can I choose a therapist?"
+          ],
+          "retrieved": [
+            "Can I choose a therapist?",
+            "Can I book for a group or couple?"
+          ],
+          "selected_evidence": [],
+          "retrieval_ms": 28.041
+        },
+        {
+          "id": "r2_05",
+          "language": "en",
+          "gold": [
+            "Can I choose a therapist?",
+            "Can I book for a group or couple?"
+          ],
+          "retrieved": [
+            "Can I choose a therapist?",
+            "Can I book for a group or couple?",
+            "Do you have private couples rooms?"
+          ],
+          "selected_evidence": [
+            "Can I book for a group or couple?"
+          ],
+          "retrieval_ms": 30.108
+        },
+        {
+          "id": "r2_06",
+          "language": "en",
+          "gold": [
+            "Do you have private couples rooms?"
+          ],
+          "retrieved": [
+            "Do you have private couples rooms?",
+            "Can I book for a group or couple?",
+            "Can I choose a therapist?",
+            "How can I cancel or change my booking?"
+          ],
+          "selected_evidence": [
+            "Do you have private couples rooms?"
+          ],
+          "retrieval_ms": 14.757
+        },
+        {
+          "id": "r2_07",
+          "language": "en",
+          "gold": [
+            "How can I cancel or change my booking?"
+          ],
+          "retrieved": [
+            "How can I cancel or change my booking?"
+          ],
+          "selected_evidence": [],
+          "retrieval_ms": 13.26
+        },
+        {
+          "id": "r2_08",
+          "language": "en",
+          "gold": [
+            "How can I cancel or change my booking?"
+          ],
+          "retrieved": [
+            "How can I cancel or change my booking?"
+          ],
+          "selected_evidence": [
+            "How can I cancel or change my booking?"
+          ],
+          "retrieval_ms": 13.119
+        },
+        {
+          "id": "r2_09",
+          "language": "en",
+          "gold": [
+            "What are main courses and add-ons?"
+          ],
+          "retrieved": [
+            "What are main courses and add-ons?"
+          ],
+          "selected_evidence": [
+            "What are main courses and add-ons?"
+          ],
+          "retrieval_ms": 15.152
+        },
+        {
+          "id": "r2_10",
+          "language": "en",
+          "gold": [
+            "What are main courses and add-ons?"
+          ],
+          "retrieved": [
+            "What are main courses and add-ons?",
+            "How can I cancel or change my booking?"
+          ],
+          "selected_evidence": [
+            "What are main courses and add-ons?"
+          ],
+          "retrieval_ms": 27.846
+        },
+        {
+          "id": "r2_11",
+          "language": "en",
+          "gold": [
+            "What massage advice or treatment details can you provide?"
+          ],
+          "retrieved": [
+            "What massage advice or treatment details can you provide?",
+            "How can I book a massage?"
+          ],
+          "selected_evidence": [],
+          "retrieval_ms": 13.095
+        },
+        {
+          "id": "r2_12",
+          "language": "vi",
+          "gold": [
+            "How can I cancel or change my booking?"
+          ],
+          "retrieved": [],
+          "selected_evidence": [],
+          "retrieval_ms": 17.283
+        },
+        {
+          "id": "r2_13",
+          "language": "vi",
+          "gold": [
+            "Can I book for a group or couple?"
+          ],
+          "retrieved": [],
+          "selected_evidence": [],
+          "retrieval_ms": 375.4
+        },
+        {
+          "id": "r2_14",
+          "language": "vi",
+          "gold": [
+            "Can I choose a therapist?"
+          ],
+          "retrieved": [],
+          "selected_evidence": [],
+          "retrieval_ms": 33.691
+        },
+        {
+          "id": "r2_15",
+          "language": "vi_ascii",
+          "gold": [
+            "How can I cancel or change my booking?"
+          ],
+          "retrieved": [],
+          "selected_evidence": [],
+          "retrieval_ms": 14.484
+        },
+        {
+          "id": "r2_16",
+          "language": "en",
+          "gold": [],
+          "retrieved": [],
+          "selected_evidence": [],
+          "retrieval_ms": 27.801
+        },
+        {
+          "id": "r2_17",
+          "language": "en",
+          "gold": [],
+          "retrieved": [],
+          "selected_evidence": [],
+          "retrieval_ms": 55.547
+        },
+        {
+          "id": "r2_18",
+          "language": "vi",
+          "gold": [],
+          "retrieved": [],
+          "selected_evidence": [],
+          "retrieval_ms": 14.319
+        }
+      ]
+    },
+    "normalized": {
+      "mode": "normalized",
+      "dataset": "rag_v2_holdout.jsonl",
+      "split": "test",
+      "sample_count": 18,
+      "supported_count": 15,
+      "unsupported_count": 3,
+      "precision_at_k_mean": 0.18666666666666668,
+      "recall_at_k_mean": 0.8666666666666667,
+      "mrr": 0.8666666666666667,
+      "supported_answer_count": 9,
+      "unsupported_abstention_count": 3,
+      "selected_evidence_correct_count": 12,
+      "first_evidence_relevance_when_answered": 1.0,
+      "retrieval_latency_ms_p50": 28.027,
+      "retrieval_latency_ms_p95": 653.444,
+      "rows": [
+        {
+          "id": "r2_01",
+          "language": "en",
+          "gold": [
+            "How can I book a massage?"
+          ],
+          "retrieved": [
+            "How can I book a massage?",
+            "What massage advice or treatment details can you provide?"
+          ],
+          "selected_evidence": [
+            "How can I book a massage?"
+          ],
+          "retrieval_ms": 653.444
+        },
+        {
+          "id": "r2_02",
+          "language": "en",
+          "gold": [
+            "How can I book a massage?"
+          ],
+          "retrieved": [
+            "How can I book a massage?"
+          ],
+          "selected_evidence": [
+            "How can I book a massage?"
+          ],
+          "retrieval_ms": 41.77
+        },
+        {
+          "id": "r2_03",
+          "language": "en",
+          "gold": [
+            "Can I choose a therapist?"
+          ],
+          "retrieved": [
+            "Can I choose a therapist?",
+            "Can I book for a group or couple?"
+          ],
+          "selected_evidence": [],
+          "retrieval_ms": 45.659
+        },
+        {
+          "id": "r2_04",
+          "language": "en",
+          "gold": [
+            "Can I choose a therapist?"
+          ],
+          "retrieved": [
+            "Can I choose a therapist?",
+            "Can I book for a group or couple?"
+          ],
+          "selected_evidence": [],
+          "retrieval_ms": 60.886
+        },
+        {
+          "id": "r2_05",
+          "language": "en",
+          "gold": [
+            "Can I choose a therapist?",
+            "Can I book for a group or couple?"
+          ],
+          "retrieved": [
+            "Can I choose a therapist?",
+            "Can I book for a group or couple?",
+            "Do you have private couples rooms?"
+          ],
+          "selected_evidence": [
+            "Can I choose a therapist?",
+            "Can I book for a group or couple?"
+          ],
+          "retrieval_ms": 28.027
+        },
+        {
+          "id": "r2_06",
+          "language": "en",
+          "gold": [
+            "Do you have private couples rooms?"
+          ],
+          "retrieved": [
+            "Do you have private couples rooms?",
+            "Can I book for a group or couple?"
+          ],
+          "selected_evidence": [
+            "Do you have private couples rooms?"
+          ],
+          "retrieval_ms": 13.097
+        },
+        {
+          "id": "r2_07",
+          "language": "en",
+          "gold": [
+            "How can I cancel or change my booking?"
+          ],
+          "retrieved": [],
+          "selected_evidence": [],
+          "retrieval_ms": 12.857
+        },
+        {
+          "id": "r2_08",
+          "language": "en",
+          "gold": [
+            "How can I cancel or change my booking?"
+          ],
+          "retrieved": [
+            "How can I cancel or change my booking?"
+          ],
+          "selected_evidence": [
+            "How can I cancel or change my booking?"
+          ],
+          "retrieval_ms": 14.917
+        },
+        {
+          "id": "r2_09",
+          "language": "en",
+          "gold": [
+            "What are main courses and add-ons?"
+          ],
+          "retrieved": [
+            "What are main courses and add-ons?"
+          ],
+          "selected_evidence": [
+            "What are main courses and add-ons?"
+          ],
+          "retrieval_ms": 27.631
+        },
+        {
+          "id": "r2_10",
+          "language": "en",
+          "gold": [
+            "What are main courses and add-ons?"
+          ],
+          "retrieved": [
+            "What are main courses and add-ons?"
+          ],
+          "selected_evidence": [
+            "What are main courses and add-ons?"
+          ],
+          "retrieval_ms": 32.608
+        },
+        {
+          "id": "r2_11",
+          "language": "en",
+          "gold": [
+            "What massage advice or treatment details can you provide?"
+          ],
+          "retrieved": [
+            "What massage advice or treatment details can you provide?",
+            "How can I book a massage?"
+          ],
+          "selected_evidence": [],
+          "retrieval_ms": 14.369
+        },
+        {
+          "id": "r2_12",
+          "language": "vi",
+          "gold": [
+            "How can I cancel or change my booking?"
+          ],
+          "retrieved": [
+            "How can I cancel or change my booking?"
+          ],
+          "selected_evidence": [],
+          "retrieval_ms": 14.89
+        },
+        {
+          "id": "r2_13",
+          "language": "vi",
+          "gold": [
+            "Can I book for a group or couple?"
+          ],
+          "retrieved": [
+            "Can I book for a group or couple?"
+          ],
+          "selected_evidence": [
+            "Can I book for a group or couple?"
+          ],
+          "retrieval_ms": 41.736
+        },
+        {
+          "id": "r2_14",
+          "language": "vi",
+          "gold": [
+            "Can I choose a therapist?"
+          ],
+          "retrieved": [
+            "Can I choose a therapist?"
+          ],
+          "selected_evidence": [
+            "Can I choose a therapist?"
+          ],
+          "retrieval_ms": 38.683
+        },
+        {
+          "id": "r2_15",
+          "language": "vi_ascii",
+          "gold": [
+            "How can I cancel or change my booking?"
+          ],
+          "retrieved": [],
+          "selected_evidence": [],
+          "retrieval_ms": 14.968
+        },
+        {
+          "id": "r2_16",
+          "language": "en",
+          "gold": [],
+          "retrieved": [],
+          "selected_evidence": [],
+          "retrieval_ms": 15.282
+        },
+        {
+          "id": "r2_17",
+          "language": "en",
+          "gold": [],
+          "retrieved": [],
+          "selected_evidence": [],
+          "retrieval_ms": 35.956
+        },
+        {
+          "id": "r2_18",
+          "language": "vi",
+          "gold": [],
+          "retrieved": [],
+          "selected_evidence": [],
+          "retrieval_ms": 14.66
+        }
+      ]
+    }
+  }
+}

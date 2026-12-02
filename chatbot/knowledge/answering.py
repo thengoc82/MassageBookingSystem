@@ -3,6 +3,7 @@
 import re
 
 from chatbot.models import FAQItem
+from chatbot.knowledge.query_normalization import normalized_terms
 
 
 _COMMON = {
@@ -14,8 +15,8 @@ _COMMON = {
 }
 
 
-def _normalized_tokens(text: str) -> set[str]:
-    words = re.findall(r"[a-z0-9]+", text.casefold())
+def _normalized_tokens(text: str, *, expand: bool = True) -> set[str]:
+    words = normalized_terms(text) if expand else re.findall(r"[a-z0-9]+", text.casefold())
     normalized: set[str] = set()
     for word in words:
         if word in _COMMON or len(word) < 3:
@@ -38,18 +39,18 @@ def _normalized_tokens(text: str) -> set[str]:
     return normalized
 
 
-def answerable_items(question: str, items: list[FAQItem], limit: int = 2) -> list[FAQItem]:
+def answerable_items(question: str, items: list[FAQItem], limit: int = 2, *, expand: bool = True) -> list[FAQItem]:
     """Keep only excerpts that share the question's specific terms.
 
     Vector similarity finds candidates; this gate prevents a nearby but unrelated
     excerpt from being presented as an answer when the LLM is unavailable.
     """
-    terms = _normalized_tokens(question)
+    terms = _normalized_tokens(question, expand=expand)
     if not terms:
         return []
     selected: list[FAQItem] = []
     for item in items:
-        evidence = _normalized_tokens(f"{item.citation.heading or ''} {item.content}")
+        evidence = _normalized_tokens(f"{item.citation.heading or ''} {item.content}", expand=expand)
         matches = len(terms & evidence)
         if matches >= min(2, len(terms)) and matches / len(terms) >= 0.5:
             selected.append(item)

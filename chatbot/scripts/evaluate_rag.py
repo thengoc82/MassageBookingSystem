@@ -12,6 +12,7 @@ import argparse
 from collections import defaultdict
 import hashlib
 import json
+import time
 from pathlib import Path
 
 from chatbot.app.config import Settings
@@ -43,7 +44,12 @@ def _source_fingerprint(settings: Settings) -> str:
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 
-def evaluate(dataset: Path = DATASET, split: str = 'test', top_k: int = 5) -> dict:
+def evaluate(dataset: Path = DATASET, split: str = 'test', top_k: int = 5,
+             mode: str = 'normalized', latency_repeats: int = 1) -> dict:
+    if mode not in {'baseline', 'threshold', 'normalized'}:
+        raise ValueError('Unknown RAG evaluation mode')
+    if latency_repeats < 1:
+        raise ValueError('latency_repeats must be positive')
     settings = Settings()
     if not settings.pg_dsn:
         raise RuntimeError('CHATBOT_PG_DSN is needed for the actual pgvector baseline')
@@ -57,7 +63,8 @@ def evaluate(dataset: Path = DATASET, split: str = 'test', top_k: int = 5) -> di
 
     embedding = SentenceTransformerEmbeddingService(settings.embedding_model, settings.embedding_dim)
     store = PgVectorStore(settings.pg_dsn, settings.embedding_dim, embedding, ensure_schema=False)
-    knowledge = KnowledgeService(store, embedding, min_score=settings.vector_store_min_score)
+    min_score = 0.2 if mode == 'threshold' else settings.vector_store_min_score
+    knowledge = KnowledgeService(store, embedding, min_score=min_score)
     rows = []
     by_language = defaultdict(lambda: {'count': 0, 'first_hit': 0, 'evidence_correct': 0})
     try:
@@ -67,7 +74,13 @@ def evaluate(dataset: Path = DATASET, split: str = 'test', top_k: int = 5) -> di
         if indexed_fingerprint != _source_fingerprint(settings):
             raise RuntimeError('Indexed FAQ differs from source/configuration; re-index before evaluation')
         for item in selected:
-            results = knowledge.query(item['query'], top_k=top_k)
+            timings = []
+            for _ in range(latency_repeats):
+                start = time.perf_counter()
+                results = knowledge.query(item['query'], top_k=top_k,
+                                          normalize_query=mode == 'normalized')
+                timings.append((time.perf_counter() - start) * 1000)
+            retrieval_ms = sorted(timings)[len(timings) // 2]
             headings = [hit.heading for hit in results]
             gold = set(item['relevant_headings'])
             relevant_ranks = [rank for rank, heading in enumerate(headings, 1) if heading in gold]
@@ -76,7 +89,8 @@ def evaluate(dataset: Path = DATASET, split: str = 'test', top_k: int = 5) -> di
                 citation=FAQCitation(source_file=hit.source_file, document_title=hit.title,
                                      heading=hit.heading),
             ) for hit in results]
-            evidence = answerable_items(item['query'], faq_items)
+            evidence = answerable_items(item['query'], faq_items,
+                                        expand=mode == 'normalized')
             chosen = [piece.citation.heading for piece in evidence]
             fallback = (evidence[0].content.split('\n\n', 1)[-1].strip() if evidence else None)
             evidence_correct = bool(gold and chosen and chosen[0] in gold) or (not gold and not chosen)
@@ -86,6 +100,7 @@ def evaluate(dataset: Path = DATASET, split: str = 'test', top_k: int = 5) -> di
             language['evidence_correct'] += evidence_correct
             rows.append({
                 'id': item['id'], 'language': item['language'],
+                'retrieval_ms': round(retrieval_ms, 3),
                 'gold': item['relevant_headings'], 'retrieved': headings,
                 'selected_evidence': chosen, 'score_at_first_hit': results[relevant_ranks[0] - 1].score if relevant_ranks else None,
                 'precision_at_k': len(relevant_ranks) / top_k,
@@ -103,7 +118,8 @@ def evaluate(dataset: Path = DATASET, split: str = 'test', top_k: int = 5) -> di
     answered = [row for row in rows if row['selected_evidence']]
     return {
         'dataset': dataset.name, 'split': split, 'sample_count': len(rows),
-        'top_k': top_k, 'minimum_cosine_score': settings.vector_store_min_score,
+        'mode': mode, 'top_k': top_k, 'minimum_cosine_score': min_score,
+        'latency_repeats_per_query': latency_repeats,
         'embedding_model': settings.embedding_model,
         'faq_sha256': hashlib.sha256(FAQ.read_bytes()).hexdigest(),
         'indexed_document_fingerprint': indexed_fingerprint,
@@ -111,6 +127,12 @@ def evaluate(dataset: Path = DATASET, split: str = 'test', top_k: int = 5) -> di
         'recall_at_k_mean': sum(row['recall_at_k'] for row in answerable) / len(answerable),
         'mrr': sum(row['reciprocal_rank'] for row in answerable) / len(answerable),
         'selected_evidence_accuracy': sum(row['evidence_correct'] for row in rows) / len(rows),
+        'selected_evidence_correct_count': sum(row['evidence_correct'] for row in rows),
+        'supported_count': len(answerable), 'unsupported_count': len(unsupported),
+        'supported_answer_count': sum(bool(row['selected_evidence']) for row in answerable),
+        'unsupported_abstention_count': sum(not row['selected_evidence'] for row in unsupported),
+        'retrieval_latency_ms_p50': sorted(row['retrieval_ms'] for row in rows)[len(rows) // 2],
+        'retrieval_latency_ms_p95': sorted(row['retrieval_ms'] for row in rows)[min(len(rows) - 1, int(len(rows) * .95))],
         'supported_query_answer_coverage': sum(bool(row['selected_evidence']) for row in answerable) / len(answerable),
         'first_evidence_relevance_when_answered': sum(bool(row['selected_evidence'][0] in row['gold']) for row in answered) / len(answered) if answered else None,
         'unsupported_query_abstention': sum(not row['selected_evidence'] for row in unsupported) / len(unsupported) if unsupported else None,
@@ -129,10 +151,14 @@ def main() -> None:
     parser.add_argument('--dataset', type=Path, default=DATASET)
     parser.add_argument('--split', choices=('dev', 'test', 'all'), default='test')
     parser.add_argument('--top-k', type=int, default=5)
+    parser.add_argument('--mode', choices=('baseline', 'threshold', 'normalized'), default='normalized')
+    parser.add_argument('--latency-repeats', type=int, default=1,
+                        help='Use the median of repeated queries to reduce cold-start noise')
     args = parser.parse_args()
     if args.top_k <= 0:
         parser.error('--top-k must be positive')
-    print(json.dumps(evaluate(args.dataset, args.split, args.top_k), indent=2, ensure_ascii=False))
+    print(json.dumps(evaluate(args.dataset, args.split, args.top_k, args.mode,
+                              args.latency_repeats), indent=2, ensure_ascii=False))
 
 
 if __name__ == '__main__':
