@@ -285,17 +285,19 @@ async def test_flask_rejection_is_recorded_and_never_replayed():
 
 
 @pytest.mark.asyncio
-async def test_expired_confirmation_never_reaches_flask():
-    endpoint, sessions, _, create = setup_journey([("17:00", 2)])
+async def test_expired_confirmation_rechecks_before_create():
+    endpoint, sessions, slots, create = setup_journey([("17:00", 2)])
     await send(endpoint, "Book a massage tomorrow at 5pm for 2 people 15 min")
     await send(endpoint, "Shinjuku Store")
     await send(endpoint, "Full Body Massage")
     await send(endpoint, "yes")
     await send(endpoint, "0901234567")
     state = saved(sessions)
+    old_key = state.pending_action.arguments["idempotencyKey"]
     state.pending_action.timestamp = datetime.now() - timedelta(minutes=6)
     sessions["s1"].conversation_state = state.model_dump()
     expired = await send(endpoint, "yes")
-    assert expired.phase == ConversationPhase.SEARCHING_SLOTS
-    assert saved(sessions).pending_action is None
+    assert expired.phase == ConversationPhase.CONFIRMING_ACTION
+    assert saved(sessions).pending_action.arguments["idempotencyKey"] != old_key
+    assert slots.execute.await_count >= 2
     create.execute.assert_not_awaited()

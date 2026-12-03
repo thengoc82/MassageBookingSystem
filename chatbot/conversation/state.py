@@ -130,7 +130,8 @@ class ConversationState(BaseModel):
     management_suggested_slot_times: list[str] = Field(default_factory=list)
     last_tool_result: dict | None = None
     previous_shop_id: int | None = None
-    awaiting_draft_change: Literal["shop", "course", "date", "start_time", "number_of_people", "duration", "therapist"] | None = None
+    editing_draft: bool = False
+    awaiting_draft_change: Literal["shop", "course", "date", "start_time", "number_of_people", "duration", "therapist", "phone_number"] | None = None
     latest_change_field: str | None = None
     latest_change_value: str | int | None = None
     latest_change_status: Literal["awaiting_value", "applied", "failed"] | None = None
@@ -193,6 +194,7 @@ class ConversationState(BaseModel):
         self.previous_shop_id = None
         self.last_tool_result = None
         self.awaiting_draft_change = None
+        self.editing_draft = False
         self.latest_change_field = None
         self.latest_change_value = None
         self.latest_change_status = None
@@ -214,6 +216,8 @@ class ConversationState(BaseModel):
         if self.suggested_alternatives and (self.phase != ConversationPhase.SEARCHING_SLOTS or self.slot_confirmed):
             raise ValueError("Provisional alternatives require an unconfirmed slot search")
         if self.pending_action and self.pending_action.tool_name == "createBooking":
+            if self.awaiting_draft_change is not None:
+                raise ValueError("An incomplete draft edit cannot have a pending create")
             if self.phase not in {ConversationPhase.CONFIRMING_ACTION, ConversationPhase.BOOKING_UNCERTAIN}:
                 raise ValueError("A create action requires confirmation or reconciliation")
             if self.pending_action.status == "pending" and self.phase != ConversationPhase.CONFIRMING_ACTION:
@@ -551,6 +555,7 @@ class ConversationManager:
         state.last_tool_result = None
         state.previous_shop_id = None
         state.awaiting_draft_change = None
+        state.editing_draft = False
         state.latest_change_field = None
         state.latest_change_value = None
         state.latest_change_status = None

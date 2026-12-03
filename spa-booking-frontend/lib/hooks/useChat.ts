@@ -254,7 +254,7 @@ export const useChat = (userId: string | null) => {
 
   const chooseSuggestion = useCallback(
     (slot: SlotSuggestion) => {
-      sendChoice({ type: "time", date: slot.date, startTime: slot.startTime, label: `${slot.date} · ${slot.startTime}` });
+      sendChoice({ type: "time", date: slot.date, startTime: slot.startTime, label: slot.startTime });
     },
     [sendChoice]
   );

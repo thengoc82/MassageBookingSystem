@@ -1,8 +1,9 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ChatWindow from "../ChatWindow";
 import { useChat } from "@/lib/hooks/useChat";
+import { LocaleProvider } from "@/contexts/LocaleContext";
 
 // Mock the dependencies
 jest.mock("@/lib/hooks/useChat", () => ({
@@ -92,7 +93,7 @@ describe("ChatWindow", () => {
       pendingConfirmation: true, confirm: jest.fn(), cancel: jest.fn(),
       bookingProgress: {
         active: true, stage: "confirmation",
-        details: { shop: "Shinjuku Store", date: "2026-12-10", duration: 15,
+        details: { shop: "Shinjuku Store", date: "2026-12-10", time: "17:00", duration: 15,
           people: 2, phone: "0901234567", total_price: 800000,
           booking_code: "BK202612100001", status: "Booked" },
         missing: [], requires_confirmation: true,
@@ -107,6 +108,7 @@ describe("ChatWindow", () => {
     expect(screen.getByLabelText("Booking progress")).toHaveTextContent("BK202612100001");
     expect(screen.getByLabelText("Booking progress")).toHaveTextContent("Booked");
     expect(screen.getByLabelText("Booking progress")).toHaveTextContent("••••4567");
+    expect(screen.getByLabelText("Booking progress")).toHaveTextContent("Checked time17:00");
     expect(screen.getByRole("button", { name: "Confirm" })).toBeInTheDocument();
   });
 
@@ -209,14 +211,55 @@ describe("ChatWindow", () => {
       messages: [], input: "", setInput: mockSetInput,
       sendMessage: mockSendMessage, isLoading: false, error: null,
       pendingConfirmation: false, confirm: jest.fn(), cancel: jest.fn(),
-      suggestions: [slot], chooseSuggestion,
+      suggestions: [slot, slot], chooseSuggestion,
     });
     render(<ChatWindow onClose={() => {}} />);
 
-    const chip = screen.getByRole("button", { name: /14:30/ });
+    const nearest = within(screen.getByLabelText("Nearest free times"));
+    expect(nearest.getAllByText("2026-12-05")).toHaveLength(1);
+    const chip = nearest.getByRole("button", { name: /14:30/ });
     expect(chip).toHaveTextContent("Tanaka Yuki");
     await user.click(chip);
     expect(chooseSuggestion).toHaveBeenCalledWith(slot);
+  });
+
+  it("renders one time-only button for duplicate slot suggestions", () => {
+    mockUseChat.mockReturnValue({
+      messages: [], input: "", setInput: mockSetInput,
+      sendMessage: mockSendMessage, sendChoice: jest.fn(),
+      isLoading: false, error: null, pendingConfirmation: false,
+      bookingProgress: { active: true, stage: "time",
+        details: { date: "2099-01-02" }, missing: ["time"], requires_confirmation: false },
+      choices: [
+        { type: "time", date: "2099-01-02", startTime: "17:00", label: "17:00" },
+        { type: "time", date: "2099-01-02", startTime: "17:00", label: "2099-01-02 · 17:00" },
+      ],
+    });
+    render(<ChatWindow onClose={() => {}} />);
+    const times = within(screen.getByLabelText("Available times"));
+    expect(times.getAllByRole("button", { name: "17:00" })).toHaveLength(1);
+    expect(times.queryByRole("button", { name: /2099-01-02/ })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Booking progress")).toHaveTextContent("Retained booking details");
+    expect(screen.getByLabelText("Booking progress")).toHaveTextContent("Choose a time to check availability.");
+  });
+
+  it("groups another day's time choices under one date and sends the chosen slot", async () => {
+    const sendChoice = jest.fn();
+    const first = { type: "time", date: "2099-01-03", startTime: "17:00", label: "2099-01-03 · 17:00" };
+    const second = { type: "time", date: "2099-01-03", startTime: "17:15", label: "2099-01-03 · 17:15" };
+    mockUseChat.mockReturnValue({
+      messages: [], input: "", setInput: mockSetInput, sendMessage: mockSendMessage,
+      sendChoice, isLoading: false, error: null, pendingConfirmation: false,
+      bookingProgress: { active: true, stage: "time", details: { date: "2099-01-02" },
+        missing: ["time"], requires_confirmation: false },
+      choices: [first, second],
+    });
+    render(<ChatWindow onClose={() => {}} />);
+    const times = within(screen.getByLabelText("Available times"));
+    expect(times.getAllByText("2099-01-03")).toHaveLength(1);
+    expect(times.getByRole("button", { name: "17:00" })).toBeInTheDocument();
+    await userEvent.click(times.getByRole("button", { name: "17:15" }));
+    expect(sendChoice).toHaveBeenCalledWith(second);
   });
 
   it("renders branch details and submits its ID by keyboard", async () => {
@@ -267,6 +310,22 @@ describe("ChatWindow", () => {
     expect(screen.getByLabelText("Booking progress")).toHaveTextContent("Aiko Tanaka");
     await userEvent.click(screen.getByRole("button", { name: "Change staff" }));
     expect(sendMessage).toHaveBeenCalledWith("change therapist");
+  });
+
+  it("sends Vietnamese field changes when the interface is Vietnamese", async () => {
+    const sendMessage = jest.fn();
+    localStorage.setItem("massage-booking-language", "vi");
+    mockUseChat.mockReturnValue({
+      messages: [], input: "", setInput: mockSetInput, sendMessage,
+      isLoading: false, error: null, pendingConfirmation: false,
+      bookingProgress: { active: true, stage: "confirmation", details: {
+        shop: "Quận 1 Spa", service: "Massage toàn thân", therapist: "Aiko Tanaka",
+      }, missing: [], requires_confirmation: true },
+    });
+    render(<LocaleProvider><ChatWindow onClose={() => {}} /></LocaleProvider>);
+    await userEvent.click(screen.getByRole("button", { name: "Đổi nhân viên" }));
+    expect(sendMessage).toHaveBeenCalledWith("đổi nhân viên");
+    localStorage.removeItem("massage-booking-language");
   });
 
   it("shows service prices and disables choices while processing", () => {

@@ -5,7 +5,24 @@ from typing import Literal
 
 from chatbot.conversation.language import unaccent
 
-DraftField = Literal["shop", "course", "date", "start_time", "number_of_people", "duration", "therapist"]
+DraftField = Literal["shop", "course", "date", "start_time", "number_of_people", "duration", "therapist", "phone_number"]
+
+
+def bare_change_field(message: str) -> DraftField | None:
+    """Resolve a field label only after the customer has opened draft editing."""
+    label = unaccent(message).strip(" .!?\t\n")
+    return {
+        "chi nhanh": "shop", "branch": "shop",
+        "dich vu": "course", "service": "course",
+        "ngay": "date", "date": "date",
+        "gio": "start_time", "time": "start_time",
+        "so khach": "number_of_people", "so nguoi": "number_of_people",
+        "guest count": "number_of_people", "guests": "number_of_people",
+        "thoi luong": "duration", "duration": "duration",
+        "nhan vien": "therapist", "ky thuat vien": "therapist", "therapist": "therapist", "staff": "therapist",
+        "so dien thoai": "phone_number", "thong tin lien he": "phone_number",
+        "phone": "phone_number", "contact": "phone_number", "contact information": "phone_number",
+    }.get(label)
 
 
 def correction_field(message: str) -> DraftField | None:
@@ -25,6 +42,7 @@ def correction_field(message: str) -> DraftField | None:
             ("shop", r"\b(?:chi nhanh|cua hang|shop|store|branch|location)\b"),
             ("course", r"\b(?:dich vu|lieu trinh|course|service|treatment|massage)\b"),
             ("therapist", r"\b(?:nhan vien|ky thuat vien|therapist|staff|gender)\b"),
+            ("phone_number", r"\b(?:so dien thoai|thong tin lien he|phone(?: number)?|contact(?: information)?)\b"),
         )
         for field, pattern in targets:
             if re.search(pattern, text):

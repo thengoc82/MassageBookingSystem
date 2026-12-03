@@ -1,6 +1,6 @@
 """Preferred-time selection and explicit booking confirmation through the chat endpoint."""
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -106,7 +106,10 @@ async def test_exact_preferred_time_is_offered_once() -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("reply,normalized", [
-    ("12pm", "12:00"), ("12 pm", "12:00"), ("12:00", "12:00"),
+    ("12pm", "12:00"), ("12 pm", "12:00"), ("12 PM", "12:00"),
+    ("noon", "12:00"), ("12 giờ trưa", "12:00"),
+    ("5 giờ chiều", "17:00"), ("5pm", "17:00"),
+    ("12:00", "12:00"),
     ("23", "23:00"), ("23:00", "23:00"),
 ])
 async def test_time_reply_normalizes_and_checks_flask(reply: str, normalized: str) -> None:
@@ -247,7 +250,7 @@ async def test_rechecks_explicit_alternative_before_offering_it() -> None:
 
 
 @pytest.mark.asyncio
-async def test_yes_offers_the_only_suggested_alternative_for_confirmation() -> None:
+async def test_yes_does_not_select_the_only_suggested_alternative() -> None:
     endpoint, sessions, slots_tool, create_tool = make_endpoint(slot_response(("17:15", 2)))
     suggestion = await send(endpoint, "5pm")
     assert "17:15" in suggestion.message
@@ -255,6 +258,9 @@ async def test_yes_offers_the_only_suggested_alternative_for_confirmation() -> N
 
     offered = await send(endpoint, "yes")
     assert offered.phase == ConversationPhase.SEARCHING_SLOTS
+    assert saved_state(sessions).offered_slot_time is None
+    assert saved_state(sessions).booking_context.start_time == "17:00"
+    offered = await send(endpoint, "17:15")
     assert saved_state(sessions).offered_slot_time == "17:15"
     accepted = await send(endpoint, "yes")
     assert accepted.phase == ConversationPhase.COLLECTING_PHONE
@@ -270,7 +276,7 @@ async def test_single_suggestion_is_rechecked_before_it_is_offered() -> None:
     )
     await send(endpoint, "5pm")
 
-    response = await send(endpoint, "yes")
+    response = await send(endpoint, "17:15")
 
     assert slots_tool.execute.await_count == 2
     assert saved_state(sessions).offered_slot_time is None
@@ -401,6 +407,34 @@ async def test_vietnamese_booking_remains_vietnamese_through_staff_and_confirmat
     assert booked.phase == ConversationPhase.BOOKING_COMPLETE
     assert sessions["s1"].context["locale"] == "vi"
     create_tool.execute.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_expiration_keeps_selected_therapist_preference() -> None:
+    endpoint, sessions, slots_tool, create_tool = make_endpoint(therapist_slot_response())
+    state = saved_state(sessions)
+    state.booking_context.number_of_people = 1
+    sessions["s1"].conversation_state = state.model_dump()
+    await send(endpoint, "12:00")
+    await send(endpoint, "yes")
+    await send(endpoint, "nữ")
+    summary = await send(endpoint, "0901234567")
+    assert summary.phase == ConversationPhase.CONFIRMING_ACTION
+    state = saved_state(sessions)
+    old_key = state.pending_action.arguments["idempotencyKey"]
+    state.pending_action.timestamp = datetime.now() - timedelta(minutes=6)
+    sessions["s1"].conversation_state = state.model_dump()
+
+    refreshed = await send(endpoint, "vâng")
+
+    assert refreshed.phase == ConversationPhase.CONFIRMING_ACTION
+    state = saved_state(sessions)
+    assert state.booking_context.therapist_preference_type == "gender"
+    assert state.booking_context.therapist_preference_value == "Female"
+    assert state.booking_context.phone_number == "0901234567"
+    assert state.pending_action.arguments["idempotencyKey"] != old_key
+    assert slots_tool.execute.await_count >= 2
+    create_tool.execute.assert_not_awaited()
 
 
 @pytest.mark.asyncio

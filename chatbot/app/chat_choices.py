@@ -187,6 +187,7 @@ def choices_for_state(state: ConversationState) -> list[ChatChoiceOption]:
                                            preferenceType="specific", preferenceValue=item.therapistId)
                           for item in available)
     elif state.phase == ConversationPhase.SEARCHING_SLOTS:
+        visible_times: set[tuple[Date, Time]] = set()
         try:
             current_day = (local_today() + timedelta(days=1 if ctx.date == "tomorrow" else 0)
                            if ctx.date in {"today", "tomorrow"} else Date.fromisoformat(ctx.date))
@@ -201,14 +202,18 @@ def choices_for_state(state: ConversationState) -> list[ChatChoiceOption]:
                      if item.availableCapacity >= (ctx.number_of_people or 1)}
             visible = set(state.suggested_slot_times) | ({state.offered_slot_time} if state.offered_slot_time else set())
             for value in sorted(times & visible)[:12]:
+                start_time = Time.fromisoformat(value)
+                visible_times.add((current_day, start_time))
                 result.append(ChatChoiceOption(type="time", label=value, date=current_day,
-                                               startTime=Time.fromisoformat(value), selected=value == state.offered_slot_time))
+                                               startTime=start_time, selected=value == state.offered_slot_time))
         for item in state.suggested_slots[:5]:
-            result.append(ChatChoiceOption(type="time", label=f"{item['date']} · {item['startTime']}",
-                                           date=Date.fromisoformat(item["date"]),
-                                           startTime=Time.fromisoformat(item["startTime"])))
-        for day in sorted({item.date for item in result if item.type == "time" and item.date != current_day}):
-            result.append(ChatChoiceOption(type="date", label=day.isoformat(), date=day))
+            day = Date.fromisoformat(item["date"])
+            start_time = Time.fromisoformat(item["startTime"])
+            if (day, start_time) in visible_times:
+                continue
+            visible_times.add((day, start_time))
+            result.append(ChatChoiceOption(type="time", label=start_time.strftime("%H:%M"),
+                                           date=day, startTime=start_time))
     elif state.phase == ConversationPhase.CONFIRMING_ACTION and state.pending_action and state.pending_action.tool_name == "createBooking" and state.pending_action.status == "pending":
         result.extend(ChatChoiceOption(type="confirmation", label=label, action=action)
                       for action, label in (("confirm", "Confirm booking"), ("change", "Change details"), ("cancel", "Cancel")))

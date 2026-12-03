@@ -205,7 +205,7 @@ async def test_named_therapist_booking_reaches_flask_after_confirmation(
     offered = await send(chat, "Full Body 60m")
     assert "10:00" in offered.message
     choice = await send(chat, "yes")
-    assert "Therapist B" in choice.message
+    assert any(item.type == "staff" and item.label == "Therapist B" for item in choice.choices)
     await send(chat, "Therapist B")
     confirmation = await send(chat, "0901234567")
     assert confirmation.phase == ConversationPhase.CONFIRMING_ACTION
@@ -257,6 +257,56 @@ async def test_vietnamese_confirmation_and_staff_preference_reach_flask(
     assert posts[0][2]["therapistPreferenceType"] == "gender"
     assert posts[0][2]["therapistPreferenceValue"] == "Female"
     assert sessions.sessions["chat-contract"].context["locale"] == "vi"
+    assert Booking.query.one().therapist_id in {sample_therapists[0].id, sample_therapists[2].id}
+
+
+@pytest.mark.asyncio
+async def test_draft_service_then_staff_changes_create_latest_flask_booking(
+    app, sample_shop, sample_courses, sample_therapists,
+):
+    chat, sessions, calls = make_chat(app)
+    chat._rate_limiter.check = lambda _session_id: None
+    booking_date = (datetime.utcnow().date() + timedelta(days=7)).isoformat()
+
+    await send(chat, f"Book a massage for 1 person on {booking_date} at 10am")
+    await send(chat, "Test Spa")
+    await send(chat, "Full Body 60m")
+    await send(chat, "yes")
+    await send(chat, "any")
+    assert (await send(chat, "0901234567")).phase == ConversationPhase.CONFIRMING_ACTION
+
+    await chat.process_message(ChatRequest(
+        session_id="chat-contract", choice={"type": "confirmation", "action": "change"},
+    ))
+    services = await send(chat, "dịch vụ")
+    assert services.phase == ConversationPhase.SEARCHING_COURSES
+    assert any(item.courseId == sample_courses[1].id for item in services.choices)
+    assert Booking.query.count() == 0
+    changed = await chat.process_message(ChatRequest(
+        session_id="chat-contract", choice={"type": "service", "courseId": sample_courses[1].id,
+                                             "duration": 30},
+    ))
+    assert changed.phase == ConversationPhase.SEARCHING_SLOTS
+    assert any("available-slots" in path for _, path, _, _ in calls)
+    assert (await send(chat, "yes")).phase == ConversationPhase.CONFIRMING_ACTION
+    staff = await send(chat, "nhân viên")
+    assert staff.phase == ConversationPhase.SELECTING_THERAPIST
+    summary = await send(chat, "Nhân viên nữ")
+    assert summary.phase == ConversationPhase.CONFIRMING_ACTION
+    assert "Head Spa" in summary.message and "3,000" in summary.message
+    assert Booking.query.count() == 0
+
+    booked = await send(chat, "yes")
+    assert booked.phase == ConversationPhase.BOOKING_COMPLETE
+    posts = [call for call in calls if call[:2] == ("POST", "/api/bookings")]
+    assert len(posts) == 1 and posts[0][3] == 201
+    payload = posts[0][2]
+    assert payload["services"] == [{"personIndex": 1, "courseId": sample_courses[1].id}]
+    assert payload["selectedCourses"] == [{"courseId": sample_courses[1].id,
+                                            "duration": 30, "price": 3000}]
+    assert payload["therapistPreferenceType"] == "gender"
+    assert payload["therapistPreferenceValue"] == "Female"
+    assert Booking.query.one().services[0].course_id == sample_courses[1].id
     assert Booking.query.one().therapist_id in {sample_therapists[0].id, sample_therapists[2].id}
 
 

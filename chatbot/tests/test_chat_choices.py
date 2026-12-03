@@ -64,6 +64,25 @@ def test_request_has_exactly_one_typed_answer():
         ChatRequest(session_id="s", choice={"type": "staff", "preferenceType": "gender", "preferenceValue": "Other"})
 
 
+def test_same_day_slot_suggestions_are_one_time_only_choice():
+    day = date.today() + timedelta(days=2)
+    state = ConversationState(phase=ConversationPhase.SEARCHING_SLOTS)
+    state.booking_context.date = day.isoformat()
+    state.booking_context.number_of_people = 2
+    state.suggested_slot_times = ["17:00"]
+    state.suggested_slots = [{"date": day.isoformat(), "startTime": "17:00", "endTime": "18:00"}]
+    state.last_tool_result = SearchAvailableSlotsResponse(
+        success=True, data=[SlotInfo(startTime=time(17), endTime=time(18), availableCapacity=2)],
+        message="ok",
+    ).model_dump(mode="json")
+
+    choices = choices_for_state(state)
+    times = [choice for choice in choices if choice.type == "time"]
+    assert len(times) == 1
+    assert times[0].label == "17:00"
+    assert times[0].date == day
+
+
 def staff_slots(ids=(1, 3)) -> SearchAvailableSlotsResponse:
     return SearchAvailableSlotsResponse(success=True,
         data=[{"startTime": "12:00", "endTime": "13:00", "availableCapacity": len(ids),

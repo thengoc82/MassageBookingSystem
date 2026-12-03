@@ -127,6 +127,24 @@ def extract_booking_details(message: str) -> dict[str, str | int]:
                 details["time_preference"] = f"{modifier.group(1)}:{clock}"
             else:
                 details["start_time"] = clock
+    vietnamese_clock = re.search(
+        r"\b(?:luc\s*)?(\d{1,2})(?::(\d{2}))?\s*(?:gio|h)\s*(sang|trua|chieu|toi|dem)\b",
+        text,
+    )
+    if vietnamese_clock:
+        hour = int(vietnamese_clock.group(1))
+        minute = int(vietnamese_clock.group(2) or 0)
+        period = vietnamese_clock.group(3)
+        if hour <= 23 and minute <= 59:
+            if period in {"chieu", "toi", "dem"} and 1 <= hour < 12:
+                hour += 12
+            elif period == "trua" and 1 <= hour < 12:
+                hour += 12
+            elif period == "sang" and hour == 12:
+                hour = 0
+            details["start_time"] = time(hour, minute).strftime("%H:%M")
+    if "start_time" not in details and re.search(r"\b(?:noon|midday|buoi trua|trua)\b", text):
+        details["start_time"] = "12:00"
     if "start_time" not in details and "time_preference" not in details:
         for label in ("morning", "afternoon", "evening", "tonight"):
             if re.search(rf"\b{label}\b", text):

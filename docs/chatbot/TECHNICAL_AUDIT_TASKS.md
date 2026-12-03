@@ -4,7 +4,25 @@ The conversation correction work is tracked in [BOOKING_CORRECTION_TASKS.md](BOO
 
 The spa-wide information assistant extension is tracked separately in [SPA_INFORMATION_ASSISTANT_TASKS.md](SPA_INFORMATION_ASSISTANT_TASKS.md). It reuses the completed tasks below and records its five phases, API changes, and local verification.
 
-Updated: 2026-12-02. These tasks follow the source-code audit. Checked tasks have local implementation and measurement evidence in their linked progress notes; unchecked tasks remain proposed work. The earlier 12-task [implementation roadmap](../IMPLEMENTATION_ROADMAP.md) remains a historical record.
+Updated: 2026-12-03. These tasks follow the source-code audit. Checked tasks have local implementation and measurement evidence in their linked progress notes; unchecked tasks remain proposed work. The earlier 12-task [implementation roadmap](../IMPLEMENTATION_ROADMAP.md) remains a historical record.
+
+## Expired confirmation and time reselection follow-up
+
+Evidence and regression scenarios: [expired confirmation and time reselection](../progress/expired-confirmation-reselection.md).
+
+- [x] **TA-24 — Renew expired create confirmations safely.** Expire only the pending create confirmation, retain valid draft fields, clear stale availability, recheck the saved time through Flask, and use a new idempotency key after a fresh summary. Verify the old confirmation cannot create a booking.
+- [x] **TA-25 — Require explicit time choice and synchronize progress.** Parse English and Vietnamese time expressions, show Flask-sourced nearby alternatives for unavailable times, accept text and typed UI time choices through the same draft, and keep progress at time selection until the chosen time is verified.
+- [x] **TA-26 — Show each time once and preserve conversation language.** Deduplicate time choices by date and time, use time-only button labels with a single date heading when needed, distinguish retained details from a checked time, and localize expiration, suggestions, clarification, and renewed confirmation.
+- [ ] **TA-27 — Repeat live browser acceptance against a disposable full stack.** Exercise expiration, text and UI reselection, Vietnamese messages, and final Flask creation with Redis, FastAPI, Flask, and the browser. Automated endpoint, Flask, and component tests passed; no new live browser run was completed for this follow-up.
+
+## Booking draft modification follow-up
+
+Evidence and manual scenarios: [booking modification state](../progress/booking-modification-state.md).
+
+- [x] **TA-20 — Preserve and route unfinished booking edits.** Keep edit mode and the requested field across clarification turns; route branch, service, date, guest count, time, therapist, and contact input through the saved draft. Verify bare field labels after Change details and switching targets.
+- [x] **TA-21 — Revalidate therapist and service changes.** Parse Vietnamese and English staff preferences, recheck current or alternate times through Flask, reopen Flask service choices, update duration and price, and carry independent details forward.
+- [x] **TA-22 — Block stale confirmation and keep UI language.** Drop the pending create during incomplete edits, compare it with the saved draft before submission, require renewed confirmation, and send localized UI edit commands. Endpoint, chat-to-Flask, component, and type-check evidence is linked above.
+- [ ] **TA-23 — Repeat live browser acceptance against a disposable full stack.** Run the complete Vietnamese and English modification scenarios with Redis, FastAPI, Flask, and the browser. The current automated coverage exercises the chat endpoint, real Flask routes, and chat component separately; no new live browser run was completed for this follow-up.
 
 ## Booking session lifecycle follow-up
 

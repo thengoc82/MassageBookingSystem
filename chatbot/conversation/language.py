@@ -111,6 +111,9 @@ VI_REPLIES = {
     "That choice is no longer offered for this step. Please choose a current option.": "Lựa chọn này không còn phù hợp với bước hiện tại. Vui lòng chọn phương án đang hiển thị.",
     "That branch is no longer available. Please choose another branch.": "Chi nhánh này không còn khả dụng. Vui lòng chọn chi nhánh khác.",
     "Please choose a branch first.": "Vui lòng chọn chi nhánh trước.",
+    "Please complete the requested booking change before confirming.": "Vui lòng hoàn tất thay đổi thông tin đặt lịch trước khi xác nhận.",
+    "Booking details changed. Please review the latest details before confirming.": "Thông tin đặt lịch đã thay đổi. Vui lòng kiểm tra thông tin mới nhất trước khi xác nhận.",
+    "That staff member is unavailable at the selected time.": "Nhân viên đó không còn trống vào giờ đã chọn.",
     "That service or duration is no longer available at this branch.": "Dịch vụ hoặc thời lượng này không còn khả dụng tại chi nhánh đã chọn.",
     "That service price changed. Please choose the updated option.": "Giá dịch vụ đã thay đổi. Vui lòng chọn lại phương án mới.",
     "That date has passed. Please choose another date.": "Ngày đó đã qua. Vui lòng chọn ngày khác.",
@@ -140,6 +143,10 @@ VI_REPLIES = {
     "Additional services (after a main service):": "Dịch vụ bổ sung (sau dịch vụ chính):",
     "Please enter a valid date: today, tomorrow, or YYYY-MM-DD.": "Vui lòng nhập ngày hợp lệ: hôm nay, ngày mai hoặc YYYY-MM-DD.",
     "Please enter a valid time, such as 12pm or 23:00.": "Vui lòng nhập giờ hợp lệ, ví dụ 12:00 hoặc 23:00.",
+    "Please choose one of the suggested times first.": "Vui lòng chọn một trong các giờ gợi ý trước.",
+    "The previous confirmation expired. Your other details are saved. ": "Lượt xác nhận trước đã hết hạn. Các thông tin khác của bạn vẫn được giữ. ",
+    "The previous confirmation expired. I rechecked the time. ": "Lượt xác nhận trước đã hết hạn. Tôi đã kiểm tra lại giờ. ",
+    "I couldn't check availability right now. Please try again.": "Hiện chưa kiểm tra được giờ trống. Vui lòng thử lại.",
     "Please provide a booking phone number, for example 0901234567.": "Vui lòng cung cấp số điện thoại đặt lịch, ví dụ 0901234567.",
     "Please confirm or cancel this booking.": "Vui lòng xác nhận hoặc hủy lịch hẹn này.",
     "Please confirm these booking details or tell me what to change.": "Vui lòng xác nhận thông tin đặt lịch hoặc cho biết điều cần sửa.",
@@ -286,6 +293,12 @@ VI_REPLIES.update({
 def localize_reply(message: str, locale: str) -> str:
     if locale != "vi":
         return message
+    for prefix in (
+        "The previous confirmation expired. I rechecked the time. ",
+        "The previous confirmation expired. Your other details are saved. ",
+    ):
+        if message.startswith(prefix):
+            return VI_REPLIES[prefix] + localize_reply(message[len(prefix):], locale)
     if "\n\nFor your booking: " in message:
         information, prompt = message.rsplit("\n\nFor your booking: ", 1)
         return localize_reply(information, "vi") + "\n\nVề lịch hẹn của bạn: " + localize_reply(prompt, "vi")

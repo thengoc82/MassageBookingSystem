@@ -73,19 +73,35 @@ export default function ChatWindow({ onClose }: Props) {
       return groups;
     }, {});
   const otherChoices = choices.filter((choice) => choice.type !== "service");
-  const timeChoices = otherChoices.filter((choice) => choice.type === "time");
+  const timeChoices = Array.from(otherChoices.filter((choice): choice is ChatChoiceOption & { type: "time"; date: string; startTime: string } => choice.type === "time")
+    .reduce((unique, choice) => {
+      const key = `${choice.date}-${choice.startTime}`;
+      if (!unique.has(key) || choice.selected) unique.set(key, choice);
+      return unique;
+    }, new Map<string, ChatChoiceOption & { type: "time"; date: string; startTime: string }>()).values());
   const regularChoices = otherChoices.filter((choice) => choice.type !== "time");
+  const timeChoicesByDate = timeChoices.reduce<Record<string, typeof timeChoices>>((groups, choice) => {
+    (groups[choice.date] ??= []).push(choice);
+    return groups;
+  }, {});
+  const suggestionsByDate = Array.from(new Map(suggestions.map((slot) => [`${slot.date}-${slot.startTime}`, slot])).values())
+    .reduce<Record<string, typeof suggestions>>((groups, slot) => {
+      (groups[slot.date] ??= []).push(slot);
+      return groups;
+    }, {});
   const timeGroups = [
     { label: t("Morning"), matches: (hour: number) => hour < 12 },
     { label: t("Afternoon"), matches: (hour: number) => hour >= 12 && hour < 18 },
     { label: t("Evening"), matches: (hour: number) => hour >= 18 },
   ];
   const progressSteps = ["shop", "service", "details", "time", "therapist", "contact", "confirmation", "verification"];
+  const awaitingTime = bookingProgress?.stage === "time" && bookingProgress.missing.includes("time");
   const needsDate = bookingProgress?.active && bookingProgress.stage === "details"
     && bookingProgress.missing.includes("date") && bookingProgress.details.duration;
   const showDatePicker = needsDate || (bookingProgress?.active && editingDate);
   const choiceLabel = (choice: ChatChoiceOption) =>
     choice.type === "guests" ? `${choice.numberOfPeople} ${t("guests")}` :
+    choice.type === "time" ? choice.startTime :
     choice.type === "confirmation" || choice.type === "staff" ? t(choice.label) : choice.label;
   const choiceButton = (choice: ChatChoiceOption, index: number) => (
     <button
@@ -113,7 +129,7 @@ export default function ChatWindow({ onClose }: Props) {
     e.preventDefault();
     if (!selectedDate || selectedDate < bookingToday() || isLoading) return;
     const previousDate = bookingProgress?.details.date;
-    sendMessage(previousDate ? `change date to ${selectedDate}` : selectedDate);
+    sendMessage(previousDate ? `${locale === "vi" ? "đổi ngày sang" : "change date to"} ${selectedDate}` : selectedDate);
     setEditingDate(false);
     setSelectedDate("");
   };
@@ -191,12 +207,14 @@ export default function ChatWindow({ onClose }: Props) {
               })}
             </ol>
             {Object.keys(bookingProgress.details).length > 0 && <>
-              <p className="mt-3 font-semibold">{t("Current booking")}</p>
+              <p className="mt-3 font-semibold">{t(awaitingTime ? "Retained booking details" : "Current booking")}</p>
+              {awaitingTime && <p className="mt-1 text-xs text-ink-soft">{t("Choose a time to check availability.")}</p>}
               <dl className="mt-3 divide-y divide-line rounded-lg bg-cream px-3">
               {Object.entries(bookingProgress.details).map(([key, value]) => {
                 const label = key === "total_price" ? t("Total price") :
                   key === "booking_code" ? t("booking code") :
                   key === "phone" ? t("Phone Number") :
+                  key === "time" && bookingProgress.requires_confirmation ? t("Checked time") :
                   t(key.replaceAll("_", " "));
                 const display = key === "phone" ? `••••${String(value).slice(-4)}` :
                   key === "duration" ? `${value} ${t("min")}` :
@@ -212,7 +230,9 @@ export default function ChatWindow({ onClose }: Props) {
                         if (key === "date") {
                           setSelectedDate(String(value));
                           setEditingDate(true);
-                        } else sendMessage(key === "shop" ? "change branch" : key === "service" ? "change service" : "change therapist");
+                        } else sendMessage(locale === "vi"
+                          ? key === "shop" ? "đổi chi nhánh" : key === "service" ? "đổi dịch vụ" : "đổi nhân viên"
+                          : key === "shop" ? "change branch" : key === "service" ? "change service" : "change therapist");
                       }}
                       className="ml-2 text-bronze-deep underline disabled:opacity-50"
                       aria-label={t(key === "shop" ? "Change branch" : key === "service" ? "Change service" : key === "date" ? "Change date" : "Change staff")}>
@@ -266,36 +286,39 @@ export default function ChatWindow({ onClose }: Props) {
             )}
             {timeChoices.length > 0 && (
               <div className="space-y-2" aria-label={t("Available times")}>
-                {timeGroups.map((group) => {
-                  const entries = timeChoices.filter((choice) => group.matches(Number(choice.startTime.slice(0, 2))));
-                  return entries.length ? <div key={group.label} role="group" aria-label={group.label}>
-                    <p className="mb-1 text-xs font-semibold text-ink-soft">{group.label}</p>
-                    <div className="flex flex-wrap gap-2">{entries.map((choice, index) => choiceButton(choice, index))}</div>
-                  </div> : null;
-                })}
+                {Object.entries(timeChoicesByDate).map(([day, dayChoices]) => <div key={day} className="space-y-2">
+                  {day !== bookingProgress?.details.date && <p className="text-sm font-semibold text-espresso">{day}</p>}
+                  {timeGroups.map((group) => {
+                    const entries = dayChoices.filter((choice) => group.matches(Number(choice.startTime.slice(0, 2))));
+                    return entries.length ? <div key={group.label} role="group" aria-label={group.label}>
+                      <p className="mb-1 text-xs font-semibold text-ink-soft">{group.label}</p>
+                      <div className="flex flex-wrap gap-2">{entries.map((choice, index) => choiceButton(choice, index))}</div>
+                    </div> : null;
+                  })}
+                </div>)}
               </div>
             )}
           </div>
         )}
 
         {!isLoading && choices.length === 0 && suggestions.length > 0 && (
-          <div aria-label={t("Nearest free times")} className="flex flex-wrap gap-2">
-            {suggestions.map((slot) => (
-              <button
-                key={`${slot.date}-${slot.startTime}`}
-                type="button"
-                onClick={() => chooseSuggestion(slot)}
-                className="min-h-11 rounded-[10px] border border-bronze bg-ivory px-3.5 py-1.5 text-left text-sm text-bronze-deep transition-colors hover:bg-bronze-soft"
-              >
-                <span className="block font-semibold">{slot.startTime}</span>
-                <span className="block text-xs text-ink-soft">
-                  {new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", { weekday: "short", day: "2-digit", month: "2-digit", timeZone: "UTC" }).format(new Date(`${slot.date}T00:00:00Z`))}
-                  {slot.therapists && slot.therapists.length > 0
-                    ? ` · ${t("with {names}", { names: slot.therapists.slice(0, 2).join(", ") })}`
-                    : ""}
-                </span>
-              </button>
-            ))}
+          <div aria-label={t("Nearest free times")} className="space-y-2">
+            {Object.entries(suggestionsByDate).map(([day, daySuggestions]) => <div key={day} className="space-y-2">
+              {day !== bookingProgress?.details.date && <p className="text-sm font-semibold text-espresso">{day}</p>}
+              <div className="flex flex-wrap gap-2">{daySuggestions.map((slot) => (
+                <button
+                  key={`${slot.date}-${slot.startTime}`}
+                  type="button"
+                  onClick={() => chooseSuggestion(slot)}
+                  className="min-h-11 rounded-[10px] border border-bronze bg-ivory px-3.5 py-1.5 text-left text-sm text-bronze-deep transition-colors hover:bg-bronze-soft"
+                >
+                  <span className="block font-semibold">{slot.startTime}</span>
+                  {slot.therapists && slot.therapists.length > 0 && <span className="block text-xs text-ink-soft">
+                    {t("with {names}", { names: slot.therapists.slice(0, 2).join(", ") })}
+                  </span>}
+                </button>
+              ))}</div>
+            </div>)}
           </div>
         )}
 
