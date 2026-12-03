@@ -10,7 +10,12 @@ from weakref import WeakValueDictionary
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+from chatbot.app.chat_choices import (
+    BranchChoice, ChatChoiceOption, ChatChoiceRequest, ConfirmationChoice,
+    DateChoice, GuestsChoice, ServiceChoice, TimeChoice, choices_for_state,
+)
 
 from chatbot.app.config import Settings
 from chatbot.app.llm import LLMService, OpenAILLMService
@@ -111,10 +116,21 @@ class SessionRecoveryRequired(Exception):
 class ChatRequest(BaseModel):
     """Chat request model."""
 
-    message: str
+    model_config = ConfigDict(extra="forbid")
+
+    message: str | None = None
+    choice: ChatChoiceRequest | None = None
     session_id: str
     user_id: str | None = None
     locale: Literal["vi", "en"] | None = None
+
+    @model_validator(mode="after")
+    def exactly_one_answer(self):
+        if (self.message is None) == (self.choice is None):
+            raise ValueError("Provide exactly one of message or choice")
+        if self.message is not None and not self.message.strip():
+            raise ValueError("message must not be blank")
+        return self
 
 
 class ChatResponse(BaseModel):
@@ -127,6 +143,7 @@ class ChatResponse(BaseModel):
     data: Any = None
     error: str | None = None
     booking_progress: dict[str, Any] | None = None
+    choices: list[ChatChoiceOption] = Field(default_factory=list)
 
 
 @dataclass
@@ -589,6 +606,112 @@ class ChatEndpoint:
         conversation.add_message("assistant", msg)
         return IntentResponse(False, msg, state, conversation)
 
+    async def _response_choices(self, state: ConversationState) -> list[ChatChoiceOption]:
+        choices = choices_for_state(state)
+        info = state.information_context
+        ctx = state.booking_context
+        if (info.pending_slot != "shop" and state.phase == ConversationPhase.COLLECTING_INFO and ctx.shop_id and ctx.course_id
+                and ctx.date and ctx.duration and ctx.number_of_people
+                and not ctx.start_time and not ctx.time_preference):
+            try:
+                available = await self._fetch_available_slots(state)
+                if available.success:
+                    choices.extend(ChatChoiceOption(
+                        type="time", label=slot.startTime.strftime("%H:%M"),
+                        date=date.fromisoformat(ctx.date), startTime=slot.startTime,
+                    ) for slot in available.data if slot.availableCapacity >= ctx.number_of_people)
+                    choices = choices[:24]
+            except (ChatbotError, ValueError):
+                pass
+        if info.pending_slot == "shop" and info.last_ids:
+            choices = []
+            assert self._tool_registry is not None
+            try:
+                shops = await self._tool_registry.get("searchShops").execute(SearchShopsRequest())
+                if shops.success:
+                    choices.extend(ChatChoiceOption(
+                        type="branch", label=shop.shopName, branchId=shop.shopId,
+                        address=shop.address, openTime=shop.openTime.strftime("%H:%M"),
+                        closeTime=shop.closeTime.strftime("%H:%M"),
+                    ) for shop in shops.data if shop.shopId in info.last_ids)
+            except (ChatbotError, ValueError):
+                pass
+        return choices
+
+    async def _resolve_choice(self, choice: ChatChoiceRequest, state: ConversationState) -> tuple[str, str]:
+        """Check an offered answer against Flask, then hand it to the normal dialogue path."""
+        offered = await self._response_choices(state)
+        if not any(option.type == choice.type and all(
+            getattr(option, key) == value for key, value in choice.model_dump().items() if key != "type"
+        ) for option in offered):
+            raise ValueError("That choice is no longer offered for this step. Please choose a current option.")
+        assert self._tool_registry is not None
+        if isinstance(choice, BranchChoice):
+            fresh = await self._tool_registry.get("searchShops").execute(SearchShopsRequest())
+            shop = next((item for item in fresh.data if item.shopId == choice.branchId
+                         and item.status.casefold() not in {"closed", "inactive"}), None) if fresh.success else None
+            if shop is None:
+                raise ValueError("That branch is no longer available. Please choose another branch.")
+            if state.information_context.pending_slot == "shop":
+                # The pending information intent needs the real name to resume its read-only path.
+                return shop.shopName, shop.shopName
+            state.last_tool_result = fresh.model_dump(mode="json")
+            return f"shop id {shop.shopId}", shop.shopName
+        if isinstance(choice, ServiceChoice):
+            shop_id = state.booking_context.shop_id
+            if shop_id is None:
+                raise ValueError("Please choose a branch first.")
+            fresh = await self._tool_registry.get("searchCourses").execute(SearchCoursesRequest(shopId=shop_id))
+            course = next((item for item in fresh.data if item.courseId == choice.courseId
+                           and item.courseType == "main" and (item.status or "").casefold() != "inactive"), None) if fresh.success else None
+            option = next((item for item in _valid_course_options(course) if item.duration == choice.duration), None) if course else None
+            if option is None:
+                raise ValueError("That service or duration is no longer available at this branch.")
+            displayed = next((item for item in offered if item.type == "service" and item.courseId == choice.courseId
+                              and item.duration == choice.duration), None)
+            if displayed is None or displayed.price != option.price:
+                raise ValueError("That service price changed. Please choose the updated option.")
+            state.last_tool_result = fresh.model_dump(mode="json")
+            words = (f"service {choice.courseId} " if state.phase == ConversationPhase.SEARCHING_COURSES else "")
+            return f"{words}{choice.duration} min {option.price:,} VND", f"{course.courseName} · {choice.duration} min"
+        if isinstance(choice, DateChoice):
+            if choice.date < local_today():
+                raise ValueError("That date has passed. Please choose another date.")
+            candidate = state.model_copy(deep=True)
+            candidate.booking_context.date = choice.date.isoformat()
+            try:
+                fresh = await self._fetch_available_slots(candidate)
+            except ChatbotError as exc:
+                raise ValueError("I couldn't recheck that date. Please try again.") from exc
+            candidate.last_tool_result = fresh.model_dump(mode="json")
+            if not fresh.success or not self._available_slots(candidate):
+                raise ValueError("That date no longer has an available time. Please choose another date.")
+            return choice.date.isoformat(), choice.date.isoformat()
+        if isinstance(choice, GuestsChoice):
+            return f"{choice.numberOfPeople} people", f"{choice.numberOfPeople} guests"
+        if isinstance(choice, TimeChoice):
+            candidate = state.model_copy(deep=True)
+            candidate.booking_context.date = choice.date.isoformat()
+            try:
+                fresh = await self._fetch_available_slots(candidate)
+            except ChatbotError as exc:
+                raise ValueError("I couldn't recheck that time. Please try again.") from exc
+            candidate.last_tool_result = fresh.model_dump(mode="json")
+            value = choice.startTime.strftime("%H:%M")
+            if not fresh.success or value not in {
+                slot.startTime.strftime("%H:%M") for slot in self._available_slots(candidate)
+            }:
+                raise ValueError("That time is no longer available. Please ask me to check times again.")
+            if state.offered_slot_time == value and state.booking_context.date == choice.date.isoformat():
+                state.last_tool_result = fresh.model_dump(mode="json")
+                return "yes", f"Confirm {value} on {choice.date.isoformat()}"
+            return f"{value} on {choice.date.isoformat()}", f"{value} on {choice.date.isoformat()}"
+        if isinstance(choice, ConfirmationChoice):
+            words = {"confirm": "yes", "change": "go back", "cancel": "start over"}
+            labels = {"confirm": "Confirm booking", "change": "Change details", "cancel": "Cancel booking"}
+            return words[choice.action], labels[choice.action]
+        raise ValueError("Unknown choice")
+
     async def process_message(self, request: ChatRequest) -> ChatResponse:
         """Process a chat message."""
         await self.initialize()
@@ -621,7 +744,7 @@ class ChatEndpoint:
         state: ConversationState | None = None
         session: SessionData | None = None
         write_checkpointed = False
-        reply_locale = detect_language(request.message) or request.locale or "en"
+        reply_locale = detect_language(request.message or "") or request.locale or "en"
         try:
             assert self._rate_limiter is not None
             # user_id is supplied by the browser, so it is not an authenticated
@@ -635,12 +758,65 @@ class ChatEndpoint:
                 session = await session_store.create_session(request.session_id, request.user_id)
                 metrics.incr("sessions_created_total")
 
-            locale = detect_language(request.message) or session.context.get("locale") or request.locale or "en"
+            locale = detect_language(request.message or "") or session.context.get("locale") or request.locale or "en"
             reply_locale = locale
             session.context["locale"] = locale
-            message = canonicalize_vietnamese(request.message) if detect_language(request.message) == "vi" else request.message
-
             state = self._restore_saved_state(session)
+            user_text = request.message or ""
+            if request.choice is not None:
+                try:
+                    user_text, displayed_choice = await self._resolve_choice(request.choice, state)
+                except (ValueError, ChatbotError) as exc:
+                    refreshed_choices: list[ChatChoiceOption] | None = None
+                    if (isinstance(request.choice, TimeChoice)
+                            and state.phase == ConversationPhase.SEARCHING_SLOTS
+                            and state.booking_context.date == request.choice.date.isoformat()):
+                        try:
+                            fresh = await self._fetch_available_slots(state)
+                            if fresh.success:
+                                state.last_tool_result = fresh.model_dump(mode="json")
+                                state.suggested_slots = []
+                                state.offered_slot_time = None
+                                state.suggested_slot_times = sorted({
+                                    item.startTime.strftime("%H:%M") for item in fresh.data
+                                    if item.availableCapacity >= (state.booking_context.number_of_people or 1)
+                                })[:12]
+                                session.conversation_state = state.model_dump()
+                                await session_store.save_session(session)
+                                refreshed_choices = choices_for_state(state)
+                        except (ChatbotError, ValueError):
+                            pass
+                    elif (isinstance(request.choice, ServiceChoice)
+                          and state.phase in {ConversationPhase.SEARCHING_COURSES, ConversationPhase.COLLECTING_INFO}
+                          and state.booking_context.shop_id):
+                        try:
+                            fresh = await self._tool_registry.get("searchCourses").execute(
+                                SearchCoursesRequest(shopId=state.booking_context.shop_id)
+                            )
+                            if fresh.success:
+                                state.last_tool_result = fresh.model_dump(mode="json")
+                                state.booking_context.catalog_courses = [item.model_dump(mode="json") for item in fresh.data]
+                                session.conversation_state = state.model_dump()
+                                await session_store.save_session(session)
+                                refreshed_choices = choices_for_state(state)
+                        except (ChatbotError, ValueError):
+                            pass
+                    elif isinstance(request.choice, DateChoice) and state.phase == ConversationPhase.SEARCHING_SLOTS:
+                        state.suggested_slots = [item for item in state.suggested_slots
+                                                 if item.get("date") != request.choice.date.isoformat()]
+                        session.conversation_state = state.model_dump()
+                        await session_store.save_session(session)
+                        refreshed_choices = choices_for_state(state)
+                    return ChatResponse(
+                        success=False, message=localize_reply(str(exc), locale),
+                        session_id=session.session_id, phase=state.phase,
+                        error="INVALID_CHOICE", booking_progress=state.booking_progress(),
+                        choices=refreshed_choices if refreshed_choices is not None else
+                                ([] if isinstance(request.choice, TimeChoice) else await self._response_choices(state)),
+                    )
+            else:
+                displayed_choice = user_text
+            message = canonicalize_vietnamese(user_text) if detect_language(user_text) == "vi" else user_text
             prior_write_status = state.last_write_status
             if state.pending_action and state.pending_action.status == "in_progress":
                 set_operation_id(str(state.pending_action.arguments.get("idempotencyKey") or ""))
@@ -652,7 +828,7 @@ class ChatEndpoint:
             conversation = Conversation(history=list(history))
 
             verification_reply = bool(state.lookup_pending_phone and re.fullmatch(r"\s*\d{6}\s*", message))
-            conversation.add_message("user", "[verification code]" if verification_reply else request.message)
+            conversation.add_message("user", "[verification code]" if verification_reply else displayed_choice)
             response_data = None
             response_success = True
 
@@ -690,7 +866,7 @@ class ChatEndpoint:
                         info_ctx.recommendation_request = None
                 selected_inquiry_course = next(
                     (name for name in info_ctx.last_names if info_ctx.awaiting_booking_course
-                     and unaccent(request.message).strip(" .!?") == unaccent(name)), None,
+                     and unaccent(user_text).strip(" .!?") == unaccent(name)), None,
                 )
                 booking_from_inquiry = (state.phase == ConversationPhase.GREETING
                                         and info_ctx.last_kind == "course" and info_ctx.last_names
@@ -713,6 +889,15 @@ class ChatEndpoint:
                 lookup_reply = bool(state.lookup_awaiting_phone and re.search(r"(?<!\d)\d{9,11}(?!\d)", message))
                 if state.lookup_pending_phone and re.fullmatch(r"\s*\d{6}\s*", message):
                     response = await self._verify_lookup_code(message.strip(), state, conversation, metrics)
+                elif (isinstance(request.choice, BranchChoice)
+                      and info_ctx.pending_slot == "shop" and info_ctx.pending_intent is not None):
+                    assert self._tool_registry is not None
+                    inquiry = await InformationAssistant(self._tool_registry, locale=locale).answer(
+                        info_ctx.pending_intent, message, state
+                    )
+                    msg = inquiry.message + self._booking_resume_prompt(state)
+                    conversation.add_message("assistant", msg)
+                    response = IntentResponse(inquiry.success, msg, state, conversation, data=inquiry.data)
                 elif (classified.intent in {IntentType.CANCEL_BOOKING, IntentType.MODIFY_BOOKING}
                       and not (state.management_action == "modify"
                                and classified.intent == IntentType.MODIFY_BOOKING)
@@ -779,7 +964,7 @@ class ChatEndpoint:
                     if response is None:
                         response = await self._handle_extra_course_reply(message, state, conversation)
                     if response is None:
-                        ambiguous = ambiguous_booking_fields(request.message)
+                        ambiguous = ambiguous_booking_fields(user_text)
                         booking_turn = classified.intent == IntentType.BOOK_MASSAGE or state.phase in {
                             ConversationPhase.SEARCHING_SHOPS, ConversationPhase.SEARCHING_COURSES,
                             ConversationPhase.COLLECTING_INFO, ConversationPhase.SEARCHING_SLOTS,
@@ -819,6 +1004,14 @@ class ChatEndpoint:
                     response = await self._handle_intent(
                         intent, message, state, session.session_id, conversation
                     )
+                if (isinstance(request.choice, TimeChoice) and response.success
+                        and response.state.phase == ConversationPhase.SEARCHING_SLOTS
+                        and response.state.offered_slot_time == request.choice.startTime.strftime("%H:%M")
+                        and response.state.booking_context.date == request.choice.date.isoformat()):
+                    # A verified click answers the slot question in one interaction.
+                    # The normal slot handler still checks the offered result and
+                    # final creation retains its separate explicit confirmation.
+                    response = await self._handle_slot_reply("yes", response.state, response.conversation) or response
                 state = response.state
                 response_message = response.message
                 response_data = response.data
@@ -854,6 +1047,7 @@ class ChatEndpoint:
                 data=response_data,
                 error=None,
                 booking_progress=state.booking_progress(),
+                choices=await self._response_choices(state) if response_success else choices_for_state(state),
             )
         except WriteCheckpointError:
             record("result", "chat", "error")
@@ -2538,7 +2732,7 @@ class ChatEndpoint:
             ctx.date = None
             msg = "That date has passed. What date would you like instead?"
         elif not ctx.start_time and not ctx.time_preference:
-            msg = "What start time would you like?"
+            msg = "What start time would you like? You can choose the guest count first to see available times."
         elif not ctx.number_of_people:
             msg = "For how many people?"
         elif state.slot_confirmed:

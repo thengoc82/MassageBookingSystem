@@ -107,6 +107,17 @@ def canonicalize_vietnamese(message: str) -> str:
 
 
 VI_REPLIES = {
+    "What start time would you like? You can choose the guest count first to see available times.": "Bạn muốn bắt đầu lúc mấy giờ? Bạn có thể chọn số khách trước để xem giờ còn trống.",
+    "That choice is no longer offered for this step. Please choose a current option.": "Lựa chọn này không còn phù hợp với bước hiện tại. Vui lòng chọn phương án đang hiển thị.",
+    "That branch is no longer available. Please choose another branch.": "Chi nhánh này không còn khả dụng. Vui lòng chọn chi nhánh khác.",
+    "Please choose a branch first.": "Vui lòng chọn chi nhánh trước.",
+    "That service or duration is no longer available at this branch.": "Dịch vụ hoặc thời lượng này không còn khả dụng tại chi nhánh đã chọn.",
+    "That service price changed. Please choose the updated option.": "Giá dịch vụ đã thay đổi. Vui lòng chọn lại phương án mới.",
+    "That date has passed. Please choose another date.": "Ngày đó đã qua. Vui lòng chọn ngày khác.",
+    "I couldn't recheck that date. Please try again.": "Hiện chưa kiểm tra lại được ngày này. Vui lòng thử lại.",
+    "That date no longer has an available time. Please choose another date.": "Ngày này không còn giờ trống. Vui lòng chọn ngày khác.",
+    "I couldn't recheck that time. Please try again.": "Hiện chưa kiểm tra lại được giờ này. Vui lòng thử lại.",
+    "That time is no longer available. Please ask me to check times again.": "Giờ này không còn trống. Vui lòng yêu cầu tôi kiểm tra lại giờ.",
     "Welcome! I'm your AI massage booking assistant. I can help you book a massage, check your booking, or answer questions. What would you like to do today?": "Xin chào! Tôi là trợ lý đặt lịch massage. Tôi có thể giúp bạn đặt lịch, tra cứu lịch hẹn hoặc trả lời câu hỏi. Hôm nay bạn cần hỗ trợ gì?",
     "Goodbye! Have a relaxing day.": "Tạm biệt! Chúc bạn một ngày thư giãn.",
     "What date would you like?": "Bạn muốn đặt vào ngày nào?",

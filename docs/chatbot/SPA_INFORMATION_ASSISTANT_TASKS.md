@@ -78,3 +78,18 @@ The Vietnamese copy is conservative demo content and needs business review befor
 | Persistence and booking safety | Tests cover the reported conversations, short branch replies, pending hours and prices, language changes, unrelated requests, a Redis JSON save and restore across endpoint instances, and an active booking draft remaining unchanged by information questions. | [x] Chatbot suite: **501 passed** after final verification. |
 
 Read-only information requests are handled by `ChatEndpoint` and `InformationAssistant` before the booking planner or write orchestrator. The planner and orchestrator required no change; the defect was in inquiry classification and state resolution at that boundary.
+
+## Interactive booking choices (2026-12-03)
+
+Audit, contract, identifiers, validation, and limitations: [interactive booking choices](../progress/interactive-booking-choices.md). The choice contract decision is [ADR 0009](../adr/0009-typed-chat-booking-choices.md).
+
+| Task | Result | Status |
+| --- | --- | --- |
+| Audit chat and Flask contracts | Recorded existing request/response shapes, branch/course/duration/slot identifiers, structured responses, Flask validation, and missing capabilities. | [x] |
+| Typed choice request/response | Discriminated, mutually exclusive `choice` and `message` requests; optional server-derived response choices. | [x] |
+| Branch and service controls | Branch IDs resume booking or a pending inquiry; main-service cards use branch catalog IDs and published duration/price pairs. | [x] |
+| Date, time, and guest controls | Flask-suggested dates, validated time options, and guest count buttons; text remains available. | [x] |
+| Validation and Redis state | Fresh branch/course/slot reads, wrong-step and stale rejection, saved draft only after validation. | [x] |
+| Final confirmation | Complete server-derived progress summary and confirm/change/cancel choices; existing checkpoint and Flask idempotency guard the write. | [x] |
+| Accessibility and regression tests | Responsive cards, selected/loading/error states, keyboard focus, bilingual mocked end-to-end chat journeys and an information-only inquiry. | [x] |
+| Live browser-to-Redis-to-Flask acceptance | Chromium passed Vietnamese and English mixed-turn bookings and an information-only branch inquiry against a disposable SQLite database. Row counts increased by exactly one for each confirmed booking and zero for the inquiry. | [x] |

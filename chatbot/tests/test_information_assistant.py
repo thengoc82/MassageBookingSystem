@@ -74,6 +74,43 @@ async def ask(endpoint, message):
 
 
 @pytest.mark.asyncio
+async def test_inquiry_branch_choice_remains_read_only():
+    endpoint, session, tools = endpoint_with_catalog()
+    first = await ask(endpoint, "What are the opening hours?")
+    assert first.phase == ConversationPhase.GREETING
+    assert {choice.branchId for choice in first.choices if choice.type == "branch"} == {1, 2}
+    selected = await endpoint.process_message(ChatRequest(
+        choice={"type": "branch", "branchId": 1}, session_id="inquiry-test",
+    ))
+    assert selected.phase == ConversationPhase.GREETING
+    assert "09:00" in selected.message
+    assert session.conversation_state["booking_context"]["shop_id"] is None
+    assert session.conversation_state["information_context"]["shop_id"] == 1
+
+
+@pytest.mark.asyncio
+async def test_inquiry_branch_choice_does_not_replace_active_booking_branch():
+    endpoint, session, _ = endpoint_with_catalog()
+    state = ConversationState(phase=ConversationPhase.COLLECTING_INFO)
+    state.booking_context.shop_id = 2
+    state.booking_context.shop_name = "Shibuya Store"
+    state.information_context.pending_intent = IntentType.STORE_INQUIRY
+    state.information_context.pending_slot = "shop"
+    state.information_context.pending_message = "What are the opening hours?"
+    state.information_context.last_kind = "shop"
+    state.information_context.last_ids = [1, 2]
+    state.information_context.last_names = ["Shinjuku Store", "Shibuya Store"]
+    session.conversation_state = state.model_dump()
+    selected = await endpoint.process_message(ChatRequest(
+        choice={"type": "branch", "branchId": 1}, session_id="inquiry-test",
+    ))
+    assert selected.success
+    assert "09:00" in selected.message
+    assert session.conversation_state["booking_context"]["shop_id"] == 2
+    assert session.conversation_state["information_context"]["shop_id"] == 1
+
+
+@pytest.mark.asyncio
 async def test_course_ordinal_followup_and_no_booking_write():
     endpoint, session, tools = endpoint_with_catalog()
     first = await ask(endpoint, "What courses are available at Shinjuku?")

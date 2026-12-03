@@ -1,4 +1,12 @@
 {
+  "Morning": "Morning",
+  "Afternoon": "Afternoon",
+  "Evening": "Evening",
+  "Booking choices": "Booking choices",
+  "Available choices": "Available choices",
+  "Available times": "Available times",
+  "Confirm booking": "Confirm booking",
+  "Change details": "Change details",
   "Language": "Language",
   "Massage Booking App": "Massage Booking App",
   "Book": "Book",

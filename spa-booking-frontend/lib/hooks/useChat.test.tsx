@@ -129,9 +129,54 @@ it("offers the server's nearest free slots and books the chosen one", async () =
     expect(result.current.suggestions).toHaveLength(1);
 
     await act(async () => { result.current.chooseSuggestion(result.current.suggestions[0]); });
-    expect(JSON.parse(fetchMock.mock.calls[1][1].body).message).toBe("Book 14:30 on 2026-12-05");
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).choice).toEqual({ type: "time", date: "2026-12-05", startTime: "14:30" });
     expect(result.current.suggestions).toEqual([]);
   } finally {
     global.fetch = originalFetch;
   }
+});
+
+it("sends a typed service choice and keeps later text replies working", async () => {
+  const choice = { type: "service" as const, courseId: 7, duration: 60, label: "60 min · 500,000đ", courseName: "Massage" };
+  const fetchMock = jest.fn().mockResolvedValueOnce({ ok: true, json: async () => ({
+    success: true, session_id: "s1", message: "Choose a service", choices: [choice],
+  }) }).mockResolvedValueOnce({ ok: true, json: async () => ({
+    success: true, session_id: "s1", message: "What date?", choices: [],
+  }) }).mockResolvedValueOnce({ ok: true, json: async () => ({
+    success: true, session_id: "s1", message: "What time?",
+  }) });
+  const originalFetch = global.fetch;
+  global.fetch = fetchMock as typeof fetch;
+  try {
+    const { result } = renderHook(() => useChat(null));
+    await act(async () => { await result.current.sendMessage("Book a massage"); });
+    await act(async () => { await result.current.sendChoice(result.current.choices[0]); });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).choice).toEqual({ type: "service", courseId: 7, duration: 60 });
+    await act(async () => { await result.current.sendMessage("2026-12-10"); });
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body).message).toBe("2026-12-10");
+  } finally { global.fetch = originalFetch; }
+});
+
+it("keeps choices visible but blocks duplicate clicks while a reply is pending", async () => {
+  const branch = { type: "branch" as const, branchId: 12, label: "Quận 1" };
+  let finish!: (response: { ok: boolean; json: () => Promise<unknown> }) => void;
+  const pending = new Promise<{ ok: boolean; json: () => Promise<unknown> }>((resolve) => { finish = resolve; });
+  const fetchMock = jest.fn()
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, session_id: "s", message: "Choose a branch", choices: [branch] }) })
+    .mockReturnValueOnce(pending);
+  const originalFetch = global.fetch;
+  global.fetch = fetchMock as typeof fetch;
+  try {
+    const { result } = renderHook(() => useChat(null));
+    await act(async () => { await result.current.sendMessage("Book a massage"); });
+    act(() => {
+      void result.current.sendChoice(result.current.choices[0]);
+      void result.current.sendChoice(result.current.choices[0]);
+    });
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.choices).toEqual([branch]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await act(async () => { finish({ ok: true, json: async () => ({ success: true, session_id: "s", message: "Choose a service", choices: [] }) }); });
+    expect(result.current.isLoading).toBe(false);
+  } finally { global.fetch = originalFetch; }
 });

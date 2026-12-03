@@ -4,6 +4,7 @@ import { useLocale } from "@/contexts/LocaleContext";
 import { useEffect, useRef } from "react";
 import { X, Loader2 } from "lucide-react";
 import { useChat } from "@/lib/hooks/useChat";
+import type { ChatChoiceOption } from "@/lib/hooks/useChat";
 import { useAuth } from "@/contexts/AuthContext";
 import ChatMessage from "./ChatMessage";
 import ConfirmationButtons from "./ConfirmationButtons";
@@ -15,9 +16,8 @@ type Props = {
 /**
  * ChatWindow
  *
- * Renders the header, scrollable message list, optional confirmation
- * buttons from the last assistant message, the input area, and a
- * disabled state while waiting for a backend response.
+ * Renders chat history, server-provided booking choices and progress,
+ * and the text input while the backend owns the conversation flow.
  */
 export default function ChatWindow({ onClose }: Props) {
   const { t, locale } = useLocale();
@@ -32,6 +32,8 @@ export default function ChatWindow({ onClose }: Props) {
     pendingConfirmation,
     bookingProgress,
     suggestions = [],
+    choices = [],
+    sendChoice,
     chooseSuggestion,
     confirm,
     cancel,
@@ -39,6 +41,7 @@ export default function ChatWindow({ onClose }: Props) {
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const firstChoiceRef = useRef<HTMLButtonElement>(null);
 
   // Auto-scroll to bottom whenever messages change
   useEffect(() => {
@@ -48,8 +51,42 @@ export default function ChatWindow({ onClose }: Props) {
 
   // Keep focus on input when window opens / after response
   useEffect(() => {
-    if (!isLoading && inputRef.current) inputRef.current.focus();
-  }, [isLoading]);
+    if (!isLoading) {
+      if (choices.length) firstChoiceRef.current?.focus();
+      else inputRef.current?.focus();
+    }
+  }, [isLoading, choices]);
+
+  const serviceGroups = choices.filter((choice) => choice.type === "service")
+    .reduce<Record<number, ChatChoiceOption[]>>((groups, choice) => {
+      (groups[choice.courseId] ??= []).push(choice);
+      return groups;
+    }, {});
+  const otherChoices = choices.filter((choice) => choice.type !== "service");
+  const timeChoices = otherChoices.filter((choice) => choice.type === "time");
+  const regularChoices = otherChoices.filter((choice) => choice.type !== "time");
+  const timeGroups = [
+    { label: t("Morning"), matches: (hour: number) => hour < 12 },
+    { label: t("Afternoon"), matches: (hour: number) => hour >= 12 && hour < 18 },
+    { label: t("Evening"), matches: (hour: number) => hour >= 18 },
+  ];
+  const choiceLabel = (choice: ChatChoiceOption) =>
+    choice.type === "guests" ? `${choice.numberOfPeople} ${t("guests")}` :
+    choice.type === "confirmation" ? t(choice.label) : choice.label;
+  const choiceButton = (choice: ChatChoiceOption, index: number) => (
+    <button
+      key={`${choice.type}-${choice.label}-${index}`}
+      ref={index === 0 ? firstChoiceRef : undefined}
+      type="button"
+      onClick={() => sendChoice(choice)}
+      disabled={isLoading}
+      aria-pressed={choice.selected ?? false}
+      aria-label={choice.type === "service" ? `${choice.courseName}, ${choiceLabel(choice)}` : choiceLabel(choice)}
+      className={`min-h-11 rounded-[10px] border px-3 py-2 text-left text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze-deep disabled:cursor-not-allowed disabled:opacity-50 ${choice.selected ? "border-bronze-deep bg-bronze-soft font-semibold" : "border-bronze bg-ivory text-bronze-deep hover:bg-bronze-soft"}`}
+    >
+      {choiceLabel(choice)}
+    </button>
+  );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -101,6 +138,8 @@ export default function ChatWindow({ onClose }: Props) {
       {/* Messages */}
       <div
         ref={scrollRef}
+        role="log"
+        aria-live="polite"
         className="flex-1 space-y-3 overflow-y-auto bg-cream px-4 py-5"
         style={{ backgroundColor: "var(--color-cream, #F8F2E9)" }}
       >
@@ -142,7 +181,45 @@ export default function ChatWindow({ onClose }: Props) {
           </div>
         )}
 
-        {!isLoading && suggestions.length > 0 && (
+        {choices.length > 0 && (
+          <div aria-label={t("Booking choices")} className="space-y-3 rounded-xl border border-line bg-white p-3">
+            {Object.entries(serviceGroups).map(([courseId, options]) => (
+              <div key={courseId} className="rounded-lg bg-cream p-3">
+                <p className="font-semibold text-espresso">{options[0].courseName}</p>
+                {options[0].description && <p className="mt-1 text-xs text-ink-soft">{options[0].description}</p>}
+                <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={options[0].courseName}>
+                  {options.map((option, index) => choiceButton(option, index))}
+                </div>
+              </div>
+            ))}
+            {regularChoices.length > 0 && (
+              <div className="flex flex-wrap gap-2" role="group" aria-label={t("Available choices")}>
+                {regularChoices.map((choice, index) => choice.type === "branch" ? (
+                  <button key={choice.branchId} ref={index === 0 ? firstChoiceRef : undefined} type="button"
+                    onClick={() => sendChoice(choice)} disabled={isLoading} aria-pressed={choice.selected ?? false}
+                    className="min-h-11 w-full rounded-lg border border-bronze bg-ivory p-3 text-left text-sm text-espresso hover:bg-bronze-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze-deep disabled:opacity-50">
+                    <span className="block font-semibold">{choice.label}</span>
+                    {choice.address && <span className="block text-xs text-ink-soft">{choice.address}</span>}
+                    {choice.openTime && choice.closeTime && <span className="block text-xs text-ink-soft">{choice.openTime}–{choice.closeTime}</span>}
+                  </button>
+                ) : choiceButton(choice, index))}
+              </div>
+            )}
+            {timeChoices.length > 0 && (
+              <div className="space-y-2" aria-label={t("Available times")}>
+                {timeGroups.map((group) => {
+                  const entries = timeChoices.filter((choice) => group.matches(Number(choice.startTime.slice(0, 2))));
+                  return entries.length ? <div key={group.label} role="group" aria-label={group.label}>
+                    <p className="mb-1 text-xs font-semibold text-ink-soft">{group.label}</p>
+                    <div className="flex flex-wrap gap-2">{entries.map((choice, index) => choiceButton(choice, index))}</div>
+                  </div> : null;
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {!isLoading && choices.length === 0 && suggestions.length > 0 && (
           <div aria-label={t("Nearest free times")} className="flex flex-wrap gap-2">
             {suggestions.map((slot) => (
               <button
@@ -175,7 +252,7 @@ export default function ChatWindow({ onClose }: Props) {
           </div>
         )}
 
-        {pendingConfirmation && (
+        {pendingConfirmation && !choices.some((choice) => choice.type === "confirmation") && (
           <ConfirmationButtons
             onConfirm={() => confirm("yes")}
             onCancel={() => cancel("no")}

@@ -1,4 +1,12 @@
 {
+  "Morning": "Buổi sáng",
+  "Afternoon": "Buổi chiều",
+  "Evening": "Buổi tối",
+  "Booking choices": "Các lựa chọn đặt lịch",
+  "Available choices": "Các lựa chọn hiện có",
+  "Available times": "Giờ còn trống",
+  "Confirm booking": "Xác nhận đặt lịch",
+  "Change details": "Đổi thông tin",
   "Language": "Ngôn ngữ",
   "Massage Booking App": "Đặt lịch massage",
   "Book": "Đặt lịch",

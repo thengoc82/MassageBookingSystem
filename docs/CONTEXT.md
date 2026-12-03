@@ -29,6 +29,9 @@ A confirmed service reservation. Contains 1+ people, each assigned one or more s
 **Booking creation request ID**
 An optional UUID attached to one confirmed booking creation attempt. Replaying the same request ID with identical normalized details returns the original creation result; reusing it for different details is rejected. The chatbot generates the ID when it prepares the customer's final confirmation. Web callers may omit it for backward compatibility. This is not a reservation hold.
 
+**Interactive chat choice**
+A short-lived answer to the chatbot's current question, identified by existing Shop or Course IDs, a date and start time, guest count, or a final confirmation action. Choices are validated against the saved conversation step and fresh Flask data before changing the unfinished booking draft. They do not reserve capacity or create a Booking; only explicit final confirmation can submit the pending create operation.
+
 **Shift** (full name: Therapist Shift)
 A recurring weekly time block when a Therapist is scheduled to work (e.g., "Monday 08:00-17:00"). A Therapist can have multiple Shifts across the week.
 `effectiveFrom` is the first date on which the Shift applies; a Shift has no end date. Admins may create, edit, and delete Shifts. Shifts for the same Therapist and weekday cannot overlap, even when their effective dates differ; adjacent time blocks are allowed. Editing or deleting a Shift is rejected if it would leave an assigned future `Booked` or `CheckedIn` Booking without a covering Shift.

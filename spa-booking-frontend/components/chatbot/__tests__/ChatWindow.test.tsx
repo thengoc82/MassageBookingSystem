@@ -141,4 +141,35 @@ describe("ChatWindow", () => {
     await user.click(chip);
     expect(chooseSuggestion).toHaveBeenCalledWith(slot);
   });
+
+  it("renders branch details and submits its ID by keyboard", async () => {
+    const sendChoice = jest.fn();
+    const branch = { type: "branch", branchId: 12, label: "Quận 1", address: "12 Lê Lợi", openTime: "09:00", closeTime: "21:00" };
+    mockUseChat.mockReturnValue({
+      messages: [], input: "", setInput: mockSetInput, sendMessage: mockSendMessage,
+      isLoading: false, error: null, pendingConfirmation: false,
+      choices: [branch], sendChoice, confirm: jest.fn(), cancel: jest.fn(),
+    });
+    render(<ChatWindow onClose={() => {}} />);
+    const button = screen.getByRole("button", { name: /Quận 1/ });
+    expect(button).toHaveTextContent("12 Lê Lợi");
+    expect(button).toHaveTextContent("09:00–21:00");
+    expect(button).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(sendChoice).toHaveBeenCalledWith(branch);
+  });
+
+  it("shows service prices and disables choices while processing", () => {
+    const choices = [
+      { type: "service", courseId: 7, courseName: "Massage", description: "Relaxing massage", duration: 30, price: 300000, label: "30 min · 300,000đ" },
+      { type: "service", courseId: 7, courseName: "Massage", description: "Relaxing massage", duration: 60, price: 500000, label: "60 min · 500,000đ" },
+    ];
+    mockUseChat.mockReturnValue({ messages: [], input: "", setInput: mockSetInput,
+      sendMessage: mockSendMessage, sendChoice: jest.fn(), isLoading: true, error: null,
+      pendingConfirmation: false, choices, confirm: jest.fn(), cancel: jest.fn() });
+    render(<ChatWindow onClose={() => {}} />);
+    expect(screen.getByText("Relaxing massage")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Massage, 30 min · 300,000đ" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Massage, 60 min · 500,000đ" })).toBeDisabled();
+  });
 });

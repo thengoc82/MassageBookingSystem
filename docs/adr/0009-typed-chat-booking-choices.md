@@ -1,0 +1,11 @@
+# ADR 0009: Typed chat booking choices
+
+Date: 2026-12-03
+
+## Decision
+
+The chat endpoint accepts either natural text or one discriminated choice in each request. Choice identifiers are existing Flask IDs and date/time values. The endpoint validates the choice against the current saved step and fresh Flask data, then passes a verified answer through the existing conversation and confirmation path. Responses carry optional, server-derived choices for the active step.
+
+## Reasons and consequences
+
+This keeps one booking draft, one slot validation path, and one idempotent create path. It avoids parallel frontend booking logic and new identifiers for calculated availability or catalog price pairs. Choice lists are short-lived: a stale choice can be rejected and refreshed. The public API has no date suggestion endpoint for a free-standing date picker, so date buttons are limited to Flask-suggested alternatives.

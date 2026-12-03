@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { useLocale } from "@/contexts/LocaleContext";
 
@@ -25,6 +25,26 @@ type ChatResponse = {
   data?: Record<string, unknown>;
   error?: string | null;
   booking_progress?: BookingProgress | null;
+  choices?: ChatChoiceOption[];
+};
+
+export type ChatChoice =
+  | { type: "branch"; branchId: number }
+  | { type: "service"; courseId: number; duration: number }
+  | { type: "date"; date: string }
+  | { type: "time"; date: string; startTime: string }
+  | { type: "guests"; numberOfPeople: number }
+  | { type: "confirmation"; action: "confirm" | "change" | "cancel" };
+
+export type ChatChoiceOption = ChatChoice & {
+  label: string;
+  selected?: boolean;
+  address?: string;
+  openTime?: string;
+  closeTime?: string;
+  courseName?: string;
+  description?: string;
+  price?: number;
 };
 
 export type SlotSuggestion = {
@@ -71,8 +91,8 @@ const getOrCreateSessionId = (userId: string | null): string => {
  *
  * It holds no business logic about the booking flow itself. That
  * responsibility stays on the backend. The hook just shuttles
- * text messages back and forth, and renders UI hints from the
- * backend like `requires_confirmation`.
+ * text or typed choices to the backend, and renders server-provided
+ * choices and booking progress.
  */
 export const useChat = (userId: string | null) => {
   const { locale, t } = useLocale();
@@ -80,6 +100,9 @@ export const useChat = (userId: string | null) => {
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [choices, setChoices] = useState<ChatChoiceOption[]>([]);
+  const requestInFlight = useRef(false);
+  const previousUserId = useRef(userId);
 
   // An unguessable session ID is a short-lived bearer secret within this tab.
   const [sessionId, setSessionId] = useState<string>(() => getOrCreateSessionId(userId));
@@ -90,10 +113,18 @@ export const useChat = (userId: string | null) => {
   const [suggestions, setSuggestions] = useState<SlotSuggestion[]>([]);
 
   useEffect(() => {
-    setSessionId(getOrCreateSessionId(userId));
-    setMessages([]);
-    setBookingProgress(null);
-    setPendingConfirmation(false);
+    if (previousUserId.current === userId) return;
+    previousUserId.current = userId;
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      setSessionId(getOrCreateSessionId(userId));
+      setMessages([]);
+      setBookingProgress(null);
+      setPendingConfirmation(false);
+      setChoices([]);
+    });
+    return () => { active = false; };
   }, [userId]);
 
   const addMessage = useCallback(
@@ -108,15 +139,16 @@ export const useChat = (userId: string | null) => {
     []
   );
 
-  const sendMessage = useCallback(
-    async (text: string, isConfirmation = false) => {
-      if (!text.trim() || !sessionId) return;
+  const sendRequest = useCallback(
+    async (request: { message: string } | { choice: ChatChoice }, display: string, isConfirmation = false) => {
+      if (!sessionId || requestInFlight.current) return;
+      requestInFlight.current = true;
 
       setIsLoading(true);
       setError(null);
       setSuggestions([]);
       if (!isConfirmation) {
-        addMessage({ role: "user", content: text });
+        addMessage({ role: "user", content: display });
       }
 
       try {
@@ -126,7 +158,7 @@ export const useChat = (userId: string | null) => {
           body: JSON.stringify({
             session_id: sessionId,
             user_id: userId,
-            message: text,
+            ...request,
             locale,
           }),
         });
@@ -148,6 +180,12 @@ export const useChat = (userId: string | null) => {
 
         const data: ChatResponse = await response.json();
 
+        if (!data.success && data.error === "INVALID_CHOICE") {
+          setError(data.message);
+          setChoices(data.choices ?? []);
+          return;
+        }
+
         // Always display the message from the chatbot if it's a valid JSON response
         addMessage({
           role: "assistant",
@@ -156,6 +194,7 @@ export const useChat = (userId: string | null) => {
 
         const offered = data.data?.suggestions;
         setSuggestions(Array.isArray(offered) ? (offered as SlotSuggestion[]) : []);
+        setChoices(data.choices ?? []);
 
         // The server owns the active draft. A missing or inactive progress
         // snapshot must clear the previous card, including after remount.
@@ -165,12 +204,13 @@ export const useChat = (userId: string | null) => {
         );
         setPendingConfirmation(data.booking_progress?.requires_confirmation ?? false);
       } catch (err: unknown) {
+        setChoices([]);
         const errorMessage =
           err instanceof Error
             ? err.message
             : `An unknown error occurred: ${String(err)}`;
         if (isConfirmation || pendingConfirmation) {
-          const guidance = /^(yes|y|confirm|book it)$/i.test(text.trim())
+          const guidance = ("choice" in request && request.choice.type === "confirmation" && request.choice.action === "confirm") || /^(yes|y|confirm|book it)$/i.test(display.trim())
             ? t("I couldn't verify whether your booking was created. Please check your booking by phone before trying again.")
             : t("I couldn't verify your response. Please send another message to continue.");
           setPendingConfirmation(false);
@@ -186,16 +226,35 @@ export const useChat = (userId: string | null) => {
         });
       } finally {
         setIsLoading(false);
+        requestInFlight.current = false;
       }
     },
     [addMessage, locale, pendingConfirmation, sessionId, t, userId]
   );
 
+  const sendMessage = useCallback((text: string, isConfirmation = false) => {
+    if (!text.trim()) return Promise.resolve();
+    return sendRequest({ message: text }, text, isConfirmation);
+  }, [sendRequest]);
+
+  const sendChoice = useCallback((option: ChatChoiceOption) => {
+    const { type } = option;
+    const choice: ChatChoice = type === "branch" ? { type, branchId: option.branchId } :
+      type === "service" ? { type, courseId: option.courseId, duration: option.duration } :
+      type === "date" ? { type, date: option.date } :
+      type === "time" ? { type, date: option.date, startTime: option.startTime } :
+      type === "guests" ? { type, numberOfPeople: option.numberOfPeople } :
+      { type: "confirmation", action: option.action };
+    const display = option.type === "service" ? `${option.courseName} · ${option.label}` :
+      option.type === "guests" ? `${option.numberOfPeople} ${t("guests")}` : t(option.label);
+    return sendRequest({ choice }, display);
+  }, [sendRequest, t]);
+
   const chooseSuggestion = useCallback(
     (slot: SlotSuggestion) => {
-      sendMessage(t("Book {time} on {date}", { time: slot.startTime, date: slot.date }));
+      sendChoice({ type: "time", date: slot.date, startTime: slot.startTime, label: `${slot.date} · ${slot.startTime}` });
     },
-    [sendMessage, t]
+    [sendChoice]
   );
 
   const confirm = useCallback(
@@ -223,6 +282,8 @@ export const useChat = (userId: string | null) => {
     bookingProgress,
     suggestions,
     chooseSuggestion,
+    choices,
+    sendChoice,
     confirm,
     cancel,
   };

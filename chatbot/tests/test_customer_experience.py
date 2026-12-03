@@ -63,8 +63,47 @@ async def send(endpoint, message: str):
     return await endpoint.process_message(ChatRequest(message=message, session_id="s1"))
 
 
+async def choose(endpoint, **choice):
+    return await endpoint.process_message(ChatRequest(choice=choice, session_id="s1"))
+
+
 def saved(sessions):
     return ConversationState(**sessions["s1"].conversation_state)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("opening,locale", [
+    ("Tôi muốn đặt lịch massage", "vi"),
+    ("I'd like to book a massage", "en"),
+])
+async def test_mixed_choice_journey_confirms_exactly_once(opening, locale):
+    endpoint, sessions, _, create_tool = setup_journey([("17:00", 2)])
+    endpoint._rate_limiter.check = MagicMock()
+    day = (local_today() + timedelta(days=1)).isoformat()
+    first = await endpoint.process_message(ChatRequest(message=opening, session_id="s1", locale=locale))
+    assert first.phase == ConversationPhase.SEARCHING_SHOPS
+    assert any(item.type == "branch" and item.branchId == 1 for item in first.choices)
+    branch = await choose(endpoint, type="branch", branchId=1)
+    assert any(item.type == "service" and item.courseId == 1 and item.duration == 15 for item in branch.choices)
+    service = await choose(endpoint, type="service", courseId=1, duration=15)
+    assert service.booking_progress["details"]["duration"] == 15
+    await send(endpoint, day)
+    await send(endpoint, "16:00")
+    guests = await choose(endpoint, type="guests", numberOfPeople=2)
+    assert any(item.type == "time" and item.startTime.strftime("%H:%M") == "17:00" for item in guests.choices)
+    offered = await choose(endpoint, type="time", date=day, startTime="17:00")
+    assert offered.phase == ConversationPhase.COLLECTING_PHONE
+    confirm = await send(endpoint, "0901234567")
+    assert confirm.booking_progress["requires_confirmation"] is True
+    assert confirm.booking_progress["details"]["total_price"] == 3000
+    assert {item.action for item in confirm.choices} == {"confirm", "change", "cancel"}
+    create_tool.execute.assert_not_awaited()
+    booked = await choose(endpoint, type="confirmation", action="confirm")
+    assert booked.phase == ConversationPhase.BOOKING_COMPLETE
+    repeated = await choose(endpoint, type="confirmation", action="confirm")
+    assert repeated.error == "INVALID_CHOICE"
+    assert create_tool.execute.await_count == 1
+    assert saved(sessions).completed_booking.booking_code == "BK202611230001"
 
 
 async def complete_journey(endpoint):
