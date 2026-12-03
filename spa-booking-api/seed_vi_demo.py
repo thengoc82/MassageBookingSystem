@@ -10,11 +10,12 @@ Có thể chạy lại lệnh tạo dữ liệu mà không thêm bản ghi trùn
 import os
 from datetime import date, time
 
-if os.environ.get("DATABASE_URL") not in (None, "sqlite:///demo_vi.db"):
-    raise SystemExit("Tệp này chỉ tạo dữ liệu trong cơ sở dữ liệu demo_vi.db.")
-os.environ["DATABASE_URL"] = "sqlite:///demo_vi.db"
-
 from sqlalchemy import inspect
+
+if __name__ == "__main__":
+    if os.environ.get("DATABASE_URL") not in (None, "sqlite:///demo_vi.db"):
+        raise SystemExit("Tệp này chỉ tạo dữ liệu trong cơ sở dữ liệu demo_vi.db.")
+    os.environ["DATABASE_URL"] = "sqlite:///demo_vi.db"
 
 from app import create_app
 from app.extensions import db
@@ -34,6 +35,17 @@ COURSES = {
     "co_vai_gay": ("Massage cổ vai gáy", "main", [(30, 260000), (60, 460000)]),
     "ngam_chan": ("Ngâm chân thảo mộc", "addon", [(15, 90000)]),
     "dap_mat_na": ("Đắp mặt nạ thư giãn", "addon", [(15, 110000)]),
+}
+COURSE_DESCRIPTIONS = {
+    "toan_than": "Massage các vùng trên cơ thể, gồm lưng, vai, tay và chân, với lực tay có thể trao đổi theo sở thích. Phù hợp khi bạn muốn thư giãn toàn thân thay vì tập trung vào một vùng riêng.",
+    "goi_dau": "Gội và chăm sóc tóc, da đầu kết hợp thao tác massage da đầu nhẹ nhàng. Phù hợp khi bạn thích trải nghiệm thư giãn vùng đầu, khác với massage cơ thể hoặc chăm sóc da mặt.",
+    "massage_chan": "Massage tập trung vào bàn chân và cẳng chân với các thao tác xoa bóp. Phù hợp khi bạn muốn thư giãn riêng vùng chân thay vì massage toàn thân.",
+    "tinh_dau": "Massage cơ thể kết hợp tinh dầu và các thao tác xoa bóp nhẹ nhàng. Phù hợp khi bạn thích hương tinh dầu và trải nghiệm thư giãn êm dịu, khác với massage đá nóng dùng nhiệt ấm.",
+    "da_nong": "Massage cơ thể kết hợp đá ấm và các thao tác xoa bóp. Phù hợp khi bạn thích cảm giác ấm trong lúc thư giãn, khác với massage tinh dầu chú trọng hương thơm.",
+    "da_mat": "Chăm sóc da mặt với các thao tác nhẹ nhàng trên vùng mặt. Phù hợp khi bạn muốn dành thời gian thư giãn và chăm sóc riêng vùng mặt, thay vì massage cơ thể hoặc gội đầu.",
+    "co_vai_gay": "Massage tập trung vào vùng cổ, vai và gáy bằng các thao tác xoa bóp; bạn có thể trao đổi về lực tay mong muốn. Phù hợp khi bạn muốn thư giãn riêng vùng này thay vì massage toàn thân.",
+    "ngam_chan": "Dịch vụ bổ sung ngâm bàn chân trong nước thảo mộc ấm. Phù hợp khi bạn thích thư giãn với nước ấm trước hoặc cùng dịch vụ chính; khác với massage chân vì không tập trung vào xoa bóp.",
+    "dap_mat_na": "Dịch vụ bổ sung đắp mặt nạ trong thời gian thư giãn. Phù hợp khi bạn muốn thêm bước chăm sóc vùng mặt vào buổi hẹn, khác với liệu trình chăm sóc da mặt riêng.",
 }
 COMMON_COURSES = ("toan_than", "goi_dau", "massage_chan", "tinh_dau", "ngam_chan", "dap_mat_na")
 
@@ -116,6 +128,8 @@ def ensure_courses(shop, special_course):
         if course is None:
             course = Course(shop_id=shop.id, name=name, course_type=kind)
             db.session.add(course)
+        if not course.description:
+            course.description = COURSE_DESCRIPTIONS[key]
         course.set_durations([{"duration": minutes, "price": price} for minutes, price in options])
         result[key] = course
     return result

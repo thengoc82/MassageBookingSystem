@@ -1,7 +1,9 @@
 from datetime import datetime, timedelta
 
 from app.extensions import db
-from app.models import Booking, Course
+from app.models import Booking, Course, Shop
+from seed_dev import COURSE_DEFS, COURSE_DESCRIPTIONS as LEGACY_DESCRIPTIONS, SHOPS as LEGACY_SHOPS, ensure_shop
+from seed_vi_demo import COMMON_COURSES, COURSES, COURSE_DESCRIPTIONS, SHOPS, ensure_courses
 
 
 def test_public_catalog_only_returns_bookable_options(client, sample_shop):
@@ -41,6 +43,59 @@ def test_public_catalog_returns_only_authored_description(client, sample_shop):
         'courseType': 'main', 'durations': [{'duration': 60, 'price': 1000}],
         'description': 'Business-approved service description.',
     }]
+
+
+def test_vietnamese_seed_describes_every_branch_service_without_duplicate_ids(client, sample_shop):
+    assert set(COURSE_DESCRIPTIONS) == set(COURSES)
+    branches = [sample_shop]
+    for index in (1, 2):
+        branch = Shop(name=SHOPS[index]['name'], address=SHOPS[index]['address'],
+                      phone_number=SHOPS[index]['phone'], status='Open',
+                      open_time=SHOPS[index]['open'], close_time=SHOPS[index]['close'])
+        db.session.add(branch)
+        branches.append(branch)
+    db.session.flush()
+
+    original_ids = {}
+    for branch, spec in zip(branches, SHOPS):
+        ensure_courses(branch, spec['special_course'])
+    db.session.commit()
+    for branch, spec in zip(branches, SHOPS):
+        expected = {COURSES[key][0] for key in (*COMMON_COURSES, spec['special_course'])}
+        catalog = client.get(f'/api/shops/{branch.id}/courses').json['data']
+        assert {item['courseName'] for item in catalog} == expected
+        assert all(len(item['description']) > 70 for item in catalog)
+        assert all(item['description'] == COURSE_DESCRIPTIONS[next(
+            key for key, value in COURSES.items() if value[0] == item['courseName'])] for item in catalog)
+        original_ids[branch.id] = {item['courseName']: item['courseId'] for item in catalog}
+
+    first = Course.query.filter_by(id=original_ids[sample_shop.id]['Massage toàn thân']).one()
+    first.description = 'Mô tả đã được nhân viên cập nhật.'
+    db.session.commit()
+    for branch, spec in zip(branches, SHOPS):
+        ensure_courses(branch, spec['special_course'])
+    db.session.commit()
+    for branch in branches:
+        catalog = client.get(f'/api/shops/{branch.id}/courses').json['data']
+        assert {item['courseName']: item['courseId'] for item in catalog} == original_ids[branch.id]
+    assert first.description == 'Mô tả đã được nhân viên cập nhật.'
+
+
+def test_legacy_development_seed_describes_all_existing_service_names(client, app):
+    assert {definition['name'] for definition in COURSE_DEFS} == set(LEGACY_DESCRIPTIONS)
+    for spec in LEGACY_SHOPS:
+        shop = ensure_shop(spec)
+        db.session.flush()
+        catalog = client.get(f'/api/shops/{shop.id}/courses').json['data']
+        bookable_names = {item['courseName'] for item in catalog}
+        assert bookable_names == {'Full Body Massage', 'Dry Head Spa', 'Aromatherapy'}
+        courses = Course.query.filter_by(shop_id=shop.id).all()
+        assert len(courses) == len(COURSE_DEFS)
+        assert all(course.description == LEGACY_DESCRIPTIONS[course.name] for course in courses)
+        original_ids = {course.name: course.id for course in courses}
+        ensure_shop(spec)
+        db.session.flush()
+        assert {course.name: course.id for course in Course.query.filter_by(shop_id=shop.id)} == original_ids
 
 
 def test_discovered_main_and_addon_options_create_group_booking(client, sample_shop, sample_therapists):

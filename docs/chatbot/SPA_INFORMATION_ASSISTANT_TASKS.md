@@ -40,7 +40,7 @@ Commands run from the repository root unless stated otherwise:
 
 ## Remaining data and deployment limits
 
-- Business staff must author course descriptions and approve any concrete payment, late-arrival, walk-in, preparation, fee, or refund policy. Until then, the assistant explicitly says these policies are unpublished.
+- Vietnamese demo course descriptions now have seed copy; business staff should review it before production use. They must also approve any concrete payment, late-arrival, walk-in, preparation, fee, or refund policy. Until then, the assistant explicitly says these policies are unpublished.
 - Exact therapist shift calendars are not presented publicly. The chatbot reports available starts instead. A public shift policy and API contract are needed if full working schedules should be shown.
 - Addresses support location questions. Distance or nearest-branch answers require authoritative coordinates and a user location.
 - The intent matrix and FAQ holdout are small, curated local evaluations. Broader paraphrase and production traffic measurement should precede a general accuracy or latency claim.
@@ -53,6 +53,28 @@ Commands run from the repository root unless stated otherwise:
 | **IA-07 — Branch paraphrases and context** | Vietnamese and English branch synonyms route to the same inquiry. Listed service names and recommendation results can be selected on later turns. An optional LLM classifier handles otherwise unknown read-only inquiries when configured; its result is restricted to inquiry intents. | [x] Verified with endpoint and classifier tests; no live LLM accuracy claim. |
 | **IA-08 — Grounded suggestions and fallback** | Suggestions use only the active branch's public catalog, matching preferences against published names and descriptions. Missing descriptions are disclosed, medical claims are excluded, and ambiguous preferences trigger a clarification. An explicit “book it” after a single suggestion rechecks the branch and service through the existing booking flow; ambiguous service choices are clarified. Unknown requests receive a context-specific question while preserving the booking draft. | [x] Verified with branch, missing-description, medical-claim, recommendation-to-booking, and booking-state tests. |
 
-**Data audit:** The local `spa-booking-api/instance/demo_vi.db` has **21 courses across 3 branches (7 each), with 0 authored course descriptions** as checked through a read-only SQLite connection. The public `/shops/<shop_id>/courses` API exposes `description` only when authored; the admin course API accepts it. Business staff need to author and review concise Vietnamese descriptions for each offered course, including style, body area, pressure, and materials where true, before preference-based suggestions can be consistently useful. No descriptions or therapeutic benefits were generated or inserted by this change. Until descriptions exist, the assistant can match an explicit service name and will clarify unsupported comfort preferences.
+**Data audit before IA-09:** The local `spa-booking-api/instance/demo_vi.db` had **21 courses across 3 branches (7 each), with 0 authored course descriptions**. The public `/shops/<shop_id>/courses` API exposed `description` only when authored; the admin course API accepted it. Until descriptions existed, the assistant could match an explicit service name and clarify unsupported comfort preferences.
 
 **Verification:** `venv/bin/python -m pytest -q chatbot/tests --disable-warnings -p no:cacheprovider` from the repository root — **476 passed**; `PYTHONPATH=.. ../venv/bin/python -m pytest -q tests/test_service_discovery.py tests/test_chatbot_booking_contract.py --disable-warnings -p no:cacheprovider` from `spa-booking-api` — **12 passed, 2 skipped**; `npm test -- --runInBand components/chatbot/__tests__/ChatMessage.test.tsx` — **3 passed**; `./node_modules/.bin/tsc --noEmit` — **passed**. A direct `react-markdown` + `remark-gfm` server render confirmed that the emitted pricing format produces a `<table>`. Frontend commands ran from `spa-booking-frontend`. Tests use the branch-specific in-memory catalog in `test_information_assistant.py`, including missing-description and unsafe-description variants. The semantic fallback is tested with a mocked classifier; its live model accuracy and latency remain unmeasured.
+
+## IA-09 — Service descriptions and contextual recommendations (2026-12-02)
+
+| Task | Result | Status |
+| --- | --- | --- |
+| Audit data and API | Existing nullable `courses.description` and public Flask endpoint are the source of truth. RAG is not involved in service recommendations. The demo database had 21 blank descriptions; the older development database had five courses at one branch and needed the existing migration. | [x] |
+| Populate seed data | Added Vietnamese copy for all nine demo service names and all five legacy development service names. Seeds fill missing descriptions and preserve edited copy and service IDs. Migrated and seeded local databases: demo **21/21** described across three branches; development **10/10** described across two branches. | [x] |
+| Recommendation behavior | Match customer preferences against branch catalog names and descriptions, prefer a full-body service for broad relaxation, narrow massage requests to massage services, retain the request when asking for a branch, and advise professional care for persistent or severe pain. Recommendations remain read-only and include Flask duration and price options. | [x] |
+| Contract and tests | Added optional `description` to the chatbot JSON schema. Added seed, API, six bilingual recommendation example, branch follow-up, and severe-pain tests. | [x] `chatbot/tests`: **492 passed**; API `tests`: **140 passed, 9 skipped**. |
+
+The Vietnamese copy is conservative demo content and needs business review before being presented as approved production catalog text. No new schema migration was needed for this task; the existing `20261202_course_descriptions` migration was applied to the local development database.
+
+## IA-10 — Multi-turn inquiry context (2026-12-03)
+
+| Task | Result | Status |
+| --- | --- | --- |
+| Reproduce | Endpoint regressions caught the lost leg preference after “Đề xuất dịch vụ”, the misrouted “Bến Thành” reply, and the missed “Mở cửa mấy giờ?” intent. | [x] |
+| Pending inquiry state | `InformationContext` now stores a pending read intent, missing shop slot, original question, last requested detail, and the earlier recommendation need. Selecting a branch resumes that read intent; a new booking or unrelated read intent clears the pending clarification. | [x] |
+| Branch and language context | Unique short branch names such as “Bến Thành” resolve against the current Flask shop list. The selected shop remains in information state for hours, address, services, prices, pronouns, and branch changes. Short answers inherit the session language; explicit English or Vietnamese questions can switch it. | [x] |
+| Persistence and booking safety | Tests cover the reported conversations, short branch replies, pending hours and prices, language changes, unrelated requests, a Redis JSON save and restore across endpoint instances, and an active booking draft remaining unchanged by information questions. | [x] Chatbot suite: **501 passed** after final verification. |
+
+Read-only information requests are handled by `ChatEndpoint` and `InformationAssistant` before the booking planner or write orchestrator. The planner and orchestrator required no change; the defect was in inquiry classification and state resolution at that boundary.

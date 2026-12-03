@@ -683,6 +683,11 @@ class ChatEndpoint:
                 classified = self._classify_intent(message)
                 info_intent = classify_information(message, state)
                 info_ctx = state.information_context
+                if (classified.intent == IntentType.BOOK_MASSAGE
+                        or (info_intent and info_ctx.pending_intent and info_intent != info_ctx.pending_intent)):
+                    info_ctx.pending_intent = info_ctx.pending_slot = info_ctx.pending_message = None
+                    if classified.intent == IntentType.BOOK_MASSAGE:
+                        info_ctx.recommendation_request = None
                 selected_inquiry_course = next(
                     (name for name in info_ctx.last_names if info_ctx.awaiting_booking_course
                      and unaccent(request.message).strip(" .!?") == unaccent(name)), None,
@@ -743,7 +748,7 @@ class ChatEndpoint:
                 elif info_intent and info_intent not in {IntentType.POLICY_FAQ, IntentType.GENERAL_FAQ}:
                     try:
                         assert self._tool_registry is not None
-                        inquiry = await InformationAssistant(self._tool_registry).answer(info_intent, message, state)
+                        inquiry = await InformationAssistant(self._tool_registry, locale=locale).answer(info_intent, message, state)
                         msg = inquiry.message + self._booking_resume_prompt(state)
                         conversation.add_message("assistant", msg)
                         response = IntentResponse(inquiry.success, msg, state, conversation, data=inquiry.data)

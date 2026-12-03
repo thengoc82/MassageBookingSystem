@@ -9,7 +9,7 @@ from chatbot.app.chat_endpoint import ChatEndpoint, ChatRequest
 from chatbot.conversation.booking_details import local_today
 from chatbot.conversation.inquiries import classify_information
 from chatbot.conversation.intent_extractor import IntentExtractor
-from chatbot.conversation.state import ConversationState
+from chatbot.conversation.state import ConversationPhase, ConversationState
 from chatbot.models.conversation import Conversation
 from chatbot.models import (
     CourseInfo, CourseDuration, FAQCitation, FAQItem, FAQSearchResponse,
@@ -321,6 +321,199 @@ async def test_branch_list_selection_and_followup_preserve_information_context()
     assert session.conversation_state["information_context"]["shop_id"] == 1
 
 
+def vietnamese_endpoint():
+    endpoint, session, tools = endpoint_with_catalog()
+    tools['searchShops'].execute.return_value.data = [
+        ShopInfo(shopId=1, shopName='An Nhiên - Bến Thành', address='123 Nguyễn Huệ',
+                 phoneNumber='100', status='Open', openTime=time(9), closeTime=time(21)),
+        ShopInfo(shopId=2, shopName='An Nhiên - Thảo Điền', address='45 Xuân Thủy',
+                 phoneNumber='200', status='Open', openTime=time(10), closeTime=time(22)),
+    ]
+    tools['searchCourses'].execute.return_value.data = [
+        CourseInfo(courseId=10, courseName='Massage chân', courseType='main',
+                   description='Massage bàn chân và cẳng chân để thư giãn vùng chân.',
+                   durations=[CourseDuration(duration=30, price=240000)]),
+    ]
+    return endpoint, session, tools
+
+
+@pytest.mark.asyncio
+async def test_pending_leg_recommendation_continues_after_vietnamese_branch_selection():
+    endpoint, session, tools = vietnamese_endpoint()
+    first = await ask(endpoint, 'Tôi bị mỏi chân.')
+    assert 'chi nhánh nào' in first.message
+    second = await ask(endpoint, 'An Nhiên - Bến Thành.')
+    assert 'Massage chân' in second.message
+    again = await ask(endpoint, 'Đề xuất dịch vụ.')
+    assert 'Massage chân' in again.message
+    hours = await ask(endpoint, 'Mở cửa mấy giờ?')
+    assert '09:00' in hours.message and '21:00' in hours.message
+    assert tools['searchCourses'].execute.call_args.args[0].shopId == 1
+    assert session.conversation_state['booking_context']['shop_id'] is None
+    assert session.conversation_state['booking_context']['course_id'] is None
+
+
+@pytest.mark.asyncio
+async def test_abbreviated_branch_answer_continues_pending_recommendation():
+    endpoint, session, tools = vietnamese_endpoint()
+    await ask(endpoint, 'Tôi bị mỏi chân.')
+    answer = await ask(endpoint, 'Bến Thành.')
+    assert 'Massage chân' in answer.message
+    assert session.conversation_state['information_context']['shop_id'] == 1
+    assert tools['searchCourses'].execute.call_args.args[0].shopId == 1
+
+
+@pytest.mark.asyncio
+async def test_selected_branch_answers_short_hours_question():
+    endpoint, session, _ = vietnamese_endpoint()
+    state = ConversationState()
+    state.information_context.shop_id = 1
+    state.information_context.shop_name = 'An Nhiên - Bến Thành'
+    session.conversation_state = state.model_dump()
+    answer = await ask(endpoint, 'Mở cửa mấy giờ?')
+    assert '09:00' in answer.message and '21:00' in answer.message
+    assert 'Thảo Điền' not in answer.message
+
+
+@pytest.mark.asyncio
+async def test_branch_context_answers_details_and_changes_branch_without_booking():
+    endpoint, session, tools = vietnamese_endpoint()
+    await ask(endpoint, 'Có những chi nhánh nào?')
+    selected = await ask(endpoint, 'Bến Thành.')
+    assert '123 Nguyễn Huệ' in selected.message
+    assert 'mở cửa' in selected.message
+    for question, expected in (
+        ('Giờ mở cửa.', '09:00'),
+        ('Địa chỉ ở đâu?', '123 Nguyễn Huệ'),
+        ('Có dịch vụ gì?', 'Massage chân'),
+        ('Giá bao nhiêu?', '240,000 VND'),
+        ('Cơ sở đó mở cửa khi nào?', '09:00'),
+    ):
+        answer = await ask(endpoint, question)
+        assert expected in answer.message, (question, answer.message)
+        assert 'Thảo Điền' not in answer.message
+    changed = await ask(endpoint, 'Còn chi nhánh Thảo Điền?')
+    assert '45 Xuân Thủy' in changed.message
+    hours = await ask(endpoint, 'Mở cửa mấy giờ?')
+    assert '10:00' in hours.message and '22:00' in hours.message
+    assert session.conversation_state['information_context']['shop_id'] == 2
+    assert session.conversation_state['booking_context']['shop_id'] is None
+    assert session.conversation_state['pending_action'] is None
+    assert 'createBooking' not in [call.args[0] for call in endpoint._tool_registry.get.call_args_list]
+
+
+@pytest.mark.asyncio
+async def test_pending_hours_and_prices_resume_after_abbreviated_branch_answer():
+    endpoint, session, _ = vietnamese_endpoint()
+    question = await ask(endpoint, 'Mở cửa mấy giờ?')
+    assert 'chi nhánh nào' in question.message
+    selected = await ask(endpoint, 'Bến Thành.')
+    assert '09:00' in selected.message and 'Thảo Điền' not in selected.message
+    state = ConversationState()
+    session.conversation_state = state.model_dump()
+    price_question = await ask(endpoint, 'Giá dịch vụ bao nhiêu?')
+    assert 'chi nhánh nào' in price_question.message
+    prices = await ask(endpoint, 'Bến Thành.')
+    assert '240,000 VND' in prices.message
+
+
+@pytest.mark.asyncio
+async def test_language_switch_and_unrelated_request_clear_pending_inquiry():
+    endpoint, session, _ = vietnamese_endpoint()
+    await ask(endpoint, 'Tôi bị mỏi chân.')
+    unrelated = await ask(endpoint, 'Có những chi nhánh nào?')
+    assert 'Bến Thành' in unrelated.message and 'Thảo Điền' in unrelated.message
+    assert session.conversation_state['information_context']['pending_intent'] is None
+    await ask(endpoint, 'Bến Thành.')
+    english = await ask(endpoint, 'What are its opening hours?')
+    assert 'open 09:00' in english.message and 'mở cửa' not in english.message
+    vietnamese = await ask(endpoint, 'Địa chỉ ở đâu?')
+    assert '123 Nguyễn Huệ' in vietnamese.message
+    assert session.context['locale'] == 'vi'
+
+
+@pytest.mark.asyncio
+async def test_explicit_booking_replaces_pending_information_intent_without_writing():
+    endpoint, session, tools = vietnamese_endpoint()
+    await ask(endpoint, 'Tôi bị mỏi chân.')
+    booking = await ask(endpoint, 'Tôi muốn đặt lịch massage.')
+    assert booking.phase == 'searching_shops'
+    assert session.conversation_state['information_context']['pending_intent'] is None
+    assert session.conversation_state['information_context']['recommendation_request'] is None
+    assert session.conversation_state['pending_action'] is None
+    assert 'createBooking' not in [call.args[0] for call in endpoint._tool_registry.get.call_args_list]
+
+
+@pytest.mark.asyncio
+async def test_pending_recommendation_and_branch_survive_redis_session_restore():
+    class FakeLock:
+        async def acquire(self):
+            return True
+
+        async def release(self):
+            return None
+
+    class FakeRedis:
+        def __init__(self):
+            self.values = {}
+
+        def lock(self, *args, **kwargs):
+            return FakeLock()
+
+        async def get(self, key):
+            return self.values.get(key)
+
+        async def setex(self, key, ttl, value):
+            self.values[key] = value
+
+        async def delete(self, key):
+            self.values.pop(key, None)
+
+    endpoint, _, tools = vietnamese_endpoint()
+    redis = FakeRedis()
+    store = RedisSessionStore()
+    store._get_redis = AsyncMock(return_value=redis)
+    endpoint._session_store = store
+    first = await ask(endpoint, 'Tôi bị mỏi chân.')
+    assert 'chi nhánh nào' in first.message
+    saved = redis.values['chatbot:session:inquiry-test']
+    assert 'recommendation_request' in saved and 'pending_intent' in saved
+
+    reopened = ChatEndpoint(session_store=store, tool_registry=endpoint._tool_registry)
+    reopened._initialized = True
+    suggestion = await ask(reopened, 'Bến Thành.')
+    assert 'Massage chân' in suggestion.message
+    reopened_again = ChatEndpoint(session_store=store, tool_registry=endpoint._tool_registry)
+    reopened_again._initialized = True
+    hours = await ask(reopened_again, 'Giờ mở cửa.')
+    assert '09:00' in hours.message
+    restored = await store.get_session('inquiry-test')
+    assert restored.conversation_state['information_context']['shop_id'] == 1
+    assert restored.conversation_state['booking_context']['shop_id'] is None
+    assert tools['searchCourses'].execute.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_information_followups_preserve_active_booking_draft():
+    endpoint, session, _ = vietnamese_endpoint()
+    state = ConversationState()
+    state.phase = ConversationPhase.COLLECTING_INFO
+    state.booking_context.shop_id = 2
+    state.booking_context.shop_name = 'An Nhiên - Thảo Điền'
+    state.booking_context.course_id = 20
+    state.booking_context.course_name = 'Massage toàn thân'
+    state.booking_context.date = '2026-12-10'
+    state.information_context.shop_id = 1
+    state.information_context.shop_name = 'An Nhiên - Bến Thành'
+    session.conversation_state = state.model_dump()
+    original_booking = session.conversation_state['booking_context'].copy()
+    answer = await ask(endpoint, 'Mở cửa mấy giờ?')
+    assert '09:00' in answer.message
+    assert session.conversation_state['booking_context'] == original_booking
+    assert session.conversation_state['pending_action'] is None
+    assert 'createBooking' not in [call.args[0] for call in endpoint._tool_registry.get.call_args_list]
+
+
 @pytest.mark.asyncio
 async def test_recommendation_and_missing_description_preserve_booking():
     endpoint, session, tools = endpoint_with_catalog()
@@ -404,6 +597,68 @@ def test_comfort_statement_and_english_preference_route_to_recommendation():
     assert classify_information("Chân tôi thường xuyên mỏi.", state) == IntentType.COURSE_RECOMMENDATION
     assert classify_information("I want a gentle massage", state) == IntentType.COURSE_RECOMMENDATION
     assert classify_information("Tôi muốn massage đá nóng giá bao nhiêu?", state) == IntentType.COURSE_INQUIRY
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('message', 'expected'), [
+    ('Tôi bị mỏi lưng, nên chọn dịch vụ nào?', 'Massage toàn thân'),
+    ('Tôi muốn thư giãn sau một ngày làm việc.', 'Massage toàn thân'),
+    ('Tôi muốn massage nhẹ nhàng.', 'Massage tinh dầu'),
+    ('Dịch vụ nào phù hợp nếu tôi muốn thư giãn toàn thân?', 'Massage toàn thân'),
+    ('What massage would you recommend if I want to relax?', 'Massage toàn thân'),
+    ('Which service is suitable for someone who prefers a gentle massage?', 'Massage tinh dầu'),
+])
+async def test_catalog_backed_recommendation_examples_are_read_only(message, expected):
+    endpoint, session, tools = endpoint_with_catalog()
+    courses = [
+        CourseInfo(courseId=101, courseName='Massage toàn thân', courseType='main',
+                   description='Massage các vùng trên cơ thể, gồm lưng và chân. Phù hợp khi muốn thư giãn toàn thân.',
+                   durations=[CourseDuration(duration=60, price=500000)]),
+        CourseInfo(courseId=102, courseName='Massage tinh dầu', courseType='main',
+                   description='Massage cơ thể với tinh dầu, thao tác nhẹ nhàng để thư giãn.',
+                   durations=[CourseDuration(duration=60, price=550000)]),
+        CourseInfo(courseId=103, courseName='Chăm sóc da mặt', courseType='main',
+                   description='Chăm sóc vùng mặt nhẹ nhàng để thư giãn.',
+                   durations=[CourseDuration(duration=45, price=390000)]),
+    ]
+    tools['searchCourses'].execute.return_value.data = courses
+    session.conversation_state = ConversationState().model_dump()
+    session.conversation_state['information_context']['shop_id'] = 1
+    answer = await ask(endpoint, message)
+    assert expected in answer.message
+    expected_price = '500,000 VND' if expected == 'Massage toàn thân' else '550,000 VND'
+    assert expected_price in answer.message
+    assert len(answer.data) <= 2
+    assert session.conversation_state['booking_context']['course_id'] is None
+    assert session.conversation_state['pending_action'] is None
+    assert 'createBooking' not in [call.args[0] for call in endpoint._tool_registry.get.call_args_list]
+
+
+@pytest.mark.asyncio
+async def test_severe_pain_recommendation_advises_healthcare_without_booking():
+    endpoint, session, tools = endpoint_with_catalog()
+    session.conversation_state = ConversationState().model_dump()
+    session.conversation_state['information_context']['shop_id'] = 1
+    answer = await ask(endpoint, 'I have persistent severe back pain. What massage would you recommend?')
+    assert 'qualified healthcare professional' in answer.message
+    assert 'Full Body Massage' not in answer.message
+    assert session.conversation_state['booking_context']['course_id'] is None
+    assert tools['searchCourses'].execute.await_count == 0
+
+
+@pytest.mark.asyncio
+async def test_recommendation_waits_for_branch_and_uses_original_preference():
+    endpoint, session, tools = endpoint_with_catalog()
+    tools['searchCourses'].execute.return_value.data[0].description = 'Gentle full body massage for relaxation.'
+    first = await ask(endpoint, 'I want a gentle massage. What would you recommend?')
+    assert 'Which branch' in first.message
+    assert tools['searchCourses'].execute.await_count == 0
+    second = await ask(endpoint, 'Shinjuku Store')
+    assert 'Full Body Massage' in second.message
+    assert 'Gentle full body massage' in second.message
+    assert tools['searchCourses'].execute.call_args.args[0].shopId == 1
+    assert session.conversation_state['booking_context']['shop_id'] is None
+    assert session.conversation_state['booking_context']['course_id'] is None
 
 
 @pytest.mark.asyncio

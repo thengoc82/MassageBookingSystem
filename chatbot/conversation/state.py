@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from chatbot.models.intent import IntentType
+
 
 class ConversationPhase(str, Enum):
     """Conversation phases for deterministic flow."""
@@ -89,6 +91,11 @@ class InformationContext(BaseModel):
     course_id: int | None = None
     course_name: str | None = None
     awaiting_booking_course: bool = False
+    recommendation_request: str | None = None
+    pending_intent: IntentType | None = None
+    pending_slot: Literal["shop"] | None = None
+    pending_message: str | None = None
+    last_requested_information: Literal["hours", "address", "services", "prices"] | None = None
     therapist_id: int | None = None
     date: str | None = None
     faq_topic: str | None = None

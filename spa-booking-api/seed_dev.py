@@ -35,6 +35,14 @@ COURSE_DEFS = [
     {'name': 'Foot Reflexology', 'type': 'addon', 'durations': [{'duration': 0, 'price': 2000}]},
 ]
 
+COURSE_DESCRIPTIONS = {
+    'Full Body Massage': 'Massage các vùng trên cơ thể, gồm lưng, vai, tay và chân, với lực tay có thể trao đổi theo sở thích. Phù hợp khi bạn muốn thư giãn toàn thân thay vì tập trung vào một vùng riêng.',
+    'Dry Head Spa': 'Chăm sóc và massage vùng đầu, da đầu bằng các thao tác khô, không gội tóc. Phù hợp khi bạn thích thư giãn vùng đầu thay vì massage toàn thân.',
+    'Aromatherapy': 'Massage kết hợp tinh dầu thơm và các thao tác xoa bóp nhẹ nhàng. Phù hợp khi bạn thích hương tinh dầu và trải nghiệm thư giãn êm dịu, khác với massage đầu khô.',
+    'Premium Mattress': 'Dịch vụ bổ sung dùng đệm cao cấp trong buổi massage. Phù hợp khi bạn muốn thay đổi bề mặt nằm cho thoải mái hơn; đây không phải liệu trình massage riêng.',
+    'Foot Reflexology': 'Dịch vụ bổ sung tập trung vào bàn chân với các thao tác ấn và xoa bóp. Phù hợp khi bạn thích thư giãn vùng chân bên cạnh dịch vụ chính, khác với massage toàn thân.',
+}
+
 # name -> profile. shop_index picks the SHOPS entry the therapist belongs to.
 THERAPISTS = [
     {'name': 'Tanaka Yuki', 'gender': 'Female', 'shop_index': 0, 'username': 'tanaka', 'code': 'NV001', 'phone': '0901000001',
@@ -79,11 +87,17 @@ def ensure_shop(spec):
         if bed_name not in existing_beds:
             db.session.add(Bed(shop_id=shop.id, name=bed_name))
 
-    if Course.query.filter_by(shop_id=shop.id).count() == 0:
+    existing_courses = {course.name: course for course in Course.query.filter_by(shop_id=shop.id).all()}
+    if not existing_courses:
         for cd in COURSE_DEFS:
-            course = Course(shop_id=shop.id, name=cd['name'], course_type=cd['type'])
+            course = Course(shop_id=shop.id, name=cd['name'], course_type=cd['type'],
+                            description=COURSE_DESCRIPTIONS[cd['name']])
             course.set_durations(cd['durations'])
             db.session.add(course)
+    else:
+        for name, course in existing_courses.items():
+            if name in COURSE_DESCRIPTIONS and not course.description:
+                course.description = COURSE_DESCRIPTIONS[name]
     return shop
 
 
@@ -118,24 +132,29 @@ def ensure_therapist(spec, shop):
     return therapist, created
 
 
-app = create_app()
-with app.app_context():
-    shops = [ensure_shop(spec) for spec in SHOPS]
-    db.session.flush()
+def main():
+    app = create_app()
+    with app.app_context():
+        shops = [ensure_shop(spec) for spec in SHOPS]
+        db.session.flush()
 
-    created_therapists = []
-    for spec in THERAPISTS:
-        therapist, created = ensure_therapist(spec, shops[spec['shop_index']])
-        if created:
-            created_therapists.append(therapist)
+        created_therapists = []
+        for spec in THERAPISTS:
+            therapist, created = ensure_therapist(spec, shops[spec['shop_index']])
+            if created:
+                created_therapists.append(therapist)
 
-    if not User.query.filter_by(username='admin').first():
-        admin = User(username='admin', role='admin')
-        admin.set_password('admin123')
-        db.session.add(admin)
-        print('Admin: admin / admin123')
+        if not User.query.filter_by(username='admin').first():
+            admin = User(username='admin', role='admin')
+            admin.set_password('admin123')
+            db.session.add(admin)
+            print('Admin: admin / admin123')
 
-    db.session.commit()
-    print(f'Seed ensured: {len(shops)} shops, {Bed.query.count()} beds, {Therapist.query.count()} therapists')
-    for therapist in created_therapists:
-        print(f'Therapist {therapist.name}: {therapist.username} / {therapist.username}123')
+        db.session.commit()
+        print(f'Seed ensured: {len(shops)} shops, {Bed.query.count()} beds, {Therapist.query.count()} therapists')
+        for therapist in created_therapists:
+            print(f'Therapist {therapist.name}: {therapist.username} / {therapist.username}123')
+
+
+if __name__ == '__main__':
+    main()
