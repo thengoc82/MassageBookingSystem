@@ -58,6 +58,14 @@ def test_request_has_exactly_one_typed_answer():
         ChatRequest(session_id="s", choice={"type": "service", "courseId": 7, "duration": -1})
 
 
+def test_service_card_description_uses_catalog_first_sentence():
+    state = ConversationState(phase=ConversationPhase.SEARCHING_COURSES,
+        last_tool_result=SearchCoursesResponse(success=True, data=[course().model_copy(update={
+            "description": "Massage các vùng trên cơ thể. Phù hợp khi muốn thư giãn toàn thân."
+        })], message="ok").model_dump(mode="json"))
+    assert choices_for_state(state)[0].description == "Massage các vùng trên cơ thể."
+
+
 @pytest.mark.asyncio
 async def test_branch_then_service_choice_uses_saved_ids_and_published_price():
     state = ConversationState(phase=ConversationPhase.SEARCHING_SHOPS,
@@ -72,6 +80,87 @@ async def test_branch_then_service_choice_uses_saved_ids_and_published_price():
     assert saved.booking_context.shop_id == 12
     assert saved.booking_context.selected_course_options[0]["price"] == 500000
     assert saved.booking_context.duration == 60
+
+
+@pytest.mark.asyncio
+async def test_text_and_typed_branch_service_selection_save_the_same_draft():
+    initial = ConversationState(phase=ConversationPhase.SEARCHING_SHOPS,
+        last_tool_result=SearchShopsResponse(success=True, data=[shop()], message="ok").model_dump(mode="json"))
+    typed, typed_session = endpoint_with_state(initial)
+    text, text_session = endpoint_with_state(initial)
+    for endpoint, branch_answer, service_answer in (
+        (typed, BranchChoice(type="branch", branchId=12), ServiceChoice(type="service", courseId=7, duration=60)),
+        (text, "Quận 1 Spa", "Massage toàn thân 60 min"),
+    ):
+        await endpoint.process_message(ChatRequest(session_id="choice-test", **(
+            {"choice": branch_answer} if isinstance(branch_answer, BranchChoice) else {"message": branch_answer})))
+        await endpoint.process_message(ChatRequest(session_id="choice-test", **(
+            {"choice": service_answer} if isinstance(service_answer, ServiceChoice) else {"message": service_answer})))
+    typed_ctx = ConversationState.model_validate(typed_session.conversation_state).booking_context
+    text_ctx = ConversationState.model_validate(text_session.conversation_state).booking_context
+    assert (typed_ctx.shop_id, typed_ctx.course_id, typed_ctx.duration, typed_ctx.primary_price) == (
+        text_ctx.shop_id, text_ctx.course_id, text_ctx.duration, text_ctx.primary_price)
+
+
+@pytest.mark.asyncio
+async def test_selection_prompts_and_text_fallback_when_choices_unavailable(monkeypatch):
+    from chatbot.app import chat_endpoint
+    state = ConversationState()
+    endpoint, session = endpoint_with_state(state)
+    normal = await endpoint.process_message(ChatRequest(session_id="choice-test", message="Tôi muốn đặt lịch massage", locale="vi"))
+    assert normal.message == "Bạn muốn đặt lịch tại chi nhánh nào?"
+    assert normal.choices[0].label == shop().shopName
+    monkeypatch.setattr(chat_endpoint, "choices_for_state", lambda _state: [])
+    fallback = await endpoint.process_message(ChatRequest(session_id="choice-test", message="retry", locale="vi"))
+    assert shop().shopName in fallback.message
+    assert "12 Lê Lợi" not in fallback.message and "id:" not in fallback.message
+    assert fallback.choices == []
+    monkeypatch.undo()
+    selected = await endpoint.process_message(ChatRequest(session_id="choice-test", message=shop().shopName, locale="vi"))
+    assert selected.message == "Bạn muốn chọn dịch vụ nào? Hãy chọn một dịch vụ chính bên dưới nhé!"
+    monkeypatch.setattr(chat_endpoint, "choices_for_state", lambda _state: [])
+    services = await endpoint.process_message(ChatRequest(session_id="choice-test", message="retry", locale="vi"))
+    assert "Massage toàn thân" in services.message
+    assert "30 phút — 300,000đ" in services.message
+    assert "60 phút — 500,000đ" in services.message
+
+
+@pytest.mark.asyncio
+async def test_change_selected_branch_and_service_reopens_validated_cards():
+    second = shop().model_copy(update={"shopId": 13, "shopName": "Quận 2 Spa"})
+    state = ConversationState(phase=ConversationPhase.COLLECTING_INFO)
+    state.booking_context.shop_id, state.booking_context.shop_name = 12, shop().shopName
+    state.booking_context.course_id, state.booking_context.course_name = 7, course().courseName
+    state.booking_context.duration = 60
+    endpoint, session = endpoint_with_state(state, shops=[shop(), second])
+    change = await endpoint.process_message(ChatRequest(session_id="choice-test", message="change branch"))
+    assert change.phase == ConversationPhase.SEARCHING_SHOPS
+    assert {item.branchId for item in change.choices} == {12, 13}
+    chosen = await endpoint.process_message(ChatRequest(session_id="choice-test", choice=BranchChoice(type="branch", branchId=13)))
+    assert chosen.phase == ConversationPhase.COLLECTING_INFO
+    saved = ConversationState.model_validate(session.conversation_state)
+    assert saved.booking_context.shop_id == 13 and saved.booking_context.course_id == 7
+    assert chosen.booking_progress["details"]["shop"] == second.shopName
+    change_service = await endpoint.process_message(ChatRequest(session_id="choice-test", message="change service"))
+    assert change_service.phase == ConversationPhase.SEARCHING_COURSES
+    assert any(item.type == "service" for item in change_service.choices)
+    selected = await endpoint.process_message(ChatRequest(session_id="choice-test", choice=ServiceChoice(type="service", courseId=7, duration=30)))
+    assert selected.booking_progress["details"]["service"] == course().courseName
+    assert selected.booking_progress["details"]["duration"] == 30
+
+
+@pytest.mark.asyncio
+async def test_reselecting_the_same_branch_returns_to_the_saved_booking_step():
+    state = ConversationState(phase=ConversationPhase.COLLECTING_INFO)
+    state.booking_context.shop_id, state.booking_context.shop_name = 12, shop().shopName
+    state.booking_context.course_id, state.booking_context.course_name = 7, course().courseName
+    state.booking_context.duration = 60
+    endpoint, session = endpoint_with_state(state)
+    await endpoint.process_message(ChatRequest(session_id="choice-test", message="change branch"))
+    answer = await endpoint.process_message(ChatRequest(session_id="choice-test", choice=BranchChoice(type="branch", branchId=12)))
+    saved = ConversationState.model_validate(session.conversation_state)
+    assert answer.success and answer.phase == ConversationPhase.COLLECTING_INFO
+    assert saved.booking_context.shop_id == 12 and saved.booking_context.course_id == 7
 
 
 @pytest.mark.asyncio
@@ -107,6 +196,34 @@ async def test_price_change_refreshes_choice_without_silent_repricing():
     accepted = await endpoint.process_message(ChatRequest(session_id="choice-test", choice=ServiceChoice(type="service", courseId=7, duration=60)))
     assert accepted.success
     assert ConversationState.model_validate(session.conversation_state).booking_context.selected_course_options[0]["price"] == 550000
+
+
+@pytest.mark.asyncio
+async def test_service_name_rechecks_current_catalog_price():
+    state = ConversationState(phase=ConversationPhase.SEARCHING_COURSES,
+        last_tool_result=SearchCoursesResponse(success=True, data=[course()], message="ok").model_dump(mode="json"))
+    state.booking_context.shop_id = 12
+    updated = CourseInfo.model_validate({**course().model_dump(), "durations": [{"duration": 60, "price": 550000}]})
+    endpoint, session = endpoint_with_state(state, courses=[updated])
+    answer = await endpoint.process_message(ChatRequest(session_id="choice-test", message="Massage toàn thân 60 min"))
+    assert answer.success
+    saved = ConversationState.model_validate(session.conversation_state)
+    assert saved.booking_context.selected_course_options[0]["price"] == 550000
+
+
+@pytest.mark.asyncio
+async def test_vietnamese_service_request_selects_the_matching_card():
+    state = ConversationState(phase=ConversationPhase.SEARCHING_COURSES,
+        last_tool_result=SearchCoursesResponse(success=True, data=[course(), CourseInfo(
+            courseId=8, courseName="Massage chân", courseType="main", status="Active",
+            durations=[{"duration": 30, "price": 240000}])], message="ok").model_dump(mode="json"))
+    state.booking_context.shop_id = 12
+    endpoint, session = endpoint_with_state(state, courses=[course(), CourseInfo(
+        courseId=8, courseName="Massage chân", courseType="main", status="Active",
+        durations=[{"duration": 30, "price": 240000}])])
+    answer = await endpoint.process_message(ChatRequest(session_id="choice-test", message="Tôi muốn massage chân"))
+    assert answer.success and answer.phase == ConversationPhase.COLLECTING_INFO
+    assert ConversationState.model_validate(session.conversation_state).booking_context.course_id == 8
 
 
 @pytest.mark.asyncio

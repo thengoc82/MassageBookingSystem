@@ -31,6 +31,7 @@ An optional UUID attached to one confirmed booking creation attempt. Replaying t
 
 **Interactive chat choice**
 A short-lived answer to the chatbot's current question, identified by existing Shop or Course IDs, a date and start time, guest count, or a final confirmation action. Choices are validated against the saved conversation step and fresh Flask data before changing the unfinished booking draft. They do not reserve capacity or create a Booking; only explicit final confirmation can submit the pending create operation.
+The booking chat displays branch and main-service choices as cards while the assistant asks a short selection question. Service cards use Flask's authored description and current duration-price pairs. If cards are unavailable after catalog data was retrieved, the reply lists the available names and service options in text. General catalog questions remain read-only and include main services, add-ons, durations, and prices. The progress display marks the active step and shows selected draft details; changing a branch or service there reopens the same saved conversation choice flow.
 
 **Shift** (full name: Therapist Shift)
 A recurring weekly time block when a Therapist is scheduled to work (e.g., "Monday 08:00-17:00"). A Therapist can have multiple Shifts across the week.

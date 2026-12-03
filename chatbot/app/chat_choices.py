@@ -11,6 +11,13 @@ from chatbot.conversation.booking_details import local_today
 from chatbot.models import SearchCoursesResponse, SearchShopsResponse, SearchAvailableSlotsResponse
 
 
+def short_description(description: str | None) -> str | None:
+    """Use the first authored catalog sentence on a compact service card."""
+    if not description:
+        return None
+    return description.strip().split(". ", 1)[0].rstrip(".") + "."
+
+
 class _Choice(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -98,7 +105,7 @@ def choices_for_state(state: ConversationState) -> list[ChatChoiceOption]:
         if shops and shops.success:
             result.extend(ChatChoiceOption(
                 type="branch", label=shop.shopName, branchId=shop.shopId,
-                address=shop.address, openTime=shop.openTime.strftime("%H:%M"),
+                openTime=shop.openTime.strftime("%H:%M"),
                 closeTime=shop.closeTime.strftime("%H:%M"),
                 selected=ctx.shop_id == shop.shopId,
             ) for shop in shops.data if shop.status.casefold() not in {"closed", "inactive"})
@@ -118,7 +125,7 @@ def choices_for_state(state: ConversationState) -> list[ChatChoiceOption]:
                     result.append(ChatChoiceOption(
                         type="service", label=f"{option.duration} min · {option.price:,}đ",
                         courseId=course.courseId, courseName=course.courseName,
-                        description=course.description, duration=option.duration, price=option.price,
+                        description=short_description(course.description), duration=option.duration, price=option.price,
                     ))
     elif state.phase == ConversationPhase.COLLECTING_INFO:
         if ctx.course_id and ctx.duration is None:
@@ -131,7 +138,7 @@ def choices_for_state(state: ConversationState) -> list[ChatChoiceOption]:
                     result.append(ChatChoiceOption(
                         type="service", label=f"{option.duration} min · {option.price:,}đ",
                         courseId=course.courseId, courseName=course.courseName,
-                        description=course.description, duration=option.duration, price=option.price,
+                        description=short_description(course.description), duration=option.duration, price=option.price,
                     ))
         elif ctx.date and ctx.duration and ctx.number_of_people is None:
             result.extend(ChatChoiceOption(type="guests", label=f"{n} guest" if n == 1 else f"{n} guests", numberOfPeople=n)

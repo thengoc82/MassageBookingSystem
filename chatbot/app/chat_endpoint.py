@@ -280,7 +280,21 @@ def _is_affirmative_reply(message: str) -> bool:
 
 def _shop_label(shop: Any) -> str:
     """Format a shop for display."""
-    return f"{shop.shopName} (id: {shop.shopId}, {shop.address})"
+    return shop.shopName
+
+
+def _service_fallback(courses: list[CourseInfo]) -> str:
+    """Text alternatives when bookable service cards cannot be offered."""
+    sections = []
+    for kind, heading in (("main", "Main services:"), ("addon", "Additional services (after a main service):")):
+        group = [course for course in courses if course.courseType == kind]
+        if group:
+            sections.append("\n".join([heading] + [
+                f"- {course.courseName}: " + ", ".join(
+                    f"{option.duration} min — {option.price:,}đ" for option in _valid_course_options(course)
+                ) for course in group
+            ]))
+    return "\n".join(sections)
 
 
 def _shop_selection(message: str, shops: list[ShopInfo]) -> tuple[ShopInfo | None, str]:
@@ -1324,6 +1338,8 @@ class ChatEndpoint:
         }
         if not active:
             return None
+        if state.awaiting_draft_change and correction_field(message) is None and classify_information(message, state):
+            return None
         field: DraftField | None = correction_field(message) or state.awaiting_draft_change
         if field is None and state.booking_context.shop_id and state.phase not in {
             ConversationPhase.SEARCHING_SHOPS, ConversationPhase.SELECTING_THERAPIST,
@@ -1351,7 +1367,9 @@ class ChatEndpoint:
                 msg = "I couldn't verify the branch change. Your previous booking details remain unchanged."
                 conversation.add_message("assistant", msg)
                 return IntentResponse(False, msg, state, conversation)
-            selected, status = _shop_selection(message, shops_result.data or [])
+            available_shops = [shop for shop in shops_result.data or []
+                               if shop.status.casefold() not in {"closed", "inactive"}]
+            selected, status = _shop_selection(message, available_shops)
             if selected is not None and correction_field(message) is None and state.awaiting_draft_change is None:
                 if unaccent(message).strip() not in unaccent(selected.shopName):
                     return None
@@ -1362,17 +1380,25 @@ class ChatEndpoint:
                 state.record_draft_change("shop", message, "awaiting_value")
                 if state.pending_action and state.pending_action.tool_name == "createBooking":
                     state.invalidate_availability()
-                    state.phase = ConversationPhase.COLLECTING_INFO
-                names = ", ".join(shop.shopName for shop in shops_result.data or [])
-                msg = ("That branch is ambiguous. " if status == "ambiguous" else "") + f"Which branch would you like? {names}"
+                state.phase = ConversationPhase.SEARCHING_SHOPS
+                state.last_tool_result = shops_result.model_dump(mode="json")
+                msg = ("That branch is ambiguous. " if status == "ambiguous" else "") + "Which branch would you like to book at?"
+                if not any(choice.type == "branch" for choice in choices_for_state(state)):
+                    msg += "\n" + "\n".join(f"- {shop.shopName}" for shop in available_shops)
                 conversation.add_message("assistant", msg)
                 return IntentResponse(False, msg, state, conversation)
             if selected.shopId == ctx.shop_id:
                 state.awaiting_draft_change = None
                 state.record_draft_change("shop", selected.shopName, "applied")
-                msg = f"The booking is already at {selected.shopName}."
-                conversation.add_message("assistant", msg)
-                return IntentResponse(True, msg, state, conversation)
+                if ctx.course_id:
+                    state.phase = ConversationPhase.COLLECTING_INFO
+                    response = await self._advance_booking_details(state, conversation)
+                else:
+                    state.phase = ConversationPhase.SEARCHING_COURSES
+                    response = await self._run_search_courses(state, conversation, get_metrics())
+                response.message = f"The booking is already at {selected.shopName}. " + response.message
+                response.conversation.history[-1][1] = response.message
+                return response
             try:
                 courses_result = await self._tool_registry.get("searchCourses").execute(SearchCoursesRequest(shopId=selected.shopId))
                 if not courses_result.success:
@@ -1407,16 +1433,16 @@ class ChatEndpoint:
                     conversation.add_message("assistant", msg)
                     return IntentResponse(False, msg, previous, conversation)
                 response.message = f"Branch changed to {selected.shopName}. " + response.message
+                response.conversation.history[-1][1] = response.message
                 state.record_draft_change("shop", selected.shopName, "applied")
                 return response
             state.phase = ConversationPhase.SEARCHING_COURSES
             state.last_tool_result = SearchCoursesResponse(success=True, data=catalog, message="Success").model_dump(mode="json")
             state.awaiting_draft_change = None
             state.record_draft_change("shop", selected.shopName, "applied")
-            body = "\n".join(f"- {course.courseName}: " + ", ".join(
-                f"{option.duration} min, {option.price:,} VND" for option in _valid_course_options(course))
-                for course in catalog if course.courseType == "main")
-            msg = f"Branch changed to {selected.shopName}. Available services:\n{body or 'None listed.'}\nWhich service would you like?"
+            msg = f"Branch changed to {selected.shopName}. Which service would you like? Please choose a main service below!"
+            if not any(choice.type == "service" for choice in choices_for_state(state)):
+                msg += "\n" + (_service_fallback(catalog) or "No main services are currently available.")
             conversation.add_message("assistant", msg)
             return IntentResponse(True, msg, state, conversation)
 
@@ -1436,16 +1462,19 @@ class ChatEndpoint:
                 msg = "I couldn't verify the service change. Your previous booking details remain unchanged."
                 conversation.add_message("assistant", msg)
                 return IntentResponse(False, msg, state, conversation)
-            catalog = [item for item in result.data or [] if item.courseType == "main" and _valid_course_options(item)]
+            catalog = [item for item in result.data or [] if item.courseType == "main"
+                       and (item.status or "").casefold() != "inactive" and _valid_course_options(item)]
             course, status = _course_selection(message, catalog)
             if course is None:
                 state.awaiting_draft_change = "course"
                 state.record_draft_change("course", message, "awaiting_value")
                 if state.pending_action and state.pending_action.tool_name == "createBooking":
                     state.invalidate_availability()
-                    state.phase = ConversationPhase.COLLECTING_INFO
-                names = ", ".join(item.courseName for item in catalog)
-                msg = ("That service is ambiguous. " if status == "ambiguous" else "") + f"Which service would you like? {names}"
+                state.phase = ConversationPhase.SEARCHING_COURSES
+                state.last_tool_result = SearchCoursesResponse(success=True, data=result.data, message=result.message).model_dump(mode="json")
+                msg = ("That service is ambiguous. " if status == "ambiguous" else "") + "Which service would you like? Please choose a main service below!"
+                if not any(choice.type == "service" for choice in choices_for_state(state)):
+                    msg += "\n" + _service_fallback(catalog)
                 conversation.add_message("assistant", msg)
                 return IntentResponse(False, msg, state, conversation)
             previous = state.model_copy(deep=True)
@@ -1466,6 +1495,7 @@ class ChatEndpoint:
                 conversation.add_message("assistant", msg)
                 return IntentResponse(False, msg, previous, conversation)
             response.message = f"Service changed to {course.courseName}. " + response.message
+            response.conversation.history[-1][1] = response.message
             state.record_draft_change("course", course.courseName, "applied")
             return response
 
@@ -1725,14 +1755,29 @@ class ChatEndpoint:
                 if status == "ambiguous"
                 else "I couldn't find that shop."
             )
-            msg = f"{hint} Please choose one of the shops listed above by name or ID."
+            msg = f"{hint} Please choose a branch by name: " + ", ".join(s.shopName for s in result.data) + "."
             conversation.add_message("assistant", msg)
             return IntentResponse(False, msg, state, conversation)
 
-        state.select_shop(shop.shopId, shop.shopName)
-        return await self._run_search_courses(
-            state, conversation, get_metrics(), intro=f"You chose {shop.shopName}. "
-        )
+        # Recheck the selected name before it changes the saved draft.
+        try:
+            assert self._tool_registry is not None
+            fresh = await self._tool_registry.get("searchShops").execute(SearchShopsRequest())
+            if not fresh.success:
+                raise ValueError("branch lookup failed")
+        except (ChatbotError, ValueError):
+            msg = "I couldn't verify that branch right now. Please try again."
+            conversation.add_message("assistant", msg)
+            return IntentResponse(False, msg, state, conversation)
+        current = next((item for item in fresh.data if item.shopId == shop.shopId
+                        and item.status.casefold() not in {"closed", "inactive"}), None)
+        if current is None:
+            state.last_tool_result = fresh.model_dump(mode="json")
+            msg = "That branch is no longer available. Please choose another branch."
+            conversation.add_message("assistant", msg)
+            return IntentResponse(False, msg, state, conversation)
+        state.select_shop(current.shopId, current.shopName)
+        return await self._run_search_courses(state, conversation, get_metrics())
 
     def _set_primary_course(self, state: ConversationState, course: CourseInfo, catalog: list[CourseInfo], message: str = "") -> None:
         ctx = state.booking_context
@@ -1797,6 +1842,8 @@ class ChatEndpoint:
         """Interpret the next reply using the displayed courses and their durations."""
         if state.phase != ConversationPhase.SEARCHING_COURSES or not state.last_tool_result:
             return None
+        if message.casefold().strip() in {"retry", "try again"}:
+            return await self._run_search_courses(state, conversation, get_metrics())
         try:
             result = SearchCoursesResponse.model_validate(state.last_tool_result)
         except ValueError:
@@ -1822,7 +1869,7 @@ class ChatEndpoint:
                 "That could match more than one service."
                 if status == "ambiguous" else "I couldn't find that service."
             )
-            msg = f"{hint} Please choose a listed service by name or ID."
+            msg = f"{hint} Please choose a listed service by name."
             conversation.add_message("assistant", msg)
             return IntentResponse(False, msg, state, conversation)
 
@@ -1830,6 +1877,32 @@ class ChatEndpoint:
             msg = "That is an add-on. Choose a main course first; you can add it afterward."
             conversation.add_message("assistant", msg)
             return IntentResponse(False, msg, state, conversation)
+
+        # A typed name may be based on an older card. Use Flask's current
+        # catalog for the saved option and the next booking steps.
+        try:
+            assert self._tool_registry is not None
+            fresh = await self._tool_registry.get("searchCourses").execute(
+                SearchCoursesRequest(shopId=state.booking_context.shop_id)
+            )
+            if not fresh.success:
+                raise ValueError("catalog lookup failed")
+        except (ChatbotError, ValueError):
+            msg = "I couldn't verify that service right now. Please try again."
+            conversation.add_message("assistant", msg)
+            return IntentResponse(False, msg, state, conversation)
+        current = next((item for item in fresh.data if item.courseId == course.courseId
+                        and item.courseType == "main" and (item.status or "").casefold() != "inactive"
+                        and _valid_course_options(item)), None)
+        if current is None:
+            state.last_tool_result = fresh.model_dump(mode="json")
+            msg = "That service is no longer available at this branch. Please choose another service."
+            conversation.add_message("assistant", msg)
+            return IntentResponse(False, msg, state, conversation)
+        catalog = [item for item in fresh.data if item.courseType in {"main", "addon"}
+                   and (item.status or "").casefold() != "inactive" and _valid_course_options(item)]
+        state.last_tool_result = fresh.model_dump(mode="json")
+        course = current
 
         ctx = state.booking_context
         self._set_primary_course(state, course, catalog, message)
@@ -2719,6 +2792,7 @@ class ChatEndpoint:
                     'courseId': primary.courseId, 'courseName': primary.courseName,
                     'courseType': 'main', 'duration': choices[0].duration, 'price': choices[0].price,
                 }]
+                ctx.primary_price = choices[0].price
         if ctx.duration is None:
             choices = ", ".join(str(value) for value in options)
             msg = (
@@ -2727,7 +2801,7 @@ class ChatEndpoint:
                 + (f"Available: {choices} minutes." if choices else "Please specify minutes.")
             )
         elif not ctx.date:
-            msg = f"{ctx.course_name} for {ctx.duration} minutes. What date would you like?"
+            msg = "What date would you like?"
         elif date.fromisoformat(ctx.date) < local_today():
             ctx.date = None
             msg = "That date has passed. What date would you like instead?"
@@ -2900,7 +2974,7 @@ class ChatEndpoint:
         if ctx.shop_id is None:
             metrics.incr("slot_filling_auto_search_shops_total")
             return await self._run_search_shops(
-                state, conversation, metrics, intro="Let's find a shop. ",
+                state, conversation, metrics,
                 selection_message=message,
             )
 
@@ -2959,7 +3033,8 @@ class ChatEndpoint:
             msg = f"Sorry, I couldn't fetch the shops right now. {result.message}"
             conversation.add_message("assistant", msg)
             return IntentResponse(False, msg, state, conversation)
-        shops: list[ShopInfo] = result.data or []
+        shops: list[ShopInfo] = [shop for shop in (result.data or [])
+                                 if shop.status.casefold() not in {"closed", "inactive"}]
         if not shops:
             msg = (intro + "I couldn't find any shops available right now.").strip()
             conversation.add_message("assistant", msg)
@@ -2972,11 +3047,13 @@ class ChatEndpoint:
                 state.select_shop(selected.shopId, selected.shopName)
                 return await self._run_search_courses(
                     state, conversation, metrics,
-                    intro=f"{selected.shopName}. ",
                     selection_message=selection_message,
                 )
-        body = "\n".join(f"- {_shop_label(s)}" for s in shops)
-        msg = f"{intro}Here are our shops:\n{body}\nWhich one would you like?"
+        prompt = "Which branch would you like to book at?"
+        names = "\n".join(f"- {_shop_label(s)}" for s in shops)
+        msg = prompt
+        if not any(choice.type == "branch" for choice in choices_for_state(state)):
+            msg += f"\n{names}"
         conversation.add_message("assistant", msg)
         return IntentResponse(True, msg, state, conversation, data={"shops": [s.model_dump() for s in shops]})
 
@@ -3027,17 +3104,9 @@ class ChatEndpoint:
                 if not ok:
                     return self._transition_failed(state, conversation)
                 return await self._advance_booking_details(state, conversation)
-        def course_label(course: Any) -> str:
-            durations = _valid_course_options(course)
-            options = ", ".join(
-                f"{option.duration}min, {option.price:,}đ" for option in durations
-            )
-            details = f", {options}" if options else ""
-            kind = "main course" if course.courseType == 'main' else "optional add-on"
-            return f"- {course.courseName} ({kind}, id: {course.courseId}{details})"
-
-        body = "\n".join(course_label(course) for course in courses)
-        msg = f"{intro}Here are the services:\n{body}\nWhich one would you like? Choose a main course first; you can add other courses or add-ons afterward."
+        msg = "Which service would you like? Please choose a main service below!"
+        if not any(choice.type == "service" for choice in choices_for_state(state)):
+            msg += "\n" + _service_fallback(courses)
         conversation.add_message("assistant", msg)
         return IntentResponse(True, msg, state, conversation, data={"courses": [c.model_dump() for c in courses]})
 

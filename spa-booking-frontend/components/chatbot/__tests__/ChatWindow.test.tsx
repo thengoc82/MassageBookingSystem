@@ -124,6 +124,28 @@ describe("ChatWindow", () => {
     expect(screen.queryByLabelText("Booking progress")).not.toBeInTheDocument();
   });
 
+  it("marks the current step and sends reselect actions through chat", async () => {
+    const sendMessage = jest.fn();
+    mockUseChat.mockReturnValue({
+      messages: [], input: "", setInput: mockSetInput, sendMessage,
+      isLoading: false, error: null, pendingConfirmation: false,
+      confirm: jest.fn(), cancel: jest.fn(),
+      bookingProgress: { active: true, stage: "details",
+        details: { shop: "An Nhiên - Bến Thành", service: "Massage chân", duration: 30 },
+        missing: ["date", "people", "time", "phone"], requires_confirmation: false },
+    });
+    render(<ChatWindow onClose={() => {}} />);
+    const progress = screen.getByLabelText("Booking progress");
+    expect(progress).toHaveTextContent("An Nhiên - Bến Thành");
+    expect(progress).toHaveTextContent("Massage chân");
+    expect(progress).not.toHaveTextContent("Next:");
+    expect(progress.querySelector('[aria-current="step"]')).toHaveTextContent("details");
+    await userEvent.click(screen.getByRole("button", { name: "Change branch" }));
+    await userEvent.click(screen.getByRole("button", { name: "Change service" }));
+    expect(sendMessage).toHaveBeenNthCalledWith(1, "change branch");
+    expect(sendMessage).toHaveBeenNthCalledWith(2, "change service");
+  });
+
   it("shows suggested free times as quick replies", async () => {
     const user = userEvent.setup();
     const chooseSuggestion = jest.fn();
@@ -152,7 +174,7 @@ describe("ChatWindow", () => {
     });
     render(<ChatWindow onClose={() => {}} />);
     const button = screen.getByRole("button", { name: /Quận 1/ });
-    expect(button).toHaveTextContent("12 Lê Lợi");
+    expect(button).not.toHaveTextContent("12 Lê Lợi");
     expect(button).toHaveTextContent("09:00–21:00");
     expect(button).toHaveFocus();
     await userEvent.keyboard("{Enter}");

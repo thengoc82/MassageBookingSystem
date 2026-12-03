@@ -237,12 +237,12 @@ def _shop_detail_kind(message: str) -> str | None:
 def _catalog_rows(courses, *, prices: bool, vi: bool) -> list[str]:
     rows = []
     for course in courses:
+        options = "; ".join(f"{option.duration} {'phút' if vi else 'min'}: {_money(option.price)}"
+                            for option in _options(course))
         if prices:
-            options = _options(course)
-            amount = _money(min(option.price for option in options)) if options else ("Chưa có giá" if vi else "Price unavailable")
-            rows.append(f"| {course.courseName} | {amount} |")
+            rows.append(f"| {course.courseName} | {options} |")
         else:
-            rows.append(f"- {course.courseName}")
+            rows.append(f"- {course.courseName} — {options}")
     return rows
 
 
@@ -397,6 +397,26 @@ class InformationAssistant:
             (s for s in shops if s.shopId == (ctx.shop_id or state.booking_context.shop_id)), None)
         if selected_shop is None and len(shops) == 1:
             selected_shop = shops[0]
+        if selected_shop is None and len(shops) > 1 and not re.search(r"\b(?:chi nhanh|cua hang|co so|branch|shop|store|gia|bao nhieu|price|cost|how much)\b", unaccent(query_message)):
+            lines = []
+            for shop in shops:
+                result = await self.tools.get("searchCourses").execute(SearchCoursesRequest(shopId=shop.shopId))
+                if not result.success:
+                    raise ValueError("catalog lookup failed")
+                courses = [course for course in result.data if _options(course)]
+                if not courses:
+                    continue
+                lines.append(f"**{shop.shopName}**")
+                for kind, heading in (("main", "Dịch vụ chính" if vi else "Main services"),
+                                      ("addon", "Dịch vụ bổ sung" if vi else "Add-ons")):
+                    group = [course for course in courses if course.courseType == kind]
+                    if group:
+                        lines.append(f"{heading}:")
+                        lines.extend(_catalog_rows(group, prices=False, vi=vi))
+                lines.append("")
+            ctx.pending_intent = ctx.pending_slot = ctx.pending_message = None
+            return InquiryResult("\n".join(lines).strip() if lines else
+                                 ("Hiện chưa có dịch vụ nào có thể đặt." if vi else "No bookable services are listed."))
         if not selected_shop and len(shops) > 1:
             names = ", ".join(s.shopName for s in shops)
             ctx.pending_intent = IntentType.COURSE_INQUIRY
@@ -489,12 +509,12 @@ class InformationAssistant:
             lines = [f"**{heading} {'tại' if vi else 'at'} {shop_name}**"]
             if main:
                 if wants_price:
-                    lines += ["", "| Dịch vụ | Giá từ |" if vi else "| Service | Starting price |", "| --- | --- |"]
+                    lines += ["", "| Dịch vụ | Thời lượng và giá |" if vi else "| Service | Durations and prices |", "| --- | --- |"]
                 lines += _catalog_rows(main, prices=wants_price, vi=vi)
             if addons:
                 lines += ["", "**Dịch vụ bổ sung (đặt kèm dịch vụ chính)**" if vi else "**Add-ons (with a main service)**"]
                 if wants_price:
-                    lines += ["", "| Dịch vụ | Giá từ |" if vi else "| Service | Starting price |", "| --- | --- |"]
+                    lines += ["", "| Dịch vụ | Thời lượng và giá |" if vi else "| Service | Durations and prices |", "| --- | --- |"]
                 else:
                     lines.append("")
                 lines += _catalog_rows(addons, prices=wants_price, vi=vi)

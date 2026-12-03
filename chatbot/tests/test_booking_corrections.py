@@ -61,7 +61,7 @@ async def test_vietnamese_catalog_question_is_read_only():
     endpoint, sessions, tools = setup()
     response = await say(endpoint, "Có dịch vụ gì ở chi nhánh An Nhiên Bến Thành?")
     assert "Massage toàn thân" in response.message
-    assert "500" not in response.message
+    assert "60 phút: 500,000" in response.message
     assert state(sessions).booking_context.shop_id is None
     assert tools.get("searchCourses").execute.await_args.args[0].shopId == 1
 
@@ -75,7 +75,7 @@ async def test_complete_branch_change_resolves_target_and_catalog():
     assert response.phase == ConversationPhase.SEARCHING_COURSES
     assert draft.shop_id == 2
     assert draft.number_of_people == 2
-    assert "Massage chân" in response.message
+    assert any(choice.courseName == "Massage chân" for choice in response.choices)
     assert "Branch changed" not in response.message
     assert tools.get("searchCourses").execute.await_args.args[0].shopId == 2
 

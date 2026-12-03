@@ -313,10 +313,10 @@ async def test_pricing_detail_and_context_followup():
                               durations=[CourseDuration(duration=15, price=90000)]))
     general = await ask(endpoint, "Dịch vụ giá bao nhiêu ở Shinjuku Store?")
     assert "**Bảng giá dịch vụ tại Shinjuku Store**" in general.message
-    assert "\n\n| Dịch vụ | Giá từ |" in general.message
-    assert "| Full Body Massage | 500,000 VND |" in general.message
+    assert "\n\n| Dịch vụ | Thời lượng và giá |" in general.message
+    assert "| Full Body Massage | 60 phút: 500,000 VND; 90 phút: 700,000 VND |" in general.message
     assert "dịch vụ bổ sung" in general.message.lower()
-    assert "90 phút" not in general.message
+    assert "90 phút" in general.message
     assert general.message.count("Shinjuku Store") == 1
     assert "Bạn muốn xem chi tiết giá của dịch vụ nào?" in general.message
     local_followup = await ask(endpoint, "Giá ở đây bao nhiêu?")
@@ -338,11 +338,43 @@ async def test_catalog_description_comparison_and_synonyms():
         response = await ask(endpoint, message)
         assert "Shinjuku Store" in response.message and "Shibuya Store" in response.message
     catalog = await ask(endpoint, "Có những dịch vụ nào ở Shinjuku Store?")
-    assert "Full Body Massage" in catalog.message and "500,000" not in catalog.message
+    assert "Full Body Massage" in catalog.message and "60 phút: 500,000" in catalog.message
     description = await ask(endpoint, "Mô tả Full Body Massage")
     assert "A full body service." in description.message and "500,000" not in description.message
     comparison = await ask(endpoint, "So sánh Foot Massage và Full Body Massage")
     assert "|" in comparison.message and "Foot Massage" in comparison.message
+
+
+@pytest.mark.asyncio
+async def test_general_and_selected_branch_service_questions_keep_catalog_details():
+    endpoint, session, tools = endpoint_with_catalog()
+    tools["searchCourses"].execute.return_value.data.append(CourseInfo(
+        courseId=12, courseName="Herbal Foot Soak", courseType="addon",
+        durations=[CourseDuration(duration=15, price=90000)]))
+    general = await ask(endpoint, "Có những dịch vụ nào?")
+    assert "Shinjuku Store" in general.message and "Shibuya Store" in general.message
+    assert "Dịch vụ chính" in general.message and "Dịch vụ bổ sung" in general.message
+    assert "60 phút: 500,000 VND" in general.message
+    state = ConversationState(phase=ConversationPhase.COLLECTING_INFO)
+    state.booking_context.shop_id, state.booking_context.shop_name = 1, "Shinjuku Store"
+    session.conversation_state = state.model_dump()
+    branch = await ask(endpoint, "Chi nhánh có những dịch vụ gì?")
+    assert "Full Body Massage" in branch.message and "60 phút: 500,000 VND" in branch.message
+    assert "Herbal Foot Soak" in branch.message and "15 phút: 90,000 VND" in branch.message
+
+
+@pytest.mark.asyncio
+async def test_service_question_during_reselection_remains_read_only():
+    endpoint, session, _ = endpoint_with_catalog()
+    state = ConversationState(phase=ConversationPhase.SEARCHING_COURSES)
+    state.booking_context.shop_id, state.booking_context.shop_name = 1, "Shinjuku Store"
+    state.booking_context.course_id, state.booking_context.course_name = 10, "Full Body Massage"
+    state.awaiting_draft_change = "course"
+    session.conversation_state = state.model_dump()
+    answer = await ask(endpoint, "Chi nhánh có những dịch vụ gì?")
+    assert "Full Body Massage" in answer.message and "60 phút: 500,000 VND" in answer.message
+    saved = ConversationState.model_validate(session.conversation_state)
+    assert saved.booking_context.course_id == 10 and saved.awaiting_draft_change == "course"
 
 
 @pytest.mark.asyncio
@@ -748,10 +780,10 @@ async def test_six_vietnamese_service_questions_at_selected_branch():
     state.information_context.shop_id = 1
     session.conversation_state = state.model_dump()
     general = await ask(endpoint, "Dịch vụ giá bao nhiêu?")
-    assert "| Massage toàn thân | 300,000 VND |" in general.message
-    assert "| Massage chân | 240,000 VND |" in general.message
+    assert "| Massage toàn thân | 30 phút: 300,000 VND; 60 phút: 500,000 VND |" in general.message
+    assert "| Massage chân | 30 phút: 240,000 VND |" in general.message
     catalog = await ask(endpoint, "Có những dịch vụ nào?")
-    assert "Massage toàn thân" in catalog.message and "300,000" not in catalog.message
+    assert "Massage toàn thân" in catalog.message and "30 phút: 300,000" in catalog.message
     specific = await ask(endpoint, "Massage toàn thân giá bao nhiêu?")
     assert "30 phút: 300,000 VND" in specific.message and "60 phút: 500,000 VND" in specific.message
     exact = await ask(endpoint, "Massage toàn thân 60 phút bao nhiêu?")

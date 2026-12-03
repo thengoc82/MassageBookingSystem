@@ -130,6 +130,11 @@ VI_REPLIES = {
     "What phone number should we use for the booking?": "Vui lòng cho biết số điện thoại để đặt lịch.",
     "Which shop would you like?": "Bạn muốn đặt tại chi nhánh nào?",
     "Which service would you like?": "Bạn muốn chọn dịch vụ nào?",
+    "Which branch would you like to book at?": "Bạn muốn đặt lịch tại chi nhánh nào?",
+    "Which service would you like? Please choose a main service below!": "Bạn muốn chọn dịch vụ nào? Hãy chọn một dịch vụ chính bên dưới nhé!",
+    "Please choose a listed service by name.": "Vui lòng chọn dịch vụ trong danh sách theo tên.",
+    "Main services:": "Dịch vụ chính:",
+    "Additional services (after a main service):": "Dịch vụ bổ sung (sau dịch vụ chính):",
     "Please enter a valid date: today, tomorrow, or YYYY-MM-DD.": "Vui lòng nhập ngày hợp lệ: hôm nay, ngày mai hoặc YYYY-MM-DD.",
     "Please enter a valid time, such as 12pm or 23:00.": "Vui lòng nhập giờ hợp lệ, ví dụ 12:00 hoặc 23:00.",
     "Please provide a booking phone number, for example 0901234567.": "Vui lòng cung cấp số điện thoại đặt lịch, ví dụ 0901234567.",
@@ -301,10 +306,12 @@ def localize_reply(message: str, locale: str) -> str:
         return "Đã đổi sang dịch vụ " + prefix.removeprefix("Service changed to ") + ". " + localize_reply(rest, "vi")
     if message.startswith("Which branch would you like? "):
         return message.replace("Which branch would you like? ", "Bạn muốn đổi sang chi nhánh nào? ", 1)
-    if message.startswith("Which service would you like? "):
+    if message.startswith("Which service would you like? ") and not message.startswith("Which service would you like? Please choose a main service below!"):
         return message.replace("Which service would you like? ", "Bạn muốn đổi sang dịch vụ nào? ", 1)
     if message.startswith("The booking is already at "):
-        return message.replace("The booking is already at ", "Lịch hẹn đã chọn chi nhánh ", 1)
+        prefix, separator, rest = message.partition(". ")
+        translated = "Lịch hẹn đã chọn chi nhánh " + prefix.removeprefix("The booking is already at ")
+        return translated + (". " + localize_reply(rest, "vi") if separator else "")
     if message.startswith("I couldn't verify") and "Your previous booking details remain unchanged." in message:
         return "Hiện tôi chưa xác minh được thay đổi này. Thông tin đặt lịch trước đó không thay đổi."
     inquiry = localize_information_reply(message)
@@ -393,6 +400,8 @@ def localize_reply(message: str, locale: str) -> str:
     result = message
     for english, vietnamese in sorted(VI_REPLIES.items(), key=lambda item: -len(item[0])):
         result = result.replace(english, vietnamese)
+    if "Hãy chọn một dịch vụ chính bên dưới nhé!" in result:
+        result = result.replace(" min — ", " phút — ")
     return result
 
 

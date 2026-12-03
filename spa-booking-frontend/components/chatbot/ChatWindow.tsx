@@ -70,6 +70,7 @@ export default function ChatWindow({ onClose }: Props) {
     { label: t("Afternoon"), matches: (hour: number) => hour >= 12 && hour < 18 },
     { label: t("Evening"), matches: (hour: number) => hour >= 18 },
   ];
+  const progressSteps = ["shop", "service", "details", "time", "therapist", "contact", "confirmation", "verification"];
   const choiceLabel = (choice: ChatChoiceOption) =>
     choice.type === "guests" ? `${choice.numberOfPeople} ${t("guests")}` :
     choice.type === "confirmation" ? t(choice.label) : choice.label;
@@ -157,10 +158,19 @@ export default function ChatWindow({ onClose }: Props) {
         {bookingProgress?.active && bookingProgress.stage !== "complete" && (
           <div aria-label={t("Booking progress")} className="rounded-xl bg-white p-3 text-sm text-espresso ring-1 ring-line">
             <p className="font-semibold">{t("Booking progress")}</p>
-            <p className="mt-1 text-ink-soft">
-              {t("Next: {stage}", { stage: t(bookingProgress.stage === "confirmation" ? "confirm details" : bookingProgress.stage || "") })}
-            </p>
-            <dl className="mt-3 divide-y divide-line rounded-lg bg-cream px-3">
+            <ol className="mt-2 flex flex-wrap gap-1.5" aria-label={t("Booking steps")}>
+              {progressSteps.map((step, index) => {
+                const current = bookingProgress.stage === step;
+                const complete = index < progressSteps.indexOf(bookingProgress.stage || "");
+                return <li key={step} aria-current={current ? "step" : undefined}
+                  className={`rounded-full px-2 py-1 text-xs ${current ? "bg-espresso font-semibold text-white" : complete ? "bg-bronze-soft text-espresso" : "bg-cream text-ink-soft"}`}>
+                  {complete ? "✓ " : ""}{t(step === "confirmation" ? "confirm details" : step)}
+                </li>;
+              })}
+            </ol>
+            {Object.keys(bookingProgress.details).length > 0 && <>
+              <p className="mt-3 font-semibold">{t("Current booking")}</p>
+              <dl className="mt-3 divide-y divide-line rounded-lg bg-cream px-3">
               {Object.entries(bookingProgress.details).map(([key, value]) => {
                 const label = key === "total_price" ? t("Total price") :
                   key === "booking_code" ? t("booking code") :
@@ -173,11 +183,20 @@ export default function ChatWindow({ onClose }: Props) {
                   key === "total_price" ? new Intl.NumberFormat(locale === "vi" ? "vi-VN" : "en-US", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(Number(value)) :
                   key === "status" ? t(String(value)) : String(value);
                 return <div key={key} className="flex items-start justify-between gap-4 py-2 text-xs">
-                  <dt className="shrink-0 text-ink-soft">{label}</dt>
+                  <dt className="shrink-0 text-ink-soft">
+                    {label}
+                    {(key === "shop" || key === "service") && <button type="button" disabled={isLoading}
+                      onClick={() => sendMessage(key === "shop" ? "change branch" : "change service")}
+                      className="ml-2 text-bronze-deep underline disabled:opacity-50"
+                      aria-label={t(key === "shop" ? "Change branch" : "Change service")}>
+                      {t("Change")}
+                    </button>}
+                  </dt>
                   <dd className="min-w-0 break-words text-right font-semibold">{display}</dd>
                 </div>;
               })}
-            </dl>
+              </dl>
+            </>}
           </div>
         )}
 
@@ -199,7 +218,6 @@ export default function ChatWindow({ onClose }: Props) {
                     onClick={() => sendChoice(choice)} disabled={isLoading} aria-pressed={choice.selected ?? false}
                     className="min-h-11 w-full rounded-lg border border-bronze bg-ivory p-3 text-left text-sm text-espresso hover:bg-bronze-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze-deep disabled:opacity-50">
                     <span className="block font-semibold">{choice.label}</span>
-                    {choice.address && <span className="block text-xs text-ink-soft">{choice.address}</span>}
                     {choice.openTime && choice.closeTime && <span className="block text-xs text-ink-soft">{choice.openTime}–{choice.closeTime}</span>}
                   </button>
                 ) : choiceButton(choice, index))}

@@ -92,8 +92,8 @@ async def test_shop_reply_advances_booking_and_persists_shop() -> None:
     state = ConversationState(**sessions["s1"].conversation_state)
     assert state.booking_context.shop_id == 1
     assert selected.phase == ConversationPhase.SEARCHING_COURSES
-    assert "which one would you like?" in selected.message.lower()
-    assert "Swedish Massage" in selected.message
+    assert selected.message == "Which service would you like? Please choose a main service below!"
+    assert any(choice.courseName == "Swedish Massage" for choice in selected.choices)
     registry.get("searchCourses").execute.assert_awaited_once()
     assert registry.get("searchCourses").execute.await_args.args[0].shopId == 1
     assert state.booking_context.course_id is None
@@ -133,10 +133,10 @@ async def test_shop_reply_uses_public_courses_api_shape() -> None:
 
     assert response.success is True
     assert response.phase == ConversationPhase.SEARCHING_COURSES
-    assert "Thai Massage" in response.message
-    assert "30min" in response.message
-    assert "60min" in response.message
-    assert "Which one would you like?" in response.message
+    assert response.message == "Which service would you like? Please choose a main service below!"
+    assert {(choice.courseName, choice.duration, choice.price) for choice in response.choices} == {
+        ("Thai Massage", 30, 3000), ("Thai Massage", 60, 6000),
+    }
     client.get.assert_awaited_once_with("/shops/1/courses", params={})
     state = ConversationState(**sessions["s1"].conversation_state)
     assert state.booking_context.shop_id == 1
