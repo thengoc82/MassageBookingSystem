@@ -1,7 +1,7 @@
 "use client";
 import { useLocale } from "@/contexts/LocaleContext";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X, Loader2 } from "lucide-react";
 import { useChat } from "@/lib/hooks/useChat";
 import type { ChatChoiceOption } from "@/lib/hooks/useChat";
@@ -11,6 +11,14 @@ import ConfirmationButtons from "./ConfirmationButtons";
 
 type Props = {
   onClose: () => void;
+};
+
+const bookingToday = () => {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(new Date());
+  const value = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${value.year}-${value.month}-${value.day}`;
 };
 
 /**
@@ -42,6 +50,8 @@ export default function ChatWindow({ onClose }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const firstChoiceRef = useRef<HTMLButtonElement>(null);
+  const [selectedDate, setSelectedDate] = useState("");
+  const [editingDate, setEditingDate] = useState(false);
 
   // Auto-scroll to bottom whenever messages change
   useEffect(() => {
@@ -71,6 +81,9 @@ export default function ChatWindow({ onClose }: Props) {
     { label: t("Evening"), matches: (hour: number) => hour >= 18 },
   ];
   const progressSteps = ["shop", "service", "details", "time", "therapist", "contact", "confirmation", "verification"];
+  const needsDate = bookingProgress?.active && bookingProgress.stage === "details"
+    && bookingProgress.missing.includes("date") && bookingProgress.details.duration;
+  const showDatePicker = needsDate || (bookingProgress?.active && editingDate);
   const choiceLabel = (choice: ChatChoiceOption) =>
     choice.type === "guests" ? `${choice.numberOfPeople} ${t("guests")}` :
     choice.type === "confirmation" ? t(choice.label) : choice.label;
@@ -94,6 +107,15 @@ export default function ChatWindow({ onClose }: Props) {
     if (!input.trim() || isLoading) return;
     sendMessage(input);
     setInput("");
+  };
+
+  const submitDate = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedDate || selectedDate < bookingToday() || isLoading) return;
+    const previousDate = bookingProgress?.details.date;
+    sendMessage(previousDate ? `change date to ${selectedDate}` : selectedDate);
+    setEditingDate(false);
+    setSelectedDate("");
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -185,10 +207,15 @@ export default function ChatWindow({ onClose }: Props) {
                 return <div key={key} className="flex items-start justify-between gap-4 py-2 text-xs">
                   <dt className="shrink-0 text-ink-soft">
                     {label}
-                    {(key === "shop" || key === "service") && <button type="button" disabled={isLoading}
-                      onClick={() => sendMessage(key === "shop" ? "change branch" : "change service")}
+                    {(key === "shop" || key === "service" || key === "date") && <button type="button" disabled={isLoading}
+                      onClick={() => {
+                        if (key === "date") {
+                          setSelectedDate(String(value));
+                          setEditingDate(true);
+                        } else sendMessage(key === "shop" ? "change branch" : "change service");
+                      }}
                       className="ml-2 text-bronze-deep underline disabled:opacity-50"
-                      aria-label={t(key === "shop" ? "Change branch" : "Change service")}>
+                      aria-label={t(key === "shop" ? "Change branch" : key === "service" ? "Change service" : "Change date")}>
                       {t("Change")}
                     </button>}
                   </dt>
@@ -199,6 +226,20 @@ export default function ChatWindow({ onClose }: Props) {
             </>}
           </div>
         )}
+
+        {showDatePicker && <form onSubmit={submitDate} aria-label={t("Booking date")}
+          className="flex flex-wrap items-end gap-2 rounded-xl border border-line bg-white p-3">
+          <label className="flex-1 text-sm font-medium text-espresso">
+            {t("Date")}
+            <input type="date" required min={bookingToday()} value={selectedDate}
+              onChange={(event) => setSelectedDate(event.target.value)} disabled={isLoading}
+              className="mt-1 block min-h-11 w-full rounded-lg border border-line bg-ivory px-3 text-espresso disabled:opacity-50" />
+          </label>
+          <button type="submit" disabled={!selectedDate || selectedDate < bookingToday() || isLoading}
+            className="min-h-11 rounded-lg bg-espresso px-4 text-sm font-semibold text-white disabled:opacity-50">
+            {t("Choose date")}
+          </button>
+        </form>}
 
         {choices.length > 0 && (
           <div aria-label={t("Booking choices")} className="space-y-3 rounded-xl border border-line bg-white p-3">

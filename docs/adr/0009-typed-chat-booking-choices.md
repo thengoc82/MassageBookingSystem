@@ -8,4 +8,4 @@ The chat endpoint accepts either natural text or one discriminated choice in eac
 
 ## Reasons and consequences
 
-This keeps one booking draft, one slot validation path, and one idempotent create path. It avoids parallel frontend booking logic and new identifiers for calculated availability or catalog price pairs. Choice lists are short-lived: a stale choice can be rejected and refreshed. The public API has no date suggestion endpoint for a free-standing date picker, so date buttons are limited to Flask-suggested alternatives.
+This keeps one booking draft, one slot validation path, and one idempotent create path. It avoids parallel frontend booking logic and new identifiers for calculated availability or catalog price pairs. Choice lists are short-lived: a stale choice can be rejected and refreshed. The public API has no date suggestion endpoint for a free-standing date picker, so date buttons are limited to Flask-suggested alternatives. A customer-picked date from the chat calendar is submitted as a normal text answer or correction; it is validated by the existing conversation path and does not claim a free slot until Flask availability is checked.

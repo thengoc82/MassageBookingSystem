@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ChatWindow from "../ChatWindow";
 import { useChat } from "@/lib/hooks/useChat";
@@ -144,6 +144,61 @@ describe("ChatWindow", () => {
     await userEvent.click(screen.getByRole("button", { name: "Change service" }));
     expect(sendMessage).toHaveBeenNthCalledWith(1, "change branch");
     expect(sendMessage).toHaveBeenNthCalledWith(2, "change service");
+  });
+
+  it("lets a customer select an open booking date through the chat path", async () => {
+    const sendMessage = jest.fn();
+    mockUseChat.mockReturnValue({
+      messages: [], input: "", setInput: mockSetInput, sendMessage,
+      isLoading: false, error: null, pendingConfirmation: false,
+      confirm: jest.fn(), cancel: jest.fn(),
+      bookingProgress: { active: true, stage: "details",
+        details: { shop: "An Nhiên", service: "Massage chân", duration: 30 },
+        missing: ["date", "people", "time", "phone"], requires_confirmation: false },
+    });
+    render(<ChatWindow onClose={() => {}} />);
+    const date = screen.getByLabelText("Date") as HTMLInputElement;
+    expect(date).toHaveAttribute("type", "date");
+    expect(date.min).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    fireEvent.change(date, { target: { value: "2099-01-02" } });
+    await userEvent.click(screen.getByRole("button", { name: "Choose date" }));
+    expect(sendMessage).toHaveBeenCalledWith("2099-01-02");
+  });
+
+  it("uses the Vietnam calendar day for the date minimum", () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-12-02T18:00:00Z"));
+    try {
+      mockUseChat.mockReturnValue({
+        messages: [], input: "", setInput: mockSetInput, sendMessage: jest.fn(),
+        isLoading: false, error: null, pendingConfirmation: false,
+        confirm: jest.fn(), cancel: jest.fn(),
+        bookingProgress: { active: true, stage: "details",
+          details: { shop: "An Nhiên", service: "Massage chân", duration: 30 },
+          missing: ["date"], requires_confirmation: false },
+      });
+      render(<ChatWindow onClose={() => {}} />);
+      expect(screen.getByLabelText("Date")).toHaveAttribute("min", "2026-12-03");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("lets a customer change a saved date through the same chat path", async () => {
+    const sendMessage = jest.fn();
+    mockUseChat.mockReturnValue({
+      messages: [], input: "", setInput: mockSetInput, sendMessage,
+      isLoading: false, error: null, pendingConfirmation: false,
+      confirm: jest.fn(), cancel: jest.fn(),
+      bookingProgress: { active: true, stage: "time",
+        details: { shop: "An Nhiên", service: "Massage chân", duration: 30, date: "2099-01-02" },
+        missing: ["time", "phone"], requires_confirmation: false },
+    });
+    render(<ChatWindow onClose={() => {}} />);
+    expect(screen.queryByLabelText("Date")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Change date" }));
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2099-01-03" } });
+    await userEvent.click(screen.getByRole("button", { name: "Choose date" }));
+    expect(sendMessage).toHaveBeenCalledWith("change date to 2099-01-03");
   });
 
   it("shows suggested free times as quick replies", async () => {

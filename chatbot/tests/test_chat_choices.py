@@ -12,6 +12,7 @@ from chatbot.app.chat_choices import (
     choices_for_state,
 )
 from chatbot.conversation.state import ConversationPhase, ConversationState, PendingAction
+from chatbot.conversation.booking_details import local_today
 from chatbot.models import (
     CourseInfo, SearchAvailableSlotsResponse, SearchCoursesResponse,
     SearchShopsResponse, ShopInfo, SlotInfo,
@@ -161,6 +162,23 @@ async def test_reselecting_the_same_branch_returns_to_the_saved_booking_step():
     saved = ConversationState.model_validate(session.conversation_state)
     assert answer.success and answer.phase == ConversationPhase.COLLECTING_INFO
     assert saved.booking_context.shop_id == 12 and saved.booking_context.course_id == 7
+
+
+@pytest.mark.asyncio
+async def test_calendar_date_text_and_date_correction_share_saved_draft():
+    first_day = local_today() + timedelta(days=2)
+    second_day = first_day + timedelta(days=1)
+    state = ConversationState(phase=ConversationPhase.COLLECTING_INFO)
+    ctx = state.booking_context
+    ctx.shop_id, ctx.shop_name = 12, shop().shopName
+    ctx.course_id, ctx.course_name, ctx.duration = 7, course().courseName, 60
+    ctx.catalog_courses = [course().model_dump(mode="json")]
+    endpoint, session = endpoint_with_state(state)
+    first = await endpoint.process_message(ChatRequest(session_id="choice-test", message=first_day.isoformat()))
+    assert first.success and first.booking_progress["details"]["date"] == first_day.isoformat()
+    changed = await endpoint.process_message(ChatRequest(session_id="choice-test", message=f"change date to {second_day.isoformat()}"))
+    assert changed.success and changed.booking_progress["details"]["date"] == second_day.isoformat()
+    assert ConversationState.model_validate(session.conversation_state).booking_context.date == second_day.isoformat()
 
 
 @pytest.mark.asyncio
