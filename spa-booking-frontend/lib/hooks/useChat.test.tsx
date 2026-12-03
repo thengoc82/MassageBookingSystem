@@ -157,6 +157,31 @@ it("sends a typed service choice and keeps later text replies working", async ()
   } finally { global.fetch = originalFetch; }
 });
 
+it("submits a staff preference through the same chat endpoint", async () => {
+  const staff = { type: "staff" as const, preferenceType: "specific" as const,
+    preferenceValue: 1, label: "Aiko Tanaka" };
+  const fetchMock = jest.fn()
+    .mockResolvedValueOnce({ ok: true, json: async () => ({
+      success: true, session_id: "s1", message: "Choose a staff member", choices: [staff],
+    }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({
+      success: true, session_id: "s1", message: "What phone number?", choices: [],
+      booking_progress: { active: true, stage: "contact", details: { therapist: "Aiko Tanaka" },
+        missing: ["phone"], requires_confirmation: false },
+    }) });
+  const originalFetch = global.fetch;
+  global.fetch = fetchMock as typeof fetch;
+  try {
+    const { result } = renderHook(() => useChat(null));
+    await act(async () => { await result.current.sendMessage("Book a massage"); });
+    await act(async () => { await result.current.sendChoice(result.current.choices[0]); });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).choice).toEqual({
+      type: "staff", preferenceType: "specific", preferenceValue: 1,
+    });
+    expect(result.current.bookingProgress?.details.therapist).toBe("Aiko Tanaka");
+  } finally { global.fetch = originalFetch; }
+});
+
 it("keeps choices visible but blocks duplicate clicks while a reply is pending", async () => {
   const branch = { type: "branch" as const, branchId: 12, label: "Quận 1" };
   let finish!: (response: { ok: boolean; json: () => Promise<unknown> }) => void;

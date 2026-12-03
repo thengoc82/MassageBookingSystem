@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from chatbot.app.chat_endpoint import ChatEndpoint, ChatRequest
 from chatbot.app.chat_choices import (
-    BranchChoice, ConfirmationChoice, DateChoice, GuestsChoice, ServiceChoice, TimeChoice,
+    BranchChoice, ConfirmationChoice, DateChoice, GuestsChoice, ServiceChoice, StaffChoice, TimeChoice,
     choices_for_state,
 )
 from chatbot.conversation.state import ConversationPhase, ConversationState, PendingAction
@@ -17,6 +17,7 @@ from chatbot.models import (
     CourseInfo, SearchAvailableSlotsResponse, SearchCoursesResponse,
     SearchShopsResponse, ShopInfo, SlotInfo,
 )
+from chatbot.models.conversation import Conversation
 from chatbot.session.store import SessionData
 
 
@@ -57,6 +58,109 @@ def test_request_has_exactly_one_typed_answer():
         ChatRequest(session_id="s", message="hello", choice={"type": "branch", "branchId": 12})
     with pytest.raises(ValidationError):
         ChatRequest(session_id="s", choice={"type": "service", "courseId": 7, "duration": -1})
+    with pytest.raises(ValidationError):
+        ChatRequest(session_id="s", choice={"type": "staff", "preferenceType": "specific", "preferenceValue": 0})
+    with pytest.raises(ValidationError):
+        ChatRequest(session_id="s", choice={"type": "staff", "preferenceType": "gender", "preferenceValue": "Other"})
+
+
+def staff_slots(ids=(1, 3)) -> SearchAvailableSlotsResponse:
+    return SearchAvailableSlotsResponse(success=True,
+        data=[{"startTime": "12:00", "endTime": "13:00", "availableCapacity": len(ids),
+               "availableTherapistIds": list(ids)}],
+        therapists=[{"therapistId": 1, "name": "Aiko Tanaka", "gender": "Female"},
+                    {"therapistId": 3, "name": "Minh Nguyen", "gender": "Male"},
+                    {"therapistId": 8, "name": "Busy Staff", "gender": "Female"}], message="ok")
+
+
+def staff_state(slots: SearchAvailableSlotsResponse | None = None) -> ConversationState:
+    state = ConversationState(phase=ConversationPhase.SELECTING_THERAPIST)
+    ctx = state.booking_context
+    ctx.shop_id, ctx.shop_name = 12, "Quận 1 Spa"
+    ctx.course_id, ctx.course_name = 7, "Massage toàn thân"
+    ctx.duration, ctx.number_of_people = 60, 1
+    ctx.date, ctx.start_time = (local_today() + timedelta(days=2)).isoformat(), "12:00"
+    state.last_tool_result = (slots or staff_slots()).model_dump(mode="json")
+    return state
+
+
+def test_staff_cards_only_show_available_people_for_one_guest():
+    state = staff_state()
+    choices = choices_for_state(state)
+    assert [(item.preferenceType, item.preferenceValue, item.label) for item in choices] == [
+        ("no_preference", None, "Any therapist"),
+        ("gender", "Female", "Female therapist"),
+        ("gender", "Male", "Male therapist"),
+        ("specific", 1, "Aiko Tanaka"),
+        ("specific", 3, "Minh Nguyen"),
+    ]
+    state.booking_context.number_of_people = 2
+    assert choices_for_state(state) == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("choice,reply,kind,value", [
+    (StaffChoice(type="staff", preferenceType="specific", preferenceValue=1), "Aiko Tanaka", "specific", 1),
+    (StaffChoice(type="staff", preferenceType="gender", preferenceValue="Female"), "female", "gender", "Female"),
+    (StaffChoice(type="staff", preferenceType="no_preference"), "any", "no_preference", None),
+])
+async def test_typed_and_text_staff_share_booking_path(choice, reply, kind, value):
+    slots = staff_slots()
+    typed, typed_session = endpoint_with_state(staff_state(slots), slots=slots)
+    text, text_session = endpoint_with_state(staff_state(slots), slots=slots)
+    typed_result = await typed.process_message(ChatRequest(session_id="choice-test", choice=choice))
+    text_result = await text.process_message(ChatRequest(session_id="choice-test", message=reply))
+    assert typed_result.phase == text_result.phase == ConversationPhase.COLLECTING_PHONE
+    for session in (typed_session, text_session):
+        ctx = ConversationState.model_validate(session.conversation_state).booking_context
+        assert (ctx.therapist_preference_type, ctx.therapist_preference_value) == (kind, value)
+    expected_label = "Aiko Tanaka" if kind == "specific" else "Female therapist" if kind == "gender" else "Any therapist"
+    assert typed_result.booking_progress["details"]["therapist"] == expected_label
+
+
+@pytest.mark.asyncio
+async def test_stale_staff_click_refreshes_choices_without_changing_selection():
+    state = staff_state()
+    endpoint, session = endpoint_with_state(state, slots=staff_slots((3,)))
+    result = await endpoint.process_message(ChatRequest(session_id="choice-test", choice=StaffChoice(
+        type="staff", preferenceType="specific", preferenceValue=1)))
+    assert result.phase == ConversationPhase.SELECTING_THERAPIST
+    assert not result.success
+    assert {item.preferenceValue for item in result.choices if item.preferenceType == "specific"} == {3}
+    saved = ConversationState.model_validate(session.conversation_state)
+    assert saved.booking_context.therapist_preference_type is None
+
+
+@pytest.mark.asyncio
+async def test_change_selected_staff_reopens_choices_and_updates_saved_draft():
+    state = staff_state()
+    state.phase = ConversationPhase.COLLECTING_PHONE
+    state.booking_context.therapist_preference_type = "specific"
+    state.booking_context.therapist_preference_value = 1
+    slots = staff_slots()
+    endpoint, session = endpoint_with_state(state, slots=slots)
+    change = await endpoint.process_message(ChatRequest(session_id="choice-test", message="change therapist"))
+    assert change.phase == ConversationPhase.SELECTING_THERAPIST
+    assert {item.preferenceValue for item in change.choices if item.preferenceType == "specific"} == {1, 3}
+    selected = await endpoint.process_message(ChatRequest(session_id="choice-test", choice=StaffChoice(
+        type="staff", preferenceType="specific", preferenceValue=3)))
+    assert selected.phase == ConversationPhase.COLLECTING_PHONE
+    assert selected.booking_progress["details"]["therapist"] == "Minh Nguyen"
+    saved = ConversationState.model_validate(session.conversation_state)
+    assert saved.booking_context.therapist_preference_value == 3
+
+
+def test_staff_prompt_falls_back_to_names_without_ids_when_cards_fail(monkeypatch):
+    from chatbot.app import chat_endpoint
+    state = staff_state()
+    endpoint, _ = endpoint_with_state(state, slots=staff_slots())
+    normal = endpoint._offer_therapist_choice(state, Conversation())
+    assert normal.message == "Would you prefer any available staff member or choose one below?"
+    assert len(choices_for_state(state)) == 5
+    monkeypatch.setattr(chat_endpoint, "choices_for_state", lambda _state: [])
+    fallback = endpoint._offer_therapist_choice(state, Conversation())
+    assert "Aiko Tanaka" in fallback.message and "Minh Nguyen" in fallback.message
+    assert "Busy Staff" not in fallback.message and "ID" not in fallback.message
 
 
 def test_service_card_description_uses_catalog_first_sentence():

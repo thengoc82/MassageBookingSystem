@@ -260,6 +260,20 @@ class ConversationState(BaseModel):
             return {"active": False, "stage": None, "details": {},
                     "missing": [], "requires_confirmation": False}
         ctx = self.booking_context
+        therapist_label = None
+        if ctx.number_of_people == 1:
+            if ctx.therapist_preference_type == "no_preference":
+                therapist_label = "Any therapist"
+            elif ctx.therapist_preference_type == "gender" and ctx.therapist_preference_value in {"Male", "Female"}:
+                therapist_label = f"{ctx.therapist_preference_value} therapist"
+            elif ctx.therapist_preference_type == "specific":
+                try:
+                    from chatbot.models import SearchAvailableSlotsResponse
+                    slots = SearchAvailableSlotsResponse.model_validate(self.last_tool_result)
+                    therapist_label = next((item.name for item in slots.therapists or []
+                                            if item.therapistId == ctx.therapist_preference_value), None)
+                except (TypeError, ValueError):
+                    pass
         fields = {
             "shop": ctx.shop_name,
             "service": ctx.course_name,
@@ -268,6 +282,7 @@ class ConversationState(BaseModel):
             "people": ctx.number_of_people,
             "time": ctx.start_time if stage in {"therapist", "contact", "confirmation", "complete", "verification"} else None,
             "time_preference": ctx.time_preference,
+            "therapist": therapist_label,
             "phone": ctx.phone_number,
             "booking_code": ctx.booking_code,
             "status": "Booked" if stage == "complete" else None,

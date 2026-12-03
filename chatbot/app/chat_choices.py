@@ -49,19 +49,37 @@ class GuestsChoice(_Choice):
     numberOfPeople: int = Field(ge=1)
 
 
+class StaffChoice(_Choice):
+    type: Literal["staff"]
+    preferenceType: Literal["no_preference", "gender", "specific"]
+    preferenceValue: int | Literal["Male", "Female"] | None = None
+
+    @model_validator(mode="after")
+    def valid_preference(self):
+        value = self.preferenceValue
+        valid = (
+            self.preferenceType == "no_preference" and value is None
+            or self.preferenceType == "gender" and value in {"Male", "Female"}
+            or self.preferenceType == "specific" and type(value) is int and value > 0
+        )
+        if not valid:
+            raise ValueError("Invalid staff preference")
+        return self
+
+
 class ConfirmationChoice(_Choice):
     type: Literal["confirmation"]
     action: Literal["confirm", "change", "cancel"]
 
 
 ChatChoiceRequest = Annotated[
-    BranchChoice | ServiceChoice | DateChoice | TimeChoice | GuestsChoice | ConfirmationChoice,
+    BranchChoice | ServiceChoice | DateChoice | TimeChoice | GuestsChoice | StaffChoice | ConfirmationChoice,
     Field(discriminator="type"),
 ]
 
 
 class ChatChoiceOption(_Choice):
-    type: Literal["branch", "service", "date", "time", "guests", "confirmation"]
+    type: Literal["branch", "service", "date", "time", "guests", "staff", "confirmation"]
     label: str
     branchId: int | None = None
     address: str | None = None
@@ -75,6 +93,8 @@ class ChatChoiceOption(_Choice):
     date: Date | None = None
     startTime: Time | None = None
     numberOfPeople: int | None = None
+    preferenceType: Literal["no_preference", "gender", "specific"] | None = None
+    preferenceValue: int | Literal["Male", "Female"] | None = None
     action: Literal["confirm", "change", "cancel"] | None = None
     selected: bool = False
 
@@ -86,6 +106,7 @@ class ChatChoiceOption(_Choice):
             "date": ("date",),
             "time": ("date", "startTime"),
             "guests": ("numberOfPeople",),
+            "staff": ("preferenceType",),
             "confirmation": ("action",),
         }[self.type]
         if not self.label.strip() or any(getattr(self, field) is None for field in required):
@@ -143,6 +164,28 @@ def choices_for_state(state: ConversationState) -> list[ChatChoiceOption]:
         elif ctx.date and ctx.duration and ctx.number_of_people is None:
             result.extend(ChatChoiceOption(type="guests", label=f"{n} guest" if n == 1 else f"{n} guests", numberOfPeople=n)
                           for n in range(1, 5))
+    elif state.phase == ConversationPhase.SELECTING_THERAPIST and ctx.number_of_people == 1:
+        try:
+            slots = SearchAvailableSlotsResponse.model_validate(state.last_tool_result)
+            if not slots.success:
+                raise ValueError("Availability lookup failed")
+            selected = next(item for item in slots.data
+                            if item.startTime.strftime("%H:%M") == ctx.start_time
+                            and item.availableCapacity >= 1)
+            ids = set(selected.availableTherapistIds or [])
+            available = [item for item in slots.therapists or [] if item.therapistId in ids]
+        except (TypeError, ValueError, StopIteration):
+            available = []
+        if available:
+            result.append(ChatChoiceOption(type="staff", label="Any therapist",
+                                           preferenceType="no_preference"))
+            for gender in ("Female", "Male"):
+                if any(item.gender == gender for item in available):
+                    result.append(ChatChoiceOption(type="staff", label=f"{gender} therapist",
+                                                   preferenceType="gender", preferenceValue=gender))
+            result.extend(ChatChoiceOption(type="staff", label=item.name,
+                                           preferenceType="specific", preferenceValue=item.therapistId)
+                          for item in available)
     elif state.phase == ConversationPhase.SEARCHING_SLOTS:
         try:
             current_day = (local_today() + timedelta(days=1 if ctx.date == "tomorrow" else 0)

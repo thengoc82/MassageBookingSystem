@@ -86,7 +86,7 @@ export default function ChatWindow({ onClose }: Props) {
   const showDatePicker = needsDate || (bookingProgress?.active && editingDate);
   const choiceLabel = (choice: ChatChoiceOption) =>
     choice.type === "guests" ? `${choice.numberOfPeople} ${t("guests")}` :
-    choice.type === "confirmation" ? t(choice.label) : choice.label;
+    choice.type === "confirmation" || choice.type === "staff" ? t(choice.label) : choice.label;
   const choiceButton = (choice: ChatChoiceOption, index: number) => (
     <button
       key={`${choice.type}-${choice.label}-${index}`}
@@ -203,19 +203,19 @@ export default function ChatWindow({ onClose }: Props) {
                   key === "date" && /^\d{4}-\d{2}-\d{2}$/.test(String(value)) ?
                     new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`)) :
                   key === "total_price" ? new Intl.NumberFormat(locale === "vi" ? "vi-VN" : "en-US", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(Number(value)) :
-                  key === "status" ? t(String(value)) : String(value);
+                  key === "status" || key === "therapist" ? t(String(value)) : String(value);
                 return <div key={key} className="flex items-start justify-between gap-4 py-2 text-xs">
                   <dt className="shrink-0 text-ink-soft">
                     {label}
-                    {(key === "shop" || key === "service" || key === "date") && <button type="button" disabled={isLoading}
+                    {(key === "shop" || key === "service" || key === "date" || key === "therapist") && <button type="button" disabled={isLoading}
                       onClick={() => {
                         if (key === "date") {
                           setSelectedDate(String(value));
                           setEditingDate(true);
-                        } else sendMessage(key === "shop" ? "change branch" : "change service");
+                        } else sendMessage(key === "shop" ? "change branch" : key === "service" ? "change service" : "change therapist");
                       }}
                       className="ml-2 text-bronze-deep underline disabled:opacity-50"
-                      aria-label={t(key === "shop" ? "Change branch" : key === "service" ? "Change service" : "Change date")}>
+                      aria-label={t(key === "shop" ? "Change branch" : key === "service" ? "Change service" : key === "date" ? "Change date" : "Change staff")}>
                       {t("Change")}
                     </button>}
                   </dt>

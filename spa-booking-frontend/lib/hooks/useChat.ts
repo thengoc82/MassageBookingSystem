@@ -34,6 +34,7 @@ export type ChatChoice =
   | { type: "date"; date: string }
   | { type: "time"; date: string; startTime: string }
   | { type: "guests"; numberOfPeople: number }
+  | { type: "staff"; preferenceType: "no_preference" | "gender" | "specific"; preferenceValue?: number | "Male" | "Female" | null }
   | { type: "confirmation"; action: "confirm" | "change" | "cancel" };
 
 export type ChatChoiceOption = ChatChoice & {
@@ -59,7 +60,7 @@ export type BookingProgress = {
   stage: string | null;
   details: Partial<Record<
     "shop" | "service" | "date" | "duration" | "people" | "time" |
-    "time_preference" | "phone" | "booking_code" | "status" | "total_price", string | number
+    "time_preference" | "therapist" | "phone" | "booking_code" | "status" | "total_price", string | number
   >>;
   missing: string[];
   requires_confirmation: boolean;
@@ -244,6 +245,7 @@ export const useChat = (userId: string | null) => {
       type === "date" ? { type, date: option.date } :
       type === "time" ? { type, date: option.date, startTime: option.startTime } :
       type === "guests" ? { type, numberOfPeople: option.numberOfPeople } :
+      type === "staff" ? { type, preferenceType: option.preferenceType, preferenceValue: option.preferenceValue ?? null } :
       { type: "confirmation", action: option.action };
     const display = option.type === "service" ? `${option.courseName} · ${option.label}` :
       option.type === "guests" ? `${option.numberOfPeople} ${t("guests")}` : t(option.label);

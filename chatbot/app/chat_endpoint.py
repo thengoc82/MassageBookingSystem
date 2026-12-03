@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from chatbot.app.chat_choices import (
     BranchChoice, ChatChoiceOption, ChatChoiceRequest, ConfirmationChoice,
-    DateChoice, GuestsChoice, ServiceChoice, TimeChoice, choices_for_state,
+    DateChoice, GuestsChoice, ServiceChoice, StaffChoice, TimeChoice, choices_for_state,
 )
 
 from chatbot.app.config import Settings
@@ -688,6 +688,28 @@ class ChatEndpoint:
             state.last_tool_result = fresh.model_dump(mode="json")
             words = (f"service {choice.courseId} " if state.phase == ConversationPhase.SEARCHING_COURSES else "")
             return f"{words}{choice.duration} min {option.price:,} VND", f"{course.courseName} · {choice.duration} min"
+        if isinstance(choice, StaffChoice):
+            if state.phase != ConversationPhase.SELECTING_THERAPIST or state.booking_context.number_of_people != 1:
+                raise ValueError("That staff choice is no longer available for this booking.")
+            fresh = await self._fetch_available_slots(state)
+            ctx = state.booking_context
+            slot = next((item for item in fresh.data if item.startTime.strftime("%H:%M") == ctx.start_time
+                         and item.availableCapacity >= 1), None) if fresh.success else None
+            ids = set(slot.availableTherapistIds or []) if slot else set()
+            available = [item for item in fresh.therapists or [] if item.therapistId in ids]
+            if not available or (choice.preferenceType == "specific" and not any(
+                item.therapistId == choice.preferenceValue for item in available
+            )) or (
+                choice.preferenceType == "gender" and not any(item.gender == choice.preferenceValue for item in available)
+            ):
+                raise ValueError("That staff choice is no longer available. Please choose a current option.")
+            state.last_tool_result = fresh.model_dump(mode="json")
+            words = ("any" if choice.preferenceType == "no_preference" else
+                     str(choice.preferenceValue).casefold() if choice.preferenceType == "gender" else
+                     f"staff {choice.preferenceValue}")
+            label = next(item.label for item in offered if item.type == "staff"
+                         and item.preferenceType == choice.preferenceType and item.preferenceValue == choice.preferenceValue)
+            return words, label
         if isinstance(choice, DateChoice):
             if choice.date < local_today():
                 raise ValueError("That date has passed. Please choose another date.")
@@ -810,6 +832,16 @@ class ChatEndpoint:
                             if fresh.success:
                                 state.last_tool_result = fresh.model_dump(mode="json")
                                 state.booking_context.catalog_courses = [item.model_dump(mode="json") for item in fresh.data]
+                                session.conversation_state = state.model_dump()
+                                await session_store.save_session(session)
+                                refreshed_choices = choices_for_state(state)
+                        except (ChatbotError, ValueError):
+                            pass
+                    elif isinstance(request.choice, StaffChoice) and state.phase == ConversationPhase.SELECTING_THERAPIST:
+                        try:
+                            fresh = await self._fetch_available_slots(state)
+                            if fresh.success:
+                                state.last_tool_result = fresh.model_dump(mode="json")
                                 session.conversation_state = state.model_dump()
                                 await session_store.save_session(session)
                                 refreshed_choices = choices_for_state(state)
@@ -2455,9 +2487,12 @@ class ChatEndpoint:
                 return self._prepare_booking_confirmation(state, conversation)
             msg = "What phone number should we use for the booking?"
         else:
-            names = ", ".join(f"{item.name} (id {item.therapistId})" for item in available)
-            genders = ", ".join(sorted({item.gender for item in available}))
-            msg = f"For {ctx.start_time}, would you prefer any staff member, {genders}, or one of: {names}?"
+            if any(choice.type == "staff" for choice in choices_for_state(state)):
+                msg = "Would you prefer any available staff member or choose one below?"
+            else:
+                names = ", ".join(item.name for item in available)
+                genders = ", ".join(sorted({item.gender for item in available}))
+                msg = f"For {ctx.start_time}, would you prefer any staff member, {genders}, or one of: {names}?"
         conversation.add_message("assistant", msg)
         return IntentResponse(True, msg, state, conversation)
 

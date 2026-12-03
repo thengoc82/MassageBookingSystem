@@ -236,6 +236,39 @@ describe("ChatWindow", () => {
     expect(sendChoice).toHaveBeenCalledWith(branch);
   });
 
+  it("renders translated staff choices and the selected staff in progress", async () => {
+    const sendChoice = jest.fn();
+    const specific = { type: "staff", preferenceType: "specific", preferenceValue: 1, label: "Aiko Tanaka" };
+    mockUseChat.mockReturnValue({
+      messages: [], input: "", setInput: mockSetInput, sendMessage: mockSendMessage,
+      isLoading: false, error: null, pendingConfirmation: false, sendChoice,
+      choices: [{ type: "staff", preferenceType: "no_preference", label: "Any therapist" }, specific],
+      bookingProgress: { active: true, stage: "therapist", details: {
+        shop: "Quận 1 Spa", service: "Massage toàn thân", time: "12:00",
+      }, missing: ["phone"], requires_confirmation: false },
+    });
+    render(<ChatWindow onClose={() => {}} />);
+    expect(screen.getByRole("button", { name: "Any therapist" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Aiko Tanaka" }));
+    expect(sendChoice).toHaveBeenCalledWith(specific);
+    expect(screen.getByLabelText("Booking progress")).toHaveTextContent("12:00");
+  });
+
+  it("reopens staff selection from the saved booking details", async () => {
+    const sendMessage = jest.fn();
+    mockUseChat.mockReturnValue({
+      messages: [], input: "", setInput: mockSetInput, sendMessage,
+      isLoading: false, error: null, pendingConfirmation: false,
+      bookingProgress: { active: true, stage: "contact", details: {
+        shop: "Quận 1 Spa", service: "Massage toàn thân", therapist: "Aiko Tanaka",
+      }, missing: ["phone"], requires_confirmation: false },
+    });
+    render(<ChatWindow onClose={() => {}} />);
+    expect(screen.getByLabelText("Booking progress")).toHaveTextContent("Aiko Tanaka");
+    await userEvent.click(screen.getByRole("button", { name: "Change staff" }));
+    expect(sendMessage).toHaveBeenCalledWith("change therapist");
+  });
+
   it("shows service prices and disables choices while processing", () => {
     const choices = [
       { type: "service", courseId: 7, courseName: "Massage", description: "Relaxing massage", duration: 30, price: 300000, label: "30 min · 300,000đ" },
