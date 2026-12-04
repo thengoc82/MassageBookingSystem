@@ -4,6 +4,9 @@ import AdminPackageForm from './AdminPackageForm';
 import MyPackages from './MyPackages';
 import { api } from '@/lib/api';
 
+const mockReplace = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: () => ({ replace: mockReplace }) }));
+
 jest.mock('next/link', () => ({ __esModule: true, default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }));
 jest.mock('@/lib/api', () => ({
   api: {
@@ -41,4 +44,21 @@ test('my packages shows an empty state with a link to buy one', async () => {
   render(<LocaleProvider><MyPackages phone="0987654321" /></LocaleProvider>);
   expect(await screen.findByText(/no packages yet|chưa có gói/i)).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /buy a package|mua gói/i })).toHaveAttribute('href', '/packages');
+});
+
+test('expired staff access while selling a package returns to sign in', async () => {
+  localStorage.setItem('access_token', 'expired-token');
+  localStorage.setItem('user', JSON.stringify({ role: 'admin' }));
+  jest.mocked(api.admin.createPackage).mockRejectedValue({ status: 401, message: 'Access token expired' });
+
+  render(<LocaleProvider><AdminPackageForm onCreated={jest.fn()} /></LocaleProvider>);
+  fireEvent.change(screen.getByLabelText(/customer phone number|số điện thoại khách/i), { target: { value: '0987654321' } });
+  await screen.findByRole('option', { name: 'Shinjuku' });
+  fireEvent.change(screen.getByLabelText(/^(branch|chi nhánh)/i), { target: { value: '1' } });
+  await screen.findByRole('option', { name: 'Full body' });
+  fireEvent.click(screen.getByRole('button', { name: /sell package|bán gói/i }));
+
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/login'));
+  expect(localStorage.getItem('access_token')).toBeNull();
+  expect(localStorage.getItem('user')).toBeNull();
 });

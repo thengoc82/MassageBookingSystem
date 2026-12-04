@@ -120,6 +120,7 @@
   "Preferences": "Preferences",
   "Your booking access expired. Verify your phone again to continue.": "Your booking access expired. Verify your phone again to continue.",
   "Your booking access expired. Get another code to continue.": "Your booking access expired. Get another code to continue.",
+  "Your session expired. Sign in again.": "Your session expired. Sign in again.",
   "Could not verify this phone number": "Could not verify this phone number",
   "Could not resend the code": "Could not resend the code",
   "Failed to load bookings": "Failed to load bookings",

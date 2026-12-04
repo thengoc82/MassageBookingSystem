@@ -30,11 +30,29 @@ export function clearCustomerBookingAccess() {
   if (typeof window !== 'undefined') sessionStorage.removeItem(CUSTOMER_ACCESS_KEY);
 }
 
+export function isExpiredJwt(token: string): boolean {
+  try {
+    const payload = token.split('.')[1];
+    if (!payload) return false;
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const claims = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')));
+    return typeof claims.exp === 'number' && claims.exp * 1000 <= Date.now();
+  } catch {
+    // An opaque or malformed token still gets checked by the API.
+    return false;
+  }
+}
+
 export function getCustomerBookingAccess(): { phone: string; token: string } | null {
   if (typeof window === 'undefined') return null;
   try {
     const value = JSON.parse(sessionStorage.getItem(CUSTOMER_ACCESS_KEY) || 'null');
-    return typeof value?.phone === 'string' && typeof value?.token === 'string' ? value : null;
+    if (typeof value?.phone !== 'string' || typeof value?.token !== 'string') return null;
+    if (isExpiredJwt(value.token)) {
+      clearCustomerBookingAccess();
+      return null;
+    }
+    return value;
   } catch {
     return null;
   }

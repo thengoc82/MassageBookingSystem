@@ -120,6 +120,7 @@
   "Preferences": "Yêu cầu",
   "Your booking access expired. Verify your phone again to continue.": "Quyền xem lịch hẹn đã hết hạn. Hãy xác minh lại số điện thoại.",
   "Your booking access expired. Get another code to continue.": "Quyền xem lịch hẹn đã hết hạn. Hãy lấy mã khác để tiếp tục.",
+  "Your session expired. Sign in again.": "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.",
   "Could not verify this phone number": "Không xác minh được số điện thoại này",
   "Could not resend the code": "Không gửi lại được mã",
   "Failed to load bookings": "Không tải được lịch hẹn",

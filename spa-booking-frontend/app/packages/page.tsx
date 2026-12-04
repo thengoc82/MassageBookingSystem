@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useLocale } from '@/contexts/LocaleContext';
-import { api, getCustomerBookingAccess } from '@/lib/api';
+import { api, clearCustomerBookingAccess, getCustomerBookingAccess } from '@/lib/api';
 import { formatVnd } from '@/lib/money';
 import { localDateStr } from '@/lib/dates';
 import PackageCard from '@/components/PackageCard';
@@ -35,10 +35,20 @@ export default function PackagesPage() {
   const [error, setError] = useState('');
   const money = (amount: number) => formatVnd(amount, locale);
 
+  const expireAccess = useCallback(() => {
+    clearCustomerBookingAccess();
+    setPhone(null);
+    setPackages([]);
+    setError('Your booking access expired. Get another code to continue.');
+  }, []);
+
   const loadPackages = useCallback(async (verifiedPhone: string) => {
     try { setPackages((await api.packages.list(verifiedPhone)).data || []); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load your packages.'); }
-  }, []);
+    catch (cause) {
+      if ((cause as { status?: number })?.status === 401) expireAccess();
+      else setError(cause instanceof Error ? cause.message : 'Could not load your packages.');
+    }
+  }, [expireAccess]);
 
   useEffect(() => {
     api.packages.plans().then(r => setPlans(r.data || [])).catch(() => setError('Could not load the packages.'));
@@ -73,7 +83,8 @@ export default function PackagesPage() {
       await api.packages.create({ phoneNumber: phone, shopId, courseId, planDays: selected, slotTime, startDate, method });
       await loadPackages(phone);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not create the package. Please try again.');
+      if ((cause as { status?: number })?.status === 401) expireAccess();
+      else setError(cause instanceof Error ? cause.message : 'Could not create the package. Please try again.');
     } finally { setBusy(false); }
   }
 

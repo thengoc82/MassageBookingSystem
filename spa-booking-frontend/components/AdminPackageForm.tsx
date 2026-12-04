@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useLocale } from '@/contexts/LocaleContext';
 import { api } from '@/lib/api';
 import { localDateStr } from '@/lib/dates';
@@ -15,6 +16,7 @@ const shopKey = (shop: Shop) => (shop.shopId ?? shop.id) as number;
 
 /** Lets staff sell a package to a customer at the counter. */
 export default function AdminPackageForm({ onCreated }: { onCreated: () => void }) {
+  const router = useRouter();
   const { locale, t } = useLocale();
   const [customers, setCustomers] = useState<CustomerRow[]>([]);
   const [plans, setPlans] = useState<PackagePlan[]>([]);
@@ -62,7 +64,12 @@ export default function AdminPackageForm({ onCreated }: { onCreated: () => void 
       setNotice('Package created. Confirm the money when it arrives.');
       onCreated();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not create the package. Please try again.');
+      if ((cause as { status?: number })?.status === 401) {
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('user');
+        setError('Your session expired. Sign in again.');
+        router.replace('/login');
+      } else setError(cause instanceof Error ? cause.message : 'Could not create the package. Please try again.');
     } finally { setBusy(false); }
   }
 
