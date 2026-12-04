@@ -94,7 +94,7 @@ STAFF_COURSES = (
     ("tinh_dau", "massage_chan", "special_course", "ngam_chan"),
     ("toan_than", "goi_dau", "massage_chan", "tinh_dau", "special_course", "ngam_chan", "dap_mat_na"),
 )
-# 13 portraits for 15 staff; the two men without one show the initials avatar until a photo is uploaded in admin.
+# A portrait for every one of the 15 staff.
 STAFF_PHOTOS = {
     "Trần Minh Quân": "staff-m1", "Phạm Quốc Bảo": "staff-m2",
     "Bùi Anh Tuấn": "staff-m3", "Đỗ Minh Khang": "staff-m4",
@@ -103,6 +103,7 @@ STAFF_PHOTOS = {
     "Huỳnh Ngọc Anh": "staff-f5", "Phan Thảo Nguyên": "staff-f6",
     "Trương Khánh Vy": "staff-f7",
     "Võ Ngọc Mai": "yuki", "Lâm Bảo Trâm": "mei",
+    "Nguyễn Đức Huy": "staff-m5", "Vũ Thành Đạt": "staff-m6",
 }
 STAFF_HOURS = ((time(9), time(17)), (time(10), time(18)),
                (time(13), time(21)), (time(12), time(20)), (time(11), time(19)))
