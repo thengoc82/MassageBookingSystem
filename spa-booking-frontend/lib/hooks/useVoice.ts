@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 /** Minimal shape of the browser Web Speech API objects we use (not in lib.dom for every TS version). */
 type Recognition = {
@@ -25,6 +25,12 @@ function recognitionCtor(): RecognitionCtor | null {
   return w.SpeechRecognition || w.webkitSpeechRecognition || null;
 }
 
+const noopSubscribe = () => () => {};
+/** True only in the browser after hydration, so server and first client render agree. */
+function useClientValue(read: () => boolean): boolean {
+  return useSyncExternalStore(noopSubscribe, read, () => false);
+}
+
 /** Turn a chat reply (markdown) into something that sounds natural when read aloud. */
 export function plainSpeech(markdown: string): string {
   return markdown
@@ -41,7 +47,7 @@ export function useSpeechInput(locale: string, onText: (text: string) => void) {
   const recognition = useRef<Recognition | null>(null);
   const callback = useRef(onText);
   useEffect(() => { callback.current = onText; }, [onText]);
-  const supported = recognitionCtor() !== null;
+  const supported = useClientValue(() => recognitionCtor() !== null);
 
   const stop = useCallback(() => recognition.current?.stop(), []);
 
@@ -71,9 +77,10 @@ export function useSpeechInput(locale: string, onText: (text: string) => void) {
 
 /** Reads assistant replies aloud when the user turns it on; the choice is remembered. */
 export function useSpeechOutput(locale: string) {
-  const supported = typeof window !== "undefined" && "speechSynthesis" in window;
-  const [enabled, setEnabled] = useState(() =>
-    typeof window !== "undefined" && window.localStorage.getItem(SPEAK_KEY) === "1");
+  const supported = useClientValue(() => "speechSynthesis" in window);
+  const [choice, setChoice] = useState<boolean | null>(null);
+  const stored = useClientValue(() => window.localStorage.getItem(SPEAK_KEY) === "1");
+  const enabled = choice ?? stored;
 
   const cancel = useCallback(() => { if (supported) window.speechSynthesis.cancel(); }, [supported]);
 
@@ -88,13 +95,11 @@ export function useSpeechOutput(locale: string) {
   }, [supported, locale]);
 
   const toggle = useCallback(() => {
-    setEnabled((current) => {
-      const next = !current;
-      window.localStorage.setItem(SPEAK_KEY, next ? "1" : "0");
-      if (!next && "speechSynthesis" in window) window.speechSynthesis.cancel();
-      return next;
-    });
-  }, []);
+    const next = !(choice ?? window.localStorage.getItem(SPEAK_KEY) === "1");
+    window.localStorage.setItem(SPEAK_KEY, next ? "1" : "0");
+    if (!next && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    setChoice(next);
+  }, [choice]);
 
   useEffect(() => cancel, [cancel]);
 

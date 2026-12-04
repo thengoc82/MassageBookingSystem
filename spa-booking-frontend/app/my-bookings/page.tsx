@@ -7,6 +7,7 @@ import { api, clearCustomerBookingAccess, getCustomerBookingAccess, saveCustomer
 import { statusBadgeClass } from '@/lib/bookingStatus';
 import LoyaltyCard from '@/components/LoyaltyCard';
 import LinkedPhones from '@/components/LinkedPhones';
+import MyPackages from '@/components/MyPackages';
 import { cancelWarning } from '@/lib/cancellation';
 import { normalizePhone, validatePhone, type FieldError } from '@/lib/validation';
 import type { Booking } from '@/types';
@@ -166,7 +167,7 @@ export default function MyBookingsPage() {
       <div className="container mx-auto max-w-4xl px-4">
         <h1 className="mb-8 font-display text-4xl font-semibold text-espresso">{t("My Bookings")}</h1>
 
-        <div className="mb-8 rounded-3xl border border-line bg-ivory p-6 shadow-sm sm:p-8">
+        <form onSubmit={(e) => { e.preventDefault(); void handleAccess(); }} className="mb-8 rounded-3xl border border-line bg-ivory p-6 shadow-sm sm:p-8">
           <label htmlFor="my-bookings-phone" className="mb-2 block text-sm font-medium text-espresso">{t("Enter Your Phone Number")}</label>
           <div className="flex flex-col gap-3 sm:flex-row">
             <input
@@ -180,7 +181,7 @@ export default function MyBookingsPage() {
               className={`flex-1 ${inputClass} ${phoneError ? 'border-booked' : ''}`}
             />
             <button
-              onClick={handleAccess}
+              type="submit"
               disabled={!phoneNumber || loading || (codeSent && code.length !== 6)}
               className="rounded-full bg-bronze px-7 py-3 text-sm font-semibold text-white transition-colors hover:bg-bronze-deep disabled:bg-off disabled:text-ink-soft"
             >
@@ -196,10 +197,12 @@ export default function MyBookingsPage() {
           </div>}
           {error && <p role="alert" className="mt-3 text-sm text-booked-deep">{t(error)}</p>}
           {notice && <p role="status" className="mt-3 text-sm text-bronze-deep">{t(notice)}</p>}
-        </div>
+        </form>
 
         {searched && getCustomerBookingAccess()?.phone === phoneNumber && <LoyaltyCard phone={phoneNumber} />}
         {searched && getCustomerBookingAccess()?.phone === phoneNumber && <LinkedPhones phone={phoneNumber} onLinked={() => void handleSearch(1, phoneNumber)} />}
+
+        {searched && getCustomerBookingAccess()?.phone === phoneNumber && <MyPackages phone={phoneNumber} />}
 
         {searched && bookings.length === 0 && (
           <div className="rounded-3xl border border-line bg-ivory p-8 text-center text-ink-soft">

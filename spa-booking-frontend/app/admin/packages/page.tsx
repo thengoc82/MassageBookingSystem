@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useLocale } from '@/contexts/LocaleContext';
 import RequireAuth from '@/components/RequireAuth';
 import AdminSidebar from '@/components/AdminSidebar';
+import AdminPackageForm from '@/components/AdminPackageForm';
 import { api } from '@/lib/api';
 import { formatVnd } from '@/lib/money';
 import type { MembershipPackage } from '@/types';
@@ -41,6 +42,7 @@ function AdminPackages() {
       <AdminSidebar />
       <main className="flex-1 space-y-6 p-8">
         <h1 className="text-3xl font-bold text-espresso">{t('Packages')}</h1>
+        <AdminPackageForm onCreated={() => { setStatus('pending'); void load(); }} />
         <div className="flex gap-2" role="tablist">
           {FILTERS.map(filter => <button key={filter} type="button" role="tab" aria-selected={status === filter} onClick={() => setStatus(filter)}
             className={`rounded-full px-4 py-2 text-sm font-semibold ${status === filter ? 'bg-bronze text-white' : 'border border-line bg-ivory text-espresso'}`}>{t(STATUS_LABEL[filter])}</button>)}

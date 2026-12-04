@@ -214,6 +214,7 @@ export const api = {
     decideStaffTransfer: (id: number, action: 'approve' | 'reject' | 'cancel') =>
       authFetch(`${API_BASE_URL}/admin/staff-transfers/${id}/${action}`, { method: 'PATCH' }),
     getPackages: (status?: string) => authFetch(`${API_BASE_URL}/admin/packages${status ? `?status=${status}` : ''}`),
+    createPackage: (data: Record<string, unknown>) => authFetch(`${API_BASE_URL}/packages`, { method: 'POST', body: JSON.stringify(data) }),
     getProfile: (phone: string) => authFetch(`${API_BASE_URL}/admin/profile?phone=${encodeURIComponent(phone)}`),
     unlinkPhone: (phoneNumber: string) => authFetch(`${API_BASE_URL}/admin/profile/links`, {
       method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phoneNumber }),

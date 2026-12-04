@@ -65,6 +65,12 @@ def create_app(config_name=None):
     app.register_blueprint(therapist_bp, url_prefix='/api/therapists')
     app.register_blueprint(voice_bp, url_prefix='/api/voice')
 
+    @app.cli.command('sync-packages')
+    def sync_packages_command():
+        """Book the coming days of every active package (run daily from cron / Task Scheduler)."""
+        from app.services import package_service
+        print(package_service.sync_all())
+
     from app.observability import install as install_observability
     install_observability(app)
 

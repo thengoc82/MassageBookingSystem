@@ -446,3 +446,14 @@ def list_for_phone(phone):
     return MembershipPackage.query.filter(
         MembershipPackage.phone_number.in_(profile_service.profile_phones(phone)),
     ).order_by(MembershipPackage.id.desc()).all()
+
+
+def sync_all():
+    """Book the coming days of every active package. Safe to run as often as you like."""
+    created, conflicts = 0, 0
+    ids = [row.id for row in MembershipPackage.query.filter_by(status='active').with_entities(MembershipPackage.id).all()]
+    for package_id in ids:
+        result = materialize(package_id)
+        created += result['created']
+        conflicts += len(result['conflicts'])
+    return {'packages': len(ids), 'created': created, 'conflicts': conflicts}

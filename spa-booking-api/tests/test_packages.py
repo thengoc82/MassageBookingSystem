@@ -244,3 +244,14 @@ def test_a_taken_slot_is_reported_instead_of_failing_the_package(client, sample_
     result = client.post(f'/api/packages/{package_id}/sync', headers=_customer()).get_json()['data']
     assert [c['date'] for c in result['conflicts']] == [_day(3)]
     assert result['conflicts'][0]['code'] == 'CUSTOMER_OVERLAP'
+
+
+def test_sync_all_tops_up_every_active_package_and_is_repeatable(client, sample_shop, course, sample_therapists):
+    from app.services import package_service
+    for phone in (PHONE, '0911000111'):
+        pkg = client.post('/api/packages', json={'phoneNumber': phone, 'planDays': 30, 'method': 'cash', 'shopId': sample_shop.id,
+                          'courseId': course.id, 'slotTime': '10:00', 'startDate': _day(1)}, headers=_customer(phone)).get_json()['data']
+        client.patch(f"/api/admin/packages/{pkg['packageId']}/confirm", headers=_admin())
+    first = package_service.sync_all()
+    again = package_service.sync_all()
+    assert first['packages'] == 2 and again['created'] == 0

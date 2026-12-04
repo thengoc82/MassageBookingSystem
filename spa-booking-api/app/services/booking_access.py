@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import re
 import secrets
+import time
 from datetime import timedelta
 
 from flask import current_app, request
@@ -40,15 +41,65 @@ def _digest(value):
     return hmac.new(secret, value.encode(), hashlib.sha256).hexdigest()
 
 
+class _DevStore:
+    """In-process stand-in for the few Redis calls used here, for local development without Redis."""
+
+    def __init__(self):
+        self._data = {}
+        self._expiry = {}
+
+    def _alive(self, key):
+        if key in self._expiry and self._expiry[key] <= time.time():
+            self._data.pop(key, None)
+            self._expiry.pop(key, None)
+        return key in self._data
+
+    def ping(self):
+        return True
+
+    def incr(self, key):
+        self._data[key] = (self._data[key] if self._alive(key) else 0) + 1
+        return self._data[key]
+
+    def expire(self, key, seconds):
+        self._expiry[key] = time.time() + seconds
+
+    def hset(self, key, mapping):
+        self._data[key] = dict(mapping)
+
+    def delete(self, key):
+        self._data.pop(key, None)
+        self._expiry.pop(key, None)
+
+    def eval(self, _script, _numkeys, key, digest):
+        if not self._alive(key):
+            return 0
+        row = self._data[key]
+        row['attempts'] += 1
+        if row['attempts'] > 5:
+            self.delete(key)
+            return 0
+        if row['digest'] == digest:
+            self.delete(key)
+            return 1
+        return 0
+
+
+_dev_store = _DevStore()
+
+
 def _redis():
-    if extensions.redis_client is None:
-        raise APIError('VERIFICATION_UNAVAILABLE', 'Phone verification is unavailable', 503)
-    try:
-        extensions.redis_client.ping()
-    except Exception as error:
-        current_app.logger.warning('Booking access Redis unavailable: %s', type(error).__name__)
-        raise APIError('VERIFICATION_UNAVAILABLE', 'Phone verification is unavailable', 503) from error
-    return extensions.redis_client
+    client = extensions.redis_client
+    in_dev = current_app.config.get('BOOKING_ACCESS_RUNTIME_ENV') == 'development' and current_app.debug
+    if client is not None:
+        try:
+            client.ping()
+            return client
+        except Exception as error:
+            current_app.logger.warning('Booking access Redis unavailable: %s', type(error).__name__)
+    if in_dev:
+        return _dev_store  # local development without Redis
+    raise APIError('VERIFICATION_UNAVAILABLE', 'Phone verification is unavailable', 503)
 
 
 def _terminal_delivery(phone, code):

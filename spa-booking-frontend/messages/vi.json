@@ -766,5 +766,14 @@
   "Unlink": "Bỏ liên kết",
   "This number is not linked to any other phone.": "Số này chưa liên kết với số nào khác.",
   "Unlink {phone}? Its points and bookings stay with it.": "Bỏ liên kết {phone}? Điểm và lịch đặt vẫn thuộc về số này.",
-  "Phone unlinked.": "Đã bỏ liên kết số điện thoại."
+  "Phone unlinked.": "Đã bỏ liên kết số điện thoại.",
+  "My packages": "Gói của tôi",
+  "You have no packages yet.": "Bạn chưa có gói nào.",
+  "Sell a package": "Bán gói cho khách",
+  "Customer phone number": "Số điện thoại khách",
+  "Plan": "Gói",
+  "Time each day": "Giờ mỗi ngày",
+  "Payment method": "Hình thức thanh toán",
+  "Sell package": "Bán gói",
+  "Package created. Confirm the money when it arrives.": "Đã tạo gói. Hãy xác nhận khi đã nhận tiền."
 }

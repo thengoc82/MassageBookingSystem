@@ -766,5 +766,14 @@
   "Unlink": "Unlink",
   "This number is not linked to any other phone.": "This number is not linked to any other phone.",
   "Unlink {phone}? Its points and bookings stay with it.": "Unlink {phone}? Its points and bookings stay with it.",
-  "Phone unlinked.": "Phone unlinked."
+  "Phone unlinked.": "Phone unlinked.",
+  "My packages": "My packages",
+  "You have no packages yet.": "You have no packages yet.",
+  "Sell a package": "Sell a package",
+  "Customer phone number": "Customer phone number",
+  "Plan": "Plan",
+  "Time each day": "Time each day",
+  "Payment method": "Payment method",
+  "Sell package": "Sell package",
+  "Package created. Confirm the money when it arrives.": "Package created. Confirm the money when it arrives."
 }
