@@ -27,7 +27,7 @@ export function StaffAvatar({ staff, size = 40 }: { staff: Pick<TherapistInfo, '
         alt=""
         width={size}
         height={size}
-        className="shrink-0 rounded-full object-cover"
+        className="shrink-0 rounded-full object-cover object-top"
         style={{ width: size, height: size }}
       />
     );

@@ -133,11 +133,31 @@ export const api = {
       method: 'PATCH', headers: customerBookingHeaders()
     }).then(handleResponse),
 
+    getBill: (id: number, customer = false) => fetch(`${API_BASE_URL}/bookings/${id}/bill`, {
+      headers: customer ? customerBookingHeaders() : bookingHeaders()
+    }).then(handleResponse),
+
+    getPaymentQuote: (id: number, points: number, customer = false) => fetch(`${API_BASE_URL}/bookings/${id}/payment-quote?points=${points}`, {
+      headers: customer ? customerBookingHeaders() : bookingHeaders()
+    }).then(handleResponse),
+
+    createPayment: (id: number, data: { method: string; pointsToUse?: number; confirm?: boolean; idempotencyKey?: string }, customer = false) => fetch(`${API_BASE_URL}/bookings/${id}/payments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(customer ? customerBookingHeaders() : bookingHeaders()) },
+      body: JSON.stringify(data)
+    }).then(handleResponse),
+
     checkEligibility: (phoneNumber: string) => fetch(`${API_BASE_URL}/booking-eligibility-checks`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ phoneNumber })
     }).then(handleResponse)
+  },
+
+  loyalty: {
+    get: (phone: string) => fetch(`${API_BASE_URL}/loyalty?phone=${encodeURIComponent(phone)}`, {
+      headers: customerBookingHeaders()
+    }).then(handleResponse),
   },
 
   auth: {
@@ -160,6 +180,7 @@ export const api = {
     cancelBooking: (id: number) => authFetch(`${API_BASE_URL}/admin/bookings/${id}/cancel`, { method: 'PATCH' }),
     checkinBooking: (id: number) => authFetch(`${API_BASE_URL}/admin/bookings/${id}/checkin`, { method: 'PATCH' }),
     checkoutBooking: (id: number) => authFetch(`${API_BASE_URL}/admin/bookings/${id}/checkout`, { method: 'PATCH' }),
+    confirmPayment: (id: number) => authFetch(`${API_BASE_URL}/admin/payments/${id}/confirm`, { method: 'PATCH' }),
 
     getShops: (params?: any) => {
       const queryString = params ? new URLSearchParams(params).toString() : '';

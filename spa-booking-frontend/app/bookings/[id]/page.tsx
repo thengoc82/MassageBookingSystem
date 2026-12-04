@@ -6,9 +6,12 @@ import { useRouter } from 'next/navigation';
 import { api, clearCustomerBookingAccess } from '@/lib/api';
 import { statusBadgeClass } from '@/lib/bookingStatus';
 import BookingEditForm from '@/components/booking/BookingEditForm';
+import PaymentPanel from '@/components/booking/PaymentPanel';
+import { cancelWarning } from '@/lib/cancellation';
 import type { Booking, BookingServiceDetail } from '@/types';
 
-const cardClass = 'rounded-3xl border border-line bg-ivory p-6 shadow-sm';
+// Everything except the bill is hidden when the page is printed.
+const cardClass = 'rounded-3xl border border-line bg-ivory p-6 shadow-sm print:hidden';
 
 function formatTime(t: string) {
   const [h, m] = t.split(':').map(Number);
@@ -80,7 +83,7 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
   }, [id]);
 
   async function cancelBooking() {
-    if (!booking || !confirm(t('Are you sure you want to cancel this booking?'))) return;
+    if (!booking || !confirm(cancelWarning(booking, t))) return;
     setCancelling(true);
     setNotice('');
     try {
@@ -133,7 +136,7 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
     <div className="min-h-screen bg-cream py-10">
       <div className="container mx-auto max-w-2xl space-y-5 px-4">
 
-        <button onClick={() => customerView ? router.push('/my-bookings') : router.back()} className="flex items-center gap-1 text-sm font-medium text-bronze-deep hover:underline">
+        <button onClick={() => customerView ? router.push('/my-bookings') : router.back()} className="flex items-center gap-1 text-sm font-medium text-bronze-deep hover:underline print:hidden">
           &larr; {t('Back')}
         </button>
 
@@ -161,6 +164,8 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
           onStatusChanged={async () => { setEditing(false); setNotice('This booking can no longer be edited. Its current status has been refreshed.'); await refresh(true); }}
           onAccessExpired={() => { clearCustomerBookingAccess(); setEditing(false); setError('Your booking access expired. Verify your phone again to continue.'); }}
           onClose={() => setEditing(false)} />}
+
+        <PaymentPanel bookingId={booking.bookingId} customerView={customerView} onChanged={() => void refresh()} />
 
         {/* Date & Time */}
         <div className={cardClass}>

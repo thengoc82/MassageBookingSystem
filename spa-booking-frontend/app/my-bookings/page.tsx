@@ -5,10 +5,16 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, clearCustomerBookingAccess, getCustomerBookingAccess, saveCustomerBookingAccess } from '@/lib/api';
 import { statusBadgeClass } from '@/lib/bookingStatus';
+import LoyaltyCard from '@/components/LoyaltyCard';
+import { cancelWarning } from '@/lib/cancellation';
 import { normalizePhone, validatePhone, type FieldError } from '@/lib/validation';
 import type { Booking } from '@/types';
 
-const inputClass = 'rounded-xl border border-line bg-white px-4 py-3 text-espresso placeholder:text-ink-soft/60';
+const PAYMENT_STATUS_LABEL = {
+  unpaid: 'Unpaid', pending: 'Awaiting confirmation', paid: 'Paid', refunded: 'Refunded',
+} as const;
+
+const inputClass ='rounded-xl border border-line bg-white px-4 py-3 text-espresso placeholder:text-ink-soft/60';
 
 function InfoCell({ label, value }: { label: string; value: string | number }) {
   return (
@@ -127,7 +133,7 @@ export default function MyBookingsPage() {
   }, []);
 
   const handleCancel = async (bookingId: number) => {
-    if (!confirm(t('Are you sure you want to cancel this booking?'))) return;
+    if (!confirm(cancelWarning(bookings.find(item => item.bookingId === bookingId), t))) return;
 
     setCancellingId(bookingId);
     setNotice('');
@@ -191,6 +197,8 @@ export default function MyBookingsPage() {
           {notice && <p role="status" className="mt-3 text-sm text-bronze-deep">{t(notice)}</p>}
         </div>
 
+        {searched && getCustomerBookingAccess()?.phone === phoneNumber && <LoyaltyCard phone={phoneNumber} />}
+
         {searched && bookings.length === 0 && (
           <div className="rounded-3xl border border-line bg-ivory p-8 text-center text-ink-soft">
             {t("No bookings found for this phone number")}</div>
@@ -210,9 +218,16 @@ export default function MyBookingsPage() {
                     <h2 className="font-display text-xl font-semibold text-espresso">{t("Booking #")} {booking.bookingCode}</h2>
                     <p className="text-ink-soft">{booking.shopName}</p>
                   </div>
-                  <span className={`rounded-full px-3 py-1 text-xs font-medium ${statusBadgeClass(booking.status)}`}>
-                    {t(booking.status)}
-                  </span>
+                  <div className="flex flex-col items-end gap-1.5">
+                    <span className={`rounded-full px-3 py-1 text-xs font-medium ${statusBadgeClass(booking.status)}`}>
+                      {t(booking.status)}
+                    </span>
+                    {booking.status !== 'Cancelled' && booking.paymentStatus && (
+                      <span className="rounded-full bg-cream px-3 py-1 text-xs font-medium text-espresso" data-testid="booking-payment-status">
+                        {t(PAYMENT_STATUS_LABEL[booking.paymentStatus])}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <div className="mb-4 grid gap-3 sm:grid-cols-2">

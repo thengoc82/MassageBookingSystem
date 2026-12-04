@@ -1,6 +1,7 @@
 'use client';
 import { useLocale } from "@/contexts/LocaleContext";
 
+import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api } from '@/lib/api';
 import { bookableCourses, bookableOptions } from '@/lib/course-options';
@@ -56,6 +57,7 @@ function validContext(value: BookingContext | null): value is BookingContext {
 interface Assignment { personIndex: number; therapistName: string; bedName?: string | null }
 
 interface CreatedBooking {
+  bookingId?: number;
   bookingCode?: string;
   therapistName?: string;
   therapistAssignments?: Assignment[];
@@ -139,7 +141,7 @@ function BookingFormContent({ context, onConfirmed, onRetarget, initialDraft, on
   const [bookingTime, setBookingTime] = useState(context?.startTime || '');
   const [alternatives, setAlternatives] = useState<Alternative[]>([]);
   const [recoveryState, setRecoveryState] = useState<'none' | 'loading' | 'ready' | 'empty' | 'error'>('none');
-  const [confirmation, setConfirmation] = useState<{ code: string; therapist?: string; beds?: string; guests: Assignment[] } | null>(null);
+  const [confirmation, setConfirmation] = useState<{ id?: number; code: string; therapist?: string; beds?: string; guests: Assignment[] } | null>(null);
   const contextStaffIds = context?.numberOfPeople === 1
     ? (context.therapistId ? [context.therapistId] : [])
     : (context?.therapistIds || []);
@@ -419,10 +421,10 @@ function BookingFormContent({ context, onConfirmed, onRetarget, initialDraft, on
           therapistPreferenceValue: therapistGender,
         } : {}),
         ...(pickedBeds.length ? { bedIds: pickedBeds } : {}),
-      }) as { data?: CreatedBooking; bookingCode?: string; therapistName?: string; therapistAssignments?: CreatedBooking['therapistAssignments'] };
+      }) as { data?: CreatedBooking; bookingId?: number; bookingCode?: string; therapistName?: string; therapistAssignments?: CreatedBooking['therapistAssignments'] };
       const data = result.data || result;
       const bedNames = [...new Set((data.therapistAssignments || []).map(item => item.bedName).filter((name): name is string => !!name))].join(', ');
-      setConfirmation({ code: data.bookingCode || '', therapist: data.therapistName, beds: bedNames || undefined,
+      setConfirmation({ id: data.bookingId, code: data.bookingCode || '', therapist: data.therapistName, beds: bedNames || undefined,
         guests: [...(data.therapistAssignments || [])].sort((a, b) => a.personIndex - b.personIndex) });
       onConfirmed?.(bookingTime);
     } catch (cause) {
@@ -455,7 +457,9 @@ function BookingFormContent({ context, onConfirmed, onRetarget, initialDraft, on
 
   if (confirmation) return <main className="min-h-screen bg-cream px-4 py-12">
     <div className="mx-auto max-w-lg space-y-4">
-      <div className="rounded-2xl border border-line bg-ivory p-8 text-center shadow-sm">
+      <div className="relative rounded-2xl border border-line bg-ivory p-8 text-center shadow-sm" data-testid="booking-confirmation">
+        <Link href="/" aria-label={t("Close")} data-testid="confirmation-close"
+          className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full text-2xl leading-none text-ink-soft hover:bg-bronze-soft hover:text-espresso">×</Link>
         <div className="mb-3 text-4xl text-bronze" aria-hidden="true">✓</div>
         <h1 className="text-2xl font-bold text-espresso">{t("Booking confirmed")}</h1>
         <p className="mt-3 text-ink-soft">{t("Your booking code is")}</p>
@@ -470,6 +474,11 @@ function BookingFormContent({ context, onConfirmed, onRetarget, initialDraft, on
             {confirmation.therapist && <p className="mt-3 text-sm text-ink-soft">{t("Therapist:")} {confirmation.therapist}</p>}
             {confirmation.beds && <p className="mt-1 text-sm text-ink-soft">{t("Bed:")} {confirmation.beds}</p>}
           </>}
+        <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
+          {confirmation.id && <Link href={`/bookings/${confirmation.id}?customer=1`} data-testid="view-bill"
+            className="inline-flex w-full items-center justify-center rounded-full bg-bronze px-5 py-3 font-semibold text-white hover:bg-bronze-deep sm:w-auto sm:min-w-40">{t("View bill and pay")}</Link>}
+          <Link href="/" className="inline-flex w-full items-center justify-center rounded-full border border-bronze px-5 py-3 font-semibold text-bronze-deep hover:bg-bronze-soft sm:w-auto sm:min-w-40">{t("Close")}</Link>
+        </div>
       </div>
       {context?.remaining && context.remaining > 0 && <div className="rounded-2xl border border-nobed bg-nobed-soft p-6" data-testid="remaining-guests">
         <h2 className="text-lg font-bold text-espresso">{t('Book the remaining {count} guests', { count: context.remaining })}</h2>

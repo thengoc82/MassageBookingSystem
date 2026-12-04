@@ -22,6 +22,9 @@ class Booking(db.Model):
     therapist_gender = db.Column(db.String(10), nullable=True)
     status = db.Column(db.String(20), nullable=False, default='Booked')
     internal_notes = db.Column(db.Text, nullable=True)
+    total_amount = db.Column(db.Integer, nullable=True)
+    cancelled_at = db.Column(db.DateTime, nullable=True)
+    late_cancel = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     preferences_json = db.Column(db.Text, nullable=True)
     created_by = db.Column(db.String(20), default='customer')
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -33,6 +36,7 @@ class Booking(db.Model):
     services = db.relationship('BookingService', back_populates='booking', cascade='all, delete-orphan')
     addons = db.relationship('BookingAddon', back_populates='booking', cascade='all, delete-orphan')
     booking_therapists = db.relationship('BookingTherapist', back_populates='booking', cascade='all, delete-orphan')
+    payments = db.relationship('Payment', back_populates='booking', order_by='Payment.id')
 
     __table_args__ = (
         db.CheckConstraint('number_of_people > 0', name='check_number_of_people'),

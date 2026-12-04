@@ -76,6 +76,7 @@ def create_app(config_name=None):
         if request.path.startswith((
             '/api/bookings', '/api/booking-access', '/api/admin/bookings',
             '/api/therapists/bookings', '/api/admin/customer-restrictions',
+            '/api/admin/payments', '/api/loyalty', '/api/payments',
         )) or (
             request.path.startswith('/api/admin/shops/')
             and request.path.endswith('/available-slots')

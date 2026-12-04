@@ -112,6 +112,82 @@ export interface Booking {
   services?: BookingServiceDetail[];
   addOns?: BookingServiceDetail[];
   preferences?: Record<string, unknown>;
+  totalAmount?: number | null;
+  paymentStatus?: PaymentStatus;
+  lateCancel?: boolean;
+}
+
+export type PaymentStatus = 'unpaid' | 'pending' | 'paid' | 'refunded';
+export type PaymentMethod = 'cash' | 'qr' | 'bank_transfer';
+
+export interface BillLine {
+  personIndex: number;
+  courseId: number;
+  name: string;
+  kind: 'main' | 'addon';
+  duration: number | null;
+  price: number;
+}
+
+export interface BankDetails {
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+  transferContent: string;
+  amount: number;
+  qrImageUrl?: string;
+}
+
+export interface Bill {
+  status: PaymentStatus;
+  provisional: boolean;
+  billNumber: string | null;
+  booking: {
+    bookingId: number; bookingCode: string; status: Booking['status']; bookingDate: string;
+    startTime: string; endTime: string; numberOfPeople: number; phoneNumber: string;
+    shopName: string | null; shopAddress: string | null;
+  };
+  lines: BillLine[];
+  subtotal: number;
+  tier: string | null;
+  tierDiscount: number;
+  pointsUsed: number;
+  pointsDiscount: number;
+  amount: number;
+  method: PaymentMethod | null;
+  paidAt: string | null;
+  earned: { rewardPoints: number; tierPoints: number } | null;
+  payment: {
+    paymentId: number; method: PaymentMethod; status: string; amount: number; reference: string;
+    billNumber: string | null; paidAt: string | null; refundedAt: string | null; bank?: BankDetails;
+  } | null;
+}
+
+export interface PaymentQuote {
+  subtotal: number;
+  tier: string;
+  tierDiscountPercent: number;
+  tierDiscount: number;
+  pointsBalance: number;
+  maxPoints: number;
+  pointsUsed: number;
+  pointsDiscount: number;
+  amount: number;
+  willEarnRewardPoints: number;
+  willEarnTierPoints: number;
+}
+
+export interface LoyaltySummary {
+  customerId: number | null;
+  rank: string;
+  discountPercent: number;
+  earnMultiplier: number;
+  rewardPoints: number;
+  rewardPointValue: number;
+  expiringSoonPoints: number;
+  tierPoints: number;
+  spendLast12Months: number;
+  nextRank: { name: string; spendNeeded: number } | null;
 }
 
 export interface TherapistAssignment {

@@ -3,6 +3,7 @@ from app.models.booking import Booking, BookingAddon, BookingService, BookingThe
 from app.models.course import Course
 from app.models.customer import Customer
 from app.models.customer_restriction import CustomerRestriction
+from app.models.payment import LoyaltyEntry, Payment
 from app.models.shop import Shop
 from app.models.therapist import Therapist
 from app.models.therapist_shift import TherapistShift
@@ -22,5 +23,7 @@ __all__ = [
     'BookingWriteOperation',
     'BookingTherapist',
     'Bed',
-    'CustomerRestriction'
+    'CustomerRestriction',
+    'Payment',
+    'LoyaltyEntry',
 ]

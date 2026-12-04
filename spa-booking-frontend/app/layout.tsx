@@ -4,6 +4,7 @@ import { Be_Vietnam_Pro, Playfair_Display } from "next/font/google";
 import AuthNav from "@/components/AuthNav";
 import ChatWidget from "@/components/chatbot/ChatWidget";
 import Providers from "@/components/Providers";
+import FontSizeControl from "@/components/FontSizeControl";
 import LanguageSelector from "@/components/LanguageSelector";
 import { SiteBrand, SiteFooter } from "@/components/SiteText";
 import "./globals.css";
@@ -45,7 +46,7 @@ function NavBar() {
             <LotusMark />
             <SiteBrand />
           </Link>
-          <div className="flex flex-wrap items-center gap-3"><LanguageSelector /><AuthNav /></div>
+          <div className="flex flex-wrap items-center gap-3"><FontSizeControl /><LanguageSelector /><AuthNav /></div>
         </div>
       </div>
     </nav>
@@ -58,7 +59,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="vi">
+    <html lang="vi" suppressHydrationWarning>
+      <head>
+        {/* Apply the saved text size before first paint so the page does not jump. */}
+        <script dangerouslySetInnerHTML={{ __html: "try{var r=localStorage.getItem('fontScaleIndex');var i=r===null?-1:Number(r);var s=[1,1.125,1.25,1.375];if(Number.isInteger(i)&&i>=0&&i<s.length)document.documentElement.style.setProperty('--font-scale',String(s[i]))}catch(e){}" }} />
+      </head>
       <body className={`${body.variable} ${display.variable} font-sans`}>
         <Providers>
           <NavBar />

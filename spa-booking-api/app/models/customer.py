@@ -8,7 +8,7 @@ class Customer(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     phone_number = db.Column(db.String(20), unique=True, nullable=False, index=True)
-    member_rank = db.Column(db.String(20), nullable=False, default='Silver')
+    member_rank = db.Column(db.String(20), nullable=False, default='Bronze')
     visit_count = db.Column(db.Integer, nullable=False, default=0)
     is_blocked = db.Column(db.Boolean, nullable=False, default=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)

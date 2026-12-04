@@ -16,6 +16,8 @@ from app.models.course import Course
 from app.models.shop import Shop
 from app.services.bed_service import BedService
 from app.services.booking_access import canonical_phone
+from app.services import payment_service as PaymentService
+from app.services import pricing_service
 from app.services.customer_service import CustomerService
 from app.services.slot_service import SlotService
 from app.services.therapist_service import TherapistService
@@ -24,6 +26,12 @@ from app.utils.errors import APIError, BusinessRuleViolation, Forbidden, Resourc
 
 
 BUSY_CODES = {'SLOT_UNAVAILABLE', 'INSUFFICIENT_THERAPISTS', 'NO_BED_AVAILABLE'}
+
+# Cancelling closer than this to the start is a late cancellation: still allowed, but recorded.
+FREE_CANCEL_WINDOW = timedelta(hours=2)
+# Repeated late cancellations restrict the customer from booking again.
+LATE_CANCEL_LIMIT = 3
+LATE_CANCEL_LOOKBACK = timedelta(days=90)
 
 
 class BookingService:
@@ -154,6 +162,7 @@ class BookingService:
             eligibility = CustomerService.check_eligibility(phone_number, lock=True)
             if not eligibility['isEligible']:
                 raise BusinessRuleViolation('CUSTOMER_BLOCKED', 'Customer on NG List')
+            BookingService._assert_customer_free(phone_number, booking_date, start_time, end_time, number_of_people)
 
             assigned_therapist = None
             assigned_therapists = []
@@ -271,6 +280,11 @@ class BookingService:
             if preferences:
                 booking.preferences_json = json.dumps(preferences, ensure_ascii=False)
 
+            # Snapshot the price now so later catalog edits cannot change what this booking costs.
+            db.session.flush()
+            db.session.refresh(booking)
+            booking.total_amount = pricing_service.total_for_booking(booking)
+
             pos_result = BookingService._call_pos_api(booking)
 
             if not pos_result['success']:
@@ -338,6 +352,33 @@ class BookingService:
                 or len(set(value)) != len(value) or len(value) > number_of_people):
             raise ValidationError('bedIds must be distinct bed IDs, at most one per guest')
         return value
+
+    @staticmethod
+    def _assert_customer_free(phone_number, booking_date, start_time, end_time, number_of_people,
+                              exclude_booking_id=None):
+        """One guest cannot be in two places at once.
+
+        The same phone (any +84 / 84 / 0 spelling, any branch) may not hold two overlapping
+        single-guest bookings. A group booking is for several people, each with their own
+        bed, so it may overlap another booking on the same phone.
+        """
+        query = Booking.query.filter(
+            Booking.phone_number.in_(CustomerService.phone_matches(phone_number)),
+            Booking.booking_date == booking_date,
+            Booking.status.in_(['Booked', 'CheckedIn']),
+            Booking.start_time < end_time,
+            Booking.end_time > start_time,
+        )
+        if exclude_booking_id is not None:
+            query = query.filter(Booking.id != exclude_booking_id)
+        for other in query.all():
+            if number_of_people == 1 and other.number_of_people == 1:
+                raise BusinessRuleViolation(
+                    'CUSTOMER_OVERLAP',
+                    'You already have a booking that overlaps this time. '
+                    'Choose another time, or book for several guests so each gets a separate bed.',
+                    details={'conflictingBookingCode': other.booking_code},
+                )
 
     @staticmethod
     def _pick_beds(shop_id, date, start_time, end_time, count, exclude_booking_id=None, preferred_ids=None):
@@ -499,7 +540,7 @@ class BookingService:
 
     @staticmethod
     def get_bookings(filters):
-        query = Booking.query
+        query = Booking.query.options(selectinload(Booking.payments))
 
         if filters.get('shop_id'):
             query = query.filter_by(shop_id=filters['shop_id'])
@@ -669,6 +710,10 @@ class BookingService:
             elif preference_value is not None:
                 raise ValidationError('therapistPreferenceValue requires a therapist preference')
 
+            BookingService._assert_customer_free(
+                booking.phone_number, booking_date, start_time, end_time,
+                booking.number_of_people, exclude_booking_id=booking.id,
+            )
             available = TherapistService.find_available_therapists(
                 booking.shop_id, booking_date, start_time, end_time,
                 exclude_booking_id=booking.id,
@@ -738,6 +783,18 @@ class BookingService:
                     preferences.pop('selectedCourses', None)
                 booking.preferences_json = json.dumps(preferences, ensure_ascii=False) if preferences else None
 
+            new_total = pricing_service.total_for_booking(booking)
+            old_total = booking.total_amount
+            if old_total is not None and new_total != old_total:
+                for payment in booking.payments:
+                    if payment.status == 'paid':
+                        raise BusinessRuleViolation(
+                            'PAID_BOOKING_LOCKED',
+                            'This booking is already paid, so its services cannot change the price')
+                    if payment.status == 'pending':
+                        payment.status = 'cancelled'  # its price snapshot is out of date
+            booking.total_amount = new_total
+
             if key:
                 db.session.add(BookingWriteOperation(
                     operation_id=key, booking_id=booking.id, action='modify',
@@ -771,11 +828,42 @@ class BookingService:
         if set(data) - {'idempotencyKey'}:
             raise ValidationError('Booking cancellation contains unsupported fields')
         key, fingerprint = BookingService._write_key(data, booking_id, 'cancel')
-        return BookingService._transition(
+        booking = db.session.get(Booking, booking_id)
+        late = False
+        if booking is not None and booking.status == 'Booked':
+            start = datetime.combine(booking.booking_date, booking.start_time, tzinfo=booking_now().tzinfo)
+            late = start - booking_now() < FREE_CANCEL_WINDOW
+        result = BookingService._transition(
             booking_id, 'Booked', 'Cancelled', 'INVALID_CANCEL_STATUS',
             'Only Booked bookings can be cancelled', write_key=key,
             write_fingerprint=fingerprint,
+            extra_values={'cancelled_at': datetime.utcnow(), 'late_cancel': late},
+            response_extra={'lateCancel': late},
         )
+        PaymentService.on_booking_cancelled(booking_id)
+        if late:
+            BookingService._restrict_repeat_late_cancellers(result.phone_number)
+        return result
+
+    @staticmethod
+    def _restrict_repeat_late_cancellers(phone_number):
+        """Block booking after LATE_CANCEL_LIMIT late cancellations inside the lookback window."""
+        from app.services.customer_restriction_service import CustomerRestrictionService
+        try:
+            recent = Booking.query.filter(
+                Booking.phone_number.in_(CustomerService.phone_matches(phone_number)),
+                Booking.status == 'Cancelled',
+                Booking.late_cancel.is_(True),
+                Booking.cancelled_at >= datetime.utcnow() - LATE_CANCEL_LOOKBACK,
+            ).count()
+            if recent >= LATE_CANCEL_LIMIT:
+                CustomerRestrictionService.create({
+                    'phoneNumber': phone_number,
+                    'reason': f'{recent} late cancellations within {LATE_CANCEL_LOOKBACK.days} days',
+                }, blocked_by='system')
+        except APIError:
+            # Already blocked, or the customer record is missing: nothing more to do.
+            db.session.rollback()
 
     @staticmethod
     def checkin(booking_id, therapist_id=None):
@@ -787,7 +875,7 @@ class BookingService:
 
     @staticmethod
     def _transition(booking_id, expected, target, error_code, message, therapist_id=None,
-                    write_key=None, write_fingerprint=None):
+                    write_key=None, write_fingerprint=None, extra_values=None, response_extra=None):
         existing = BookingService._existing_write(write_key, write_fingerprint)
         if existing:
             return db.session.get(Booking, booking_id)
@@ -798,7 +886,7 @@ class BookingService:
                 Booking.booking_therapists.any(BookingTherapist.therapist_id == therapist_id),
             ))
         changed = query.update(
-            {'status': target}, synchronize_session=False
+            {'status': target, **(extra_values or {})}, synchronize_session=False
         )
         if not changed:
             db.session.rollback()
@@ -819,7 +907,7 @@ class BookingService:
             db.session.add(BookingWriteOperation(
                 operation_id=write_key, booking_id=booking_id, action='cancel',
                 fingerprint=write_fingerprint,
-                response_json=json.dumps({'bookingId': booking_id, 'status': target}),
+                response_json=json.dumps({'bookingId': booking_id, 'status': target, **(response_extra or {})}),
             ))
         try:
             db.session.commit()
@@ -844,6 +932,10 @@ class BookingService:
             'numberOfPeople': booking.number_of_people,
             'status': booking.status
         }
+        if booking.status == 'Cancelled':
+            result['lateCancel'] = bool(booking.late_cancel)
+        result['totalAmount'] = booking.total_amount
+        result['paymentStatus'] = PaymentService.payment_status(booking)
 
         if booking.therapist:
             result['therapistId'] = booking.therapist.id
