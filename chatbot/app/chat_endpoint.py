@@ -4,7 +4,7 @@ import re
 import time as time_module
 from uuid import UUID, uuid4
 from dataclasses import dataclass
-from datetime import date, time
+from datetime import date, datetime, time
 from typing import Any, Literal
 from weakref import WeakValueDictionary
 
@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from chatbot.app.chat_choices import (
-    BranchChoice, ChatChoiceOption, ChatChoiceRequest, ConfirmationChoice,
+    BookingChoice, BranchChoice, ChatChoiceOption, ChatChoiceRequest, ConfirmationChoice,
     AddonChoice, DateChoice, GuestsChoice, ServiceChoice, ServiceConfirmationChoice,
     StaffChoice, TimeChoice, choices_for_state,
 )
@@ -21,11 +21,13 @@ from chatbot.app.chat_choices import (
 from chatbot.app.config import Settings
 from chatbot.app.llm import LLMService, OpenAILLMService
 from chatbot.conversation.booking_details import (
+    LOCAL_ZONE,
     ambiguous_booking_fields,
     contextual_number,
     extract_booking_details,
     local_today,
     matches_preference,
+    parse_date_expression,
     preference_rank,
     validated_llm_details,
 )
@@ -54,6 +56,7 @@ from chatbot.knowledge import (
 )
 from chatbot.knowledge.answering import answerable_items
 from chatbot.models import (
+    BookingInfo,
     CancelBookingRequest,
     CheckEligibilityRequest,
     CourseInfo,
@@ -790,9 +793,23 @@ class ChatEndpoint:
                 return "yes", f"Confirm {value} on {choice.date.isoformat()}"
             return f"{value} on {choice.date.isoformat()}", f"{value} on {choice.date.isoformat()}"
         if isinstance(choice, ConfirmationChoice):
-            words = {"confirm": "yes", "change": "go back", "cancel": "start over"}
+            if state.pending_action and state.pending_action.tool_name in {"cancelBooking", "modifyBooking"}:
+                words = {"confirm": "yes", "change": "go back", "cancel": "no"}
+            else:
+                words = {"confirm": "yes", "change": "go back", "cancel": "start over"}
             labels = {"confirm": "Confirm booking", "change": "Change details", "cancel": "Cancel booking"}
             return words[choice.action], labels[choice.action]
+        if isinstance(choice, BookingChoice):
+            if state.phase != ConversationPhase.LOOKING_UP_BOOKING or not state.management_bookings:
+                raise ValueError("Please ask me to look up your bookings first.")
+            matched = next(
+                (item for item in state.management_bookings if item.get("bookingId") == choice.bookingId),
+                None,
+            )
+            if matched is None:
+                raise ValueError("That booking is not in the current list. Please choose one of the listed bookings.")
+            label = f"{matched.get('shopName', 'Branch')} on {matched.get('bookingDate')} at {matched.get('startTime')}"
+            return f"__booking_choice__:{choice.bookingId}", label
         raise ValueError("Unknown choice")
 
     async def process_message(self, request: ChatRequest) -> ChatResponse:
@@ -918,6 +935,9 @@ class ChatEndpoint:
                 state.lookup_access_token = None
                 state.lookup_access_phone = None
                 state.lookup_access_verified_at = None
+                if state.pending_action and state.pending_action.tool_name in {"modifyBooking", "cancelBooking"}:
+                    state.pending_action = None
+                    state.phase = ConversationPhase.LOOKING_UP_BOOKING
             history = session.conversation_history or []
             conversation = Conversation(history=list(history))
 
@@ -992,8 +1012,16 @@ class ChatEndpoint:
                         self._logger.exception("Read-only inquiry classification failed")
                 if classified.intent == IntentType.BOOK_MASSAGE and state.phase == ConversationPhase.BOOKING_COMPLETE:
                     completed_booking = state.completed_booking
+                    access_token = state.lookup_access_token
+                    access_phone = state.lookup_access_phone
+                    access_verified_at = state.lookup_access_verified_at
+                    lookup_phone = state.lookup_phone
                     state = self._conversation_manager.reset(state)
                     state.completed_booking = completed_booking
+                    state.lookup_access_token = access_token
+                    state.lookup_access_phone = access_phone
+                    state.lookup_access_verified_at = access_verified_at
+                    state.lookup_phone = lookup_phone
                 informational = classified.intent == IntentType.FAQ or info_intent in {IntentType.POLICY_FAQ, IntentType.GENERAL_FAQ}
                 lookup_reply = bool(state.lookup_awaiting_phone and re.search(r"(?<!\d)\d{9,11}(?!\d)", message))
                 if state.lookup_pending_phone and re.fullmatch(r"\s*\d{6}\s*", message):
@@ -1084,6 +1112,11 @@ class ChatEndpoint:
                         message, state, conversation, metrics
                     )
                 elif classified.intent == IntentType.LOOKUP_BOOKING or lookup_reply:
+                    if classified.intent == IntentType.LOOKUP_BOOKING and not lookup_reply and not state.lookup_awaiting_phone:
+                        self._clear_management_selection(state, keep_action=False)
+                        if state.pending_action and state.pending_action.tool_name in {"modifyBooking", "cancelBooking"}:
+                            state.pending_action = None
+                            state.phase = ConversationPhase.LOOKING_UP_BOOKING
                     response = await self._run_lookup_booking(
                         message, state, conversation, metrics,
                     )
@@ -1453,7 +1486,7 @@ class ChatEndpoint:
                 msg = f"Flask confirmed your booking. Code: {result.bookingCode}. Status: {result.status or 'Booked'}. Booking ID: {result.bookingId}."
         else:
             state.phase = ConversationPhase.ACTION_COMPLETE
-            state.management_action = None
+            self._clear_management_selection(state)
             state.set_write_status("committed")
             verb = "cancelled" if pending.tool_name == "cancelBooking" else "updated"
             msg = f"Flask confirmed booking {result.bookingId} was {verb}. Status: {result.status}."
@@ -3339,7 +3372,7 @@ class ChatEndpoint:
         if _is_help(msg):
             return Intent(intent=IntentType.HELP, response=_help_message())
 
-        if any(k in lower for k in ["lookup", "find my booking", "check my booking", "booking status"]):
+        if any(k in lower for k in ["lookup", "find my booking", "check my booking", "check booking", "booking status"]):
             return Intent(intent=IntentType.LOOKUP_BOOKING)
         if re.search(r"\bhuy\b.*\b(?:booking|appointment|reservation)\b", plain):
             return Intent(intent=IntentType.CANCEL_BOOKING)
@@ -3762,19 +3795,147 @@ class ChatEndpoint:
         conversation.add_message("assistant", msg)
         return IntentResponse(True, msg, state, conversation)
 
-    async def _start_booking_management(
-        self, intent: IntentType, message: str, state: ConversationState,
-        conversation: Conversation, metrics: Any,
-    ) -> IntentResponse:
-        state.pending_action = None
-        state.lookup_code = state.completed_booking.booking_code if state.completed_booking else None
-        state.management_action = "cancel" if intent == IntentType.CANCEL_BOOKING else "modify"
+    @staticmethod
+    def _clear_management_selection(state: ConversationState, *, keep_action: bool = False) -> None:
+        """Clear transient booking selection state while preserving phone OTP verification."""
+        if not keep_action:
+            state.management_action = None
         state.management_booking_id = None
         state.management_booking_code = None
         state.management_booking_date = None
         state.management_booking_start_time = None
         state.management_proposed_date = None
         state.management_suggested_slot_times = []
+        state.management_bookings = []
+        state.lookup_code = None
+        state.lookup_date_filter = None
+        state.lookup_date_query = None
+
+    @staticmethod
+    def _booking_service_names(booking: BookingInfo) -> list[str]:
+        names = [item.courseName for item in booking.services if item.courseName]
+        names.extend(item.courseName for item in booking.addOns if item.courseName)
+        return names
+
+    @classmethod
+    def _serialize_management_booking(cls, booking: BookingInfo) -> dict[str, Any]:
+        return {
+            "bookingId": booking.bookingId,
+            "bookingCode": booking.bookingCode,
+            "shopId": booking.shopId,
+            "shopName": booking.shopName,
+            "bookingDate": booking.bookingDate.isoformat(),
+            "startTime": booking.startTime.strftime("%H:%M"),
+            "numberOfPeople": booking.numberOfPeople,
+            "status": booking.status,
+            "services": cls._booking_service_names(booking),
+            "packageId": booking.packageId,
+            "packageKind": booking.packageKind,
+        }
+
+    @classmethod
+    def _format_booking_line(cls, booking: BookingInfo, index: int | None = None) -> str:
+        services = cls._booking_service_names(booking)
+        service_text = ", ".join(services) if services else "Massage service"
+        guest_text = f"{booking.numberOfPeople} guest" if booking.numberOfPeople == 1 else f"{booking.numberOfPeople} guests"
+        pkg_tag = f" [Package session: {booking.packageKind or 'package'}]" if booking.packageId is not None else " [Standalone]"
+        prefix = f"{index}. " if index is not None else ""
+        return (
+            f"{prefix}{booking.shopName} on {booking.bookingDate.isoformat()} at {booking.startTime.strftime('%H:%M')} "
+            f"({service_text}, {guest_text}, status: {booking.status}){pkg_tag} [{booking.bookingCode}]"
+        )
+
+    @staticmethod
+    def _normalized_status(status: str | None) -> str:
+        return (status or "").strip().upper()
+
+    @staticmethod
+    def _is_upcoming_booking(booking: BookingInfo) -> bool:
+        now_vn = datetime.now(LOCAL_ZONE)
+        today_vn = now_vn.date()
+        if booking.bookingDate > today_vn:
+            return True
+        if booking.bookingDate < today_vn:
+            return False
+        return booking.startTime > now_vn.time().replace(tzinfo=None)
+
+    @staticmethod
+    def _extract_lookup_date_query(message: str, *, intent: IntentType | None = None) -> dict[str, Any] | None:
+        parsed = parse_date_expression(message)
+        if not parsed:
+            return None
+        if intent == IntentType.MODIFY_BOOKING:
+            plain = unaccent(message)
+            if re.search(r"\b(?:to|sang)\b", plain) and not re.search(r"\b(?:on|for|ngay)\b.*\b(?:to|sang)\b", plain):
+                return None
+        return parsed
+
+    def _select_management_booking(
+        self,
+        booking: BookingInfo,
+        state: ConversationState,
+        conversation: Conversation,
+        *,
+        allow_ineligible_error: bool = False,
+    ) -> IntentResponse:
+        allowed_statuses = (
+            {"BOOKED", "CONFIRMED", "PENDING_PAYMENT"}
+            if state.management_action == "cancel"
+            else {"BOOKED", "CONFIRMED"}
+        )
+        if state.management_action and self._normalized_status(booking.status) not in allowed_statuses:
+            if allow_ineligible_error:
+                msg = f"Booking {booking.bookingCode} is {booking.status}; only confirmed bookings can be changed or cancelled."
+                conversation.add_message("assistant", msg)
+                return IntentResponse(False, msg, state, conversation)
+        state.management_booking_id = booking.bookingId
+        state.management_booking_code = booking.bookingCode
+        state.management_booking_date = booking.bookingDate.isoformat()
+        state.management_booking_start_time = booking.startTime.strftime("%H:%M")
+        state.management_bookings = []
+        summary = self._format_booking_line(booking)
+        if state.management_action == "cancel":
+            pending = CancelBookingRequest(
+                bookingId=booking.bookingId,
+                accessToken=state.lookup_access_token,
+                idempotencyKey=uuid4(),
+            )
+            state.pending_action = PendingAction(
+                tool_name="cancelBooking", arguments=pending.model_dump(mode="json")
+            )
+            state.set_write_status("not_started")
+            state.phase = ConversationPhase.CONFIRMING_ACTION
+            if booking.packageId is not None:
+                policy = (
+                    "Package session cancellation policy: cancelling this session only cancels this single visit "
+                    "and does not cancel your entire package (sessions cancelled at least 2 hours before start are returned per package rules)."
+                )
+            else:
+                policy = (
+                    "Cancellation policy: free cancellation applies 2 hours or more before the start time "
+                    "(paid bookings are refunded in full); cancelling within 2 hours is recorded as a late cancellation."
+                )
+            msg = f"Please confirm cancellation of booking {booking.bookingCode}: {summary}. {policy} Shall I cancel this booking?"
+        elif state.management_action == "modify":
+            state.phase = ConversationPhase.LOOKING_UP_BOOKING
+            msg = f"Booking {booking.bookingCode} ({summary}) is verified. What would you like to change (new date or exact start time)?"
+        else:
+            msg = f"Found it! Booking {booking.bookingCode}: {summary}."
+        conversation.add_message("assistant", msg)
+        return IntentResponse(True, msg, state, conversation)
+
+    async def _start_booking_management(
+        self, intent: IntentType, message: str, state: ConversationState,
+        conversation: Conversation, metrics: Any,
+    ) -> IntentResponse:
+        state.pending_action = None
+        self._clear_management_selection(state, keep_action=False)
+        code_match = re.search(r"BK\d{12}", message.upper())
+        state.lookup_code = code_match.group(0) if code_match else None
+        state.management_action = "cancel" if intent == IntentType.CANCEL_BOOKING else "modify"
+        date_query = self._extract_lookup_date_query(message, intent=intent)
+        state.lookup_date_query = date_query
+        state.lookup_date_filter = date_query["date"] if date_query else None
         state.phase = ConversationPhase.LOOKING_UP_BOOKING
         return await self._run_lookup_booking(message, state, conversation, metrics)
 
@@ -3829,19 +3990,21 @@ class ChatEndpoint:
         self, message: str, state: ConversationState, conversation: Conversation,
         session: SessionData,
     ) -> IntentResponse | None:
-        if not state.management_action:
+        if not state.management_action and not (
+            state.phase == ConversationPhase.LOOKING_UP_BOOKING and (state.management_bookings or state.lookup_date_filter)
+        ):
             return None
         if state.pending_action and state.pending_action.tool_name in {"modifyBooking", "cancelBooking"}:
             if state.pending_confirmation_expired():
                 state.pending_action = None
-                state.management_action = None
+                self._clear_management_selection(state, keep_action=False)
                 state.phase = ConversationPhase.LOOKING_UP_BOOKING
                 msg = "That confirmation expired. Please verify the booking before another change."
                 conversation.add_message("assistant", msg)
                 return IntentResponse(False, msg, state, conversation)
             if message.casefold().strip() in {"no", "n", "cancel"}:
                 state.pending_action = None
-                state.management_action = None
+                self._clear_management_selection(state, keep_action=False)
                 state.phase = ConversationPhase.LOOKING_UP_BOOKING
                 msg = "No booking change was submitted."
                 conversation.add_message("assistant", msg)
@@ -3873,6 +4036,13 @@ class ChatEndpoint:
             try:
                 result = await orchestrator.execute_pending_action(state)
             except ChatbotError as error:
+                self._logger.warning(
+                    "Booking %s failed: code=%s booking_id=%s message=%s",
+                    action,
+                    error.code,
+                    state.management_booking_id,
+                    error.message,
+                )
                 uncertain = error.retryable or error.code in {
                     ChatbotErrorCode.GATEWAY_TIMEOUT, ChatbotErrorCode.GATEWAY_CONNECTION_ERROR,
                     ChatbotErrorCode.INTERNAL_SERVER_ERROR,
@@ -3880,11 +4050,13 @@ class ChatEndpoint:
                 if not uncertain:
                     state.pending_action = None
                     state.set_write_status("rejected")
-                    state.management_action = None
                 state.phase = (ConversationPhase.BOOKING_UNCERTAIN if uncertain
                                else ConversationPhase.LOOKING_UP_BOOKING)
                 if error.code in {ChatbotErrorCode.UNAUTHORIZED, ChatbotErrorCode.FORBIDDEN}:
                     state.lookup_access_token = None
+                    state.lookup_access_phone = None
+                    state.lookup_access_verified_at = None
+                    self._clear_management_selection(state, keep_action=False)
                 msg = ("I couldn't verify the booking change. Please ask me to check again."
                        if uncertain else
                        f"The booking was not {('cancelled' if action == 'cancel' else 'updated')}: {error.message}")
@@ -3895,7 +4067,7 @@ class ChatEndpoint:
                 msg = "I couldn't verify the booking change. Please check its status before trying again."
                 conversation.add_message("assistant", msg)
                 return IntentResponse(False, msg, state, conversation)
-            state.management_action = None
+            self._clear_management_selection(state, keep_action=False)
             expected_statuses = {"Cancelled", "CANCELLED"} if action == "cancel" else {"Booked", "CONFIRMED"}
             if (not result.get("success") or not result.get("bookingId")
                     or result.get("status") not in expected_statuses):
@@ -3913,8 +4085,45 @@ class ChatEndpoint:
             return IntentResponse(True, msg, state, conversation)
 
         if state.management_booking_id is None:
+            choice_match = re.fullmatch(r"__booking_choice__:(\d+)", message.strip())
+            if choice_match and state.management_bookings:
+                chosen_id = int(choice_match.group(1))
+                matched = next((item for item in state.management_bookings if item.get("bookingId") == chosen_id), None)
+                if matched and state.lookup_access_token and (state.lookup_access_phone or state.lookup_phone):
+                    state.lookup_code = matched.get("bookingCode")
+                    return await self._run_lookup_booking(message, state, conversation, get_metrics())
+            plain_reply = unaccent(message).strip(" .!?")
+            if state.management_bookings:
+                opt_match = re.fullmatch(
+                    r"(?:option\s*|chon\s*|so\s*|booking\s*|lich\s*)?(\d+)",
+                    plain_reply,
+                )
+                ordinal = re.fullmatch(r"(?:the\s+)?(first|second|third|fourth|fifth)(?:\s+(?:one|option|booking))?", plain_reply)
+                idx = (
+                    int(opt_match.group(1)) - 1
+                    if opt_match
+                    else ({"first": 0, "second": 1, "third": 2, "fourth": 3, "fifth": 4}[ordinal.group(1)] if ordinal else None)
+                )
+                if idx is not None:
+                    if 0 <= idx < len(state.management_bookings):
+                        matched = state.management_bookings[idx]
+                        state.lookup_code = matched.get("bookingCode")
+                        return await self._run_lookup_booking(message, state, conversation, get_metrics())
+                    msg = "That option wasn't listed. Please choose one of the option numbers shown."
+                    conversation.add_message("assistant", msg)
+                    return IntentResponse(False, msg, state, conversation)
+            if re.search(r"\b(?:all\s+dates?|all\s+bookings?|tat\s+ca|xem\s+tat\s+ca)\b", plain_reply):
+                state.lookup_date_filter = None
+                state.lookup_date_query = None
+                return await self._run_lookup_booking("", state, conversation, get_metrics())
+            new_date = parse_date_expression(message)
+            if new_date:
+                state.lookup_date_query = new_date
+                state.lookup_date_filter = new_date["date"]
+                state.lookup_code = None
+                return await self._run_lookup_booking("", state, conversation, get_metrics())
             code_match = re.search(r"BK\d{12}", message.upper())
-            if code_match and state.lookup_access_token and state.lookup_phone:
+            if code_match and state.lookup_access_token and (state.lookup_access_phone or state.lookup_phone):
                 state.lookup_code = code_match.group(0)
                 return await self._run_lookup_booking(message, state, conversation, get_metrics())
             return None
@@ -3946,10 +4155,14 @@ class ChatEndpoint:
         if "start_time" in changes:
             patch["startTime"] = changes["start_time"]
         if not patch:
-            msg = (
-                "Tell me the new date or exact start time. For course, duration, "
-                "or therapist changes, use the verified booking edit form."
-            )
+            plain_msg = unaccent(message)
+            if re.search(r"\b(?:branch|shop|location|chi nhanh|cua hang|guest|people|person|so nguoi|so khach|nguoi)\b", plain_msg):
+                msg = "Changing the branch or guest count on an existing booking is not supported. You can change the date or time, or cancel and create a new booking."
+            else:
+                msg = (
+                    "Tell me the new date or exact start time. For course, duration, "
+                    "or therapist changes, use the verified booking edit form."
+                )
             conversation.add_message("assistant", msg)
             return IntentResponse(False, msg, state, conversation)
         target_date = patch.get("bookingDate") or state.management_booking_date
@@ -3989,23 +4202,38 @@ class ChatEndpoint:
         metrics: Any,
     ) -> IntentResponse:
         assert self._tool_registry is not None
-        import re
         m = re.search(r"BK\d{12}", message.upper())
-        booking_code = m.group(0) if m else state.lookup_code or (
-            state.completed_booking.booking_code if state.completed_booking else None
+        booking_code = m.group(0) if m else state.lookup_code
+        if message:
+            parsed_date = self._extract_lookup_date_query(
+                message,
+                intent=IntentType.MODIFY_BOOKING if state.management_action == "modify" else None,
+            )
+            if parsed_date:
+                state.lookup_date_query = parsed_date
+                state.lookup_date_filter = parsed_date["date"]
+        phone_match = re.search(r"(?<!\d)(?:\+?84|0)\d{8,10}(?!\d)|(?<!\d)\d{9,11}(?!\d)", message)
+        raw_phone = (
+            phone_match.group(0)
+            if phone_match
+            else state.lookup_access_phone or state.lookup_phone or state.booking_context.phone_number
         )
-        phone_match = re.search(r"(?<!\d)\d{9,11}(?!\d)", message)
-        phone = phone_match.group(0) if phone_match else state.lookup_phone or state.booking_context.phone_number
+        phone = self._canonical_phone(raw_phone) if raw_phone else None
         if not phone:
             state.lookup_code = booking_code
             state.lookup_awaiting_phone = True
-            msg = "Please share the booking phone number. Include the booking code if you have it."
+            msg = "Please share the phone number used for your booking."
             conversation.add_message("assistant", msg)
             return IntentResponse(False, msg, state, conversation)
         state.lookup_awaiting_phone = False
-        if state.lookup_phone != phone:
+        verified_canon = self._canonical_phone(state.lookup_access_phone) if state.lookup_access_phone else None
+        prev_canon = self._canonical_phone(state.lookup_phone) if state.lookup_phone else None
+        if (verified_canon and verified_canon != phone) or (not verified_canon and prev_canon and prev_canon != phone):
             state.lookup_access_token = None
+            state.lookup_access_phone = None
+            state.lookup_access_verified_at = None
             state.lookup_pending_phone = None
+            state.management_bookings = []
         state.lookup_phone = phone
         if not state.lookup_access_token:
             assert self._http_client is not None
@@ -4024,13 +4252,21 @@ class ChatEndpoint:
             conversation.add_message('assistant', msg)
             return IntentResponse(True, msg, state, conversation)
         tool = self._tool_registry.get("lookupBooking")
+        date_from_param = None
+        if state.management_action and not booking_code:
+            date_from_param = local_today().isoformat()
         try:
             result = await tool.execute(LookupBookingRequest(
-                bookingCode=booking_code, phoneNumber=phone, accessToken=state.lookup_access_token,
+                bookingCode=booking_code,
+                phoneNumber=phone,
+                accessToken=state.lookup_access_token,
+                dateFrom=date_from_param,
             ))
         except ChatbotError as error:
             if error.code in {ChatbotErrorCode.UNAUTHORIZED, ChatbotErrorCode.FORBIDDEN}:
                 state.lookup_access_token = None
+                state.lookup_access_phone = None
+                state.lookup_access_verified_at = None
             state.lookup_code = booking_code
             msg = ("Phone verification expired. Please ask me to check the booking again."
                    if error.code == ChatbotErrorCode.UNAUTHORIZED else
@@ -4074,51 +4310,101 @@ class ChatEndpoint:
                 msg += f" Matching code: {matches[0].bookingCode}."
             conversation.add_message("assistant", msg)
             return IntentResponse(True, msg, state, conversation)
+
         if state.management_action:
+            allowed_statuses = (
+                {"BOOKED", "CONFIRMED", "PENDING_PAYMENT"}
+                if state.management_action == "cancel"
+                else {"BOOKED", "CONFIRMED"}
+            )
+            if booking_code and len(bookings) == 1 and self._normalized_status(bookings[0].status) not in allowed_statuses:
+                return self._select_management_booking(
+                    bookings[0], state, conversation, allow_ineligible_error=True,
+                )
+            bookings = [
+                item for item in bookings
+                if self._normalized_status(item.status) in allowed_statuses
+                and self._is_upcoming_booking(item)
+            ]
+            bookings.sort(key=lambda item: (item.bookingDate, item.startTime, item.bookingId))
             if not bookings:
-                msg = "I couldn't find a matching booking for this verified phone. Check the booking code."
+                state.management_bookings = []
+                msg = "I couldn't find any eligible bookings for this verified phone number."
                 conversation.add_message("assistant", msg)
                 return IntentResponse(False, msg, state, conversation)
-            total = (result.pagination or {}).get("total", len(bookings))
-            if not booking_code and (len(bookings) != 1 or total != 1):
-                codes = ", ".join(item.bookingCode for item in bookings)
-                msg = f"Please choose the booking code to {state.management_action}: {codes}."
+
+        if state.lookup_date_query and not state.lookup_date_query.get("year_specified", True):
+            q_month = state.lookup_date_query.get("month")
+            q_day = state.lookup_date_query.get("day")
+            matching_dates = sorted({
+                item.bookingDate for item in bookings
+                if item.bookingDate.month == q_month and item.bookingDate.day == q_day
+            })
+            if len(matching_dates) > 1:
+                date_options = ", ".join(d.isoformat() for d in matching_dates)
+                msg = f"Multiple years match that date ({date_options}). Which exact date do you mean?"
                 conversation.add_message("assistant", msg)
                 return IntentResponse(True, msg, state, conversation)
-            booking = bookings[0]
-            allowed_statuses = {"Booked", "CONFIRMED", "PENDING_PAYMENT"} if state.management_action == "cancel" else {"Booked", "CONFIRMED"}
-            if booking.status not in allowed_statuses:
-                msg = f"Booking {booking.bookingCode} is {booking.status}; only confirmed bookings can be changed or cancelled."
+            if len(matching_dates) == 1:
+                state.lookup_date_filter = matching_dates[0].isoformat()
+
+        if state.lookup_date_filter:
+            bookings = [
+                item for item in bookings
+                if item.bookingDate.isoformat() == state.lookup_date_filter
+            ]
+            if not bookings:
+                state.management_bookings = []
+                state.phase = ConversationPhase.LOOKING_UP_BOOKING
+                msg = f"No eligible bookings were found on {state.lookup_date_filter}. Would you like to check another date?"
                 conversation.add_message("assistant", msg)
-                return IntentResponse(False, msg, state, conversation)
-            state.management_booking_id = booking.bookingId
-            state.management_booking_code = booking.bookingCode
-            state.management_booking_date = booking.bookingDate.isoformat()
-            state.management_booking_start_time = booking.startTime.strftime("%H:%M")
-            if state.management_action == "cancel":
-                pending = CancelBookingRequest(
-                    bookingId=booking.bookingId, accessToken=state.lookup_access_token,
-                    idempotencyKey=uuid4(),
+                return IntentResponse(True, msg, state, conversation)
+
+        if state.management_action:
+            if len(bookings) > 1:
+                total_eligible = len(bookings)
+                visible = bookings[:5] if not state.lookup_date_filter else bookings
+                state.phase = ConversationPhase.LOOKING_UP_BOOKING
+                state.management_bookings = [
+                    self._serialize_management_booking(item) for item in visible
+                ]
+                lines = "\n".join(
+                    self._format_booking_line(item, index)
+                    for index, item in enumerate(visible, 1)
                 )
-                state.pending_action = PendingAction(
-                    tool_name="cancelBooking", arguments=pending.model_dump(mode="json")
+                extra = (
+                    f" (showing the {len(visible)} nearest upcoming out of {total_eligible}; mention a date like 'ngày mai' or '10/12' to filter)"
+                    if total_eligible > len(visible)
+                    else ""
                 )
-                state.set_write_status("not_started")
-                state.phase = ConversationPhase.CONFIRMING_ACTION
-                msg = f"Please confirm cancellation of booking {booking.bookingCode} at {booking.shopName} on {booking.bookingDate} at {booking.startTime}."
-            else:
-                msg = f"Booking {booking.bookingCode} is verified. What new date or exact start time would you like?"
-            conversation.add_message("assistant", msg)
-            return IntentResponse(True, msg, state, conversation)
+                msg = (
+                    f"I found {total_eligible} eligible bookings to {state.management_action}{extra}. "
+                    f"Please select an option number:\n{lines}"
+                )
+                conversation.add_message("assistant", msg)
+                return IntentResponse(True, msg, state, conversation)
+            return self._select_management_booking(bookings[0], state, conversation)
+
         if not bookings:
+            state.management_bookings = []
             msg = "I couldn't find a matching booking for that phone number."
             conversation.add_message("assistant", msg)
             return IntentResponse(True, msg, state, conversation)
+        if len(bookings) > 1:
+            state.phase = ConversationPhase.LOOKING_UP_BOOKING
+            state.management_bookings = [
+                self._serialize_management_booking(item) for item in bookings
+            ]
+            lines = "\n".join(
+                self._format_booking_line(item, index)
+                for index, item in enumerate(bookings, 1)
+            )
+            msg = f"I found {len(bookings)} bookings for your phone number:\n{lines}"
+            conversation.add_message("assistant", msg)
+            return IntentResponse(True, msg, state, conversation)
         b = bookings[0]
-        msg = (
-            f"Found it! Booking {b.bookingCode} at {b.shopName} on {b.bookingDate} "
-            f"at {b.startTime} — status: {b.status}."
-        )
+        summary = self._format_booking_line(b)
+        msg = f"Found it! Booking {b.bookingCode}: {summary}."
         conversation.add_message("assistant", msg)
         return IntentResponse(True, msg, state, conversation)
 

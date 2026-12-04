@@ -94,6 +94,14 @@ class HTTPClient:
                         error_message = error_data.get("error", {}).get("message", response.text)
 
                         error_details = error_data.get("error", {}).get("details")
+                        logger.warning(
+                            "Flask API error: method=%s path=%s status=%s code=%s body=%s",
+                            method,
+                            path,
+                            response.status_code,
+                            error_code,
+                            response.text[:500],
+                        )
                         raise map_flask_error(
                             response.status_code, error_code, error_message,
                             error_details if isinstance(error_details, dict) else None,

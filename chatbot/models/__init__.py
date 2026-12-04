@@ -179,6 +179,8 @@ class LookupBookingRequest(BaseModel):
     bookingCode: str | None = None
     phoneNumber: str | None = None
     accessToken: str | None = Field(default=None, repr=False)
+    dateFrom: str | None = None
+    dateTo: str | None = None
 
 
 class BookingService(BaseModel):
@@ -201,12 +203,18 @@ class BookingInfo(BaseModel):
     phoneNumber: str
     bookingDate: date
     startTime: time
+    endTime: time | None = None
     numberOfPeople: int
     status: str
     services: list[BookingService] = Field(default_factory=list)
     addOns: list[BookingAddOn] = Field(default_factory=list)
     therapistId: int | None = None
     therapistName: str | None = None
+    paymentMethod: str | None = None
+    paymentStatus: str | None = None
+    finalAmount: int | None = None
+    packageId: int | None = None
+    packageKind: str | None = None
 
 
 class LookupBookingResponse(BaseModel):

@@ -656,7 +656,11 @@ class BookingService:
 
     @staticmethod
     def get_bookings(filters):
-        query = Booking.query.options(selectinload(Booking.payments))
+        query = Booking.query.options(
+            selectinload(Booking.payments),
+            selectinload(Booking.services).selectinload(BookingServiceModel.course),
+            selectinload(Booking.addons).selectinload(BookingAddon.course),
+        )
 
         if filters.get('shop_id'):
             query = query.filter_by(shop_id=filters['shop_id'])
@@ -1148,19 +1152,19 @@ class BookingService:
         if therapist_assignments:
             result['therapistAssignments'] = therapist_assignments
 
+        result['services'] = [{
+            'personIndex': s.person_index,
+            'courseId': s.course_id,
+            'courseName': s.course.name if s.course else None
+        } for s in booking.services]
+
+        result['addOns'] = [{
+            'personIndex': a.person_index,
+            'courseId': a.course_id,
+            'courseName': a.course.name if a.course else None
+        } for a in booking.addons]
+
         if detailed:
-            result['services'] = [{
-                'personIndex': s.person_index,
-                'courseId': s.course_id,
-                'courseName': s.course.name if s.course else None
-            } for s in booking.services]
-
-            result['addOns'] = [{
-                'personIndex': a.person_index,
-                'courseId': a.course_id,
-                'courseName': a.course.name if a.course else None
-            } for a in booking.addons]
-
             if latest_hold:
                 result['hold'] = latest_hold.to_dict()
             if latest_payment:

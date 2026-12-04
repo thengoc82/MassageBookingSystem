@@ -49,6 +49,7 @@ export type ChatChoice =
   | { type: "time"; date: string; startTime: string }
   | { type: "guests"; numberOfPeople: number }
   | { type: "staff"; preferenceType: "no_preference" | "gender" | "specific"; preferenceValue?: number | "Male" | "Female" | null }
+  | { type: "booking"; bookingId: number }
   | { type: "confirmation"; action: "confirm" | "change" | "cancel" };
 
 export type ChatChoiceOption = ChatChoice & {
@@ -63,6 +64,11 @@ export type ChatChoiceOption = ChatChoice & {
   courseType?: "main" | "addon";
   disabled?: boolean;
   price?: number;
+  bookingId?: number;
+  bookingCode?: string;
+  shopName?: string;
+  status?: string;
+  services?: string[];
 };
 
 export type SlotSuggestion = {
@@ -190,6 +196,10 @@ export const useChat = (userId: string | null) => {
               errorDetail = errData.error;
             } else if (errData && errData.message) {
               errorDetail = errData.message;
+            } else if (errData && errData.detail) {
+              errorDetail = typeof errData.detail === "string"
+                ? errData.detail
+                : `HTTP ${response.status}: Invalid request`;
             }
           } catch {
             // response was not JSON, use generic message
@@ -284,6 +294,7 @@ export const useChat = (userId: string | null) => {
       type === "time" ? { type, date: option.date, startTime: option.startTime } :
       type === "guests" ? { type, numberOfPeople: option.numberOfPeople } :
       type === "staff" ? { type, preferenceType: option.preferenceType, preferenceValue: option.preferenceValue ?? null } :
+      type === "booking" ? { type, bookingId: option.bookingId } :
       { type: "confirmation", action: option.action };
     const display = option.type === "service" || option.type === "addon" ? `${option.type === "addon" && option.action === "remove" ? t("Remove") + " " : ""}${option.courseName} · ${option.label}` :
       option.type === "guests" ? `${option.numberOfPeople} ${t("guests")}` : t(option.label);

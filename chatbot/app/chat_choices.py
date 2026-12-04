@@ -85,15 +85,27 @@ class ServiceConfirmationChoice(_Choice):
     type: Literal["service_confirmation"]
 
 
+class BookingChoice(_Choice):
+    type: Literal["booking"]
+    bookingId: int = Field(gt=0)
+
+
 ChatChoiceRequest = Annotated[
-    BranchChoice | ServiceChoice | AddonChoice | DateChoice | TimeChoice | GuestsChoice | StaffChoice | ConfirmationChoice | ServiceConfirmationChoice,
+    BranchChoice | ServiceChoice | AddonChoice | DateChoice | TimeChoice | GuestsChoice | StaffChoice | ConfirmationChoice | ServiceConfirmationChoice | BookingChoice,
     Field(discriminator="type"),
 ]
 
 
 class ChatChoiceOption(_Choice):
-    type: Literal["branch", "service", "addon", "service_confirmation", "date", "time", "guests", "staff", "confirmation"]
+    type: Literal["branch", "service", "addon", "service_confirmation", "date", "time", "guests", "staff", "confirmation", "booking"]
     label: str
+    bookingId: int | None = None
+    bookingCode: str | None = None
+    shopName: str | None = None
+    status: str | None = None
+    services: list[str] = Field(default_factory=list)
+    packageId: int | None = None
+    packageKind: str | None = None
     branchId: int | None = None
     address: str | None = None
     openTime: str | None = None
@@ -126,6 +138,7 @@ class ChatChoiceOption(_Choice):
             "staff": ("preferenceType",),
             "confirmation": ("action",),
             "service_confirmation": (),
+            "booking": ("bookingId",),
         }[self.type]
         if not self.label.strip() or any(getattr(self, field) is None for field in required):
             raise ValueError(f"Incomplete {self.type} choice")
@@ -238,9 +251,48 @@ def choices_for_state(state: ConversationState) -> list[ChatChoiceOption]:
             visible_times.add((day, start_time))
             result.append(ChatChoiceOption(type="time", label=start_time.strftime("%H:%M"),
                                            date=day, startTime=start_time))
-    elif state.phase == ConversationPhase.CONFIRMING_ACTION and state.pending_action and state.pending_action.tool_name == "createBooking" and state.pending_action.status == "pending":
-        result.extend(ChatChoiceOption(type="confirmation", label=label, action=action)
-                      for action, label in (("confirm", "Confirm booking"), ("change", "Change details"), ("cancel", "Cancel")))
+    elif state.phase == ConversationPhase.CONFIRMING_ACTION and state.pending_action and state.pending_action.tool_name in {"createBooking", "cancelBooking", "modifyBooking"} and state.pending_action.status == "pending":
+        if state.pending_action.tool_name == "createBooking":
+            result.extend(ChatChoiceOption(type="confirmation", label=label, action=action)
+                          for action, label in (("confirm", "Confirm booking"), ("change", "Change details"), ("cancel", "Cancel")))
+        elif state.pending_action.tool_name == "cancelBooking":
+            result.extend(ChatChoiceOption(type="confirmation", label=label, action=action)
+                          for action, label in (("confirm", "Confirm cancellation"), ("cancel", "Keep booking")))
+        else:
+            result.extend(ChatChoiceOption(type="confirmation", label=label, action=action)
+                          for action, label in (("confirm", "Confirm change"), ("cancel", "Cancel")))
+    elif state.phase == ConversationPhase.LOOKING_UP_BOOKING and state.management_bookings:
+        for item in state.management_bookings:
+            booking_id = item.get("bookingId")
+            if not isinstance(booking_id, int) or booking_id <= 0:
+                continue
+            shop_name = item.get("shopName") or "Branch"
+            b_date = item.get("bookingDate")
+            b_time = item.get("startTime")
+            guests = item.get("numberOfPeople")
+            status = item.get("status")
+            service_names = item.get("services") or []
+            service_str = ", ".join(service_names) if service_names else "Spa service"
+            guest_str = f"{guests} guest" if guests == 1 else f"{guests} guests"
+            pkg_id = item.get("packageId")
+            pkg_tag = " [Package]" if pkg_id is not None else ""
+            code = item.get("bookingCode")
+            code_tag = f" #{code}" if code else ""
+            label = f"{shop_name} · {b_date} {b_time} · {service_str} · {guest_str} ({status}){pkg_tag}{code_tag}"
+            result.append(ChatChoiceOption(
+                type="booking",
+                label=label,
+                bookingId=booking_id,
+                bookingCode=code,
+                shopName=shop_name,
+                date=Date.fromisoformat(b_date) if isinstance(b_date, str) else b_date,
+                startTime=Time.fromisoformat(b_time) if isinstance(b_time, str) else b_time,
+                numberOfPeople=guests,
+                status=status,
+                services=service_names,
+                packageId=pkg_id,
+                packageKind=item.get("packageKind"),
+            ))
     # The saved workflow is the only source of catalog visibility. Reopening
     # service selection exposes the same selected draft and Flask catalog.
     if ctx.shop_id and ctx.course_id and state.is_selecting_services():

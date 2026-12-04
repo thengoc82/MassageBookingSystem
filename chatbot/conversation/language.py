@@ -19,7 +19,8 @@ def detect_language(message: str) -> str | None:
         r"con cho|ranh|khong|nguoi|gio|phut|huy lich|doi lich|xin chao|cam on|"
         r"giup|tam biet|tra cuu|dich vu|gia|doi|chuyen|sang mai|chieu mai|phong rieng|"
         r"co the|bao nhieu|nhung|co so|cua hang|dia diem|nao|goi y|de xuat|thu gian|moi|tinh dau|da nong|so sanh|"
-        r"mo cua|dong cua|dia chi|o dau|may gio|con chi nhanh|thong tin)\b", plain
+        r"mo cua|dong cua|dia chi|o dau|may gio|con chi nhanh|thong tin|"
+        r"lich hen|xem lich|kiem tra|tuan sau|tuan nay|thang)\b", plain
     ))
     en = len(re.findall(
         r"\b(?:want|book|booking|appointment|tomorrow|today|therapist|available|"
@@ -41,10 +42,15 @@ def detect_language(message: str) -> str | None:
 def canonicalize_vietnamese(message: str) -> str:
     """Normalize common Vietnamese requests for the existing deterministic flow."""
     plain = unaccent(message).strip()
-    if re.search(r"\b(?:doi|sua|thay doi)\b.*\blich\b", plain):
-        return "change my booking " + message
-    if re.search(r"\b(?:huy)\b.*\b(?:lich|dat)\b", plain):
+    is_policy_q = bool(re.search(r"\b(?:chinh sach|quy dinh|lam sao|lam the nao|nhu the nao)\b", plain))
+    if not is_policy_q and re.search(r"\b(?:huy)\b.*\b(?:lich|dat)\b", plain):
         return "cancel my booking " + message
+    if (
+        not is_policy_q
+        and not re.search(r"\b(?:dat lich|dat cho|dat massage)\b", plain)
+        and re.search(r"\b(?:doi|sua|thay doi|chuyen|cap nhat)\b.*\b(?:lich|lich hen|gio|ngay|thong tin|nhan vien|dich vu)\b", plain)
+    ):
+        return "change my booking " + message
     if re.search(r"\b(?:chi nhanh|cua hang)\b.*\b(?:con cho|trong|ranh)\b", plain):
         return "which branch has available slots? " + message
     if re.search(r"\b(?:nhan vien|ky thuat vien)\b.*\b(?:ranh|trong|con cho)\b", plain):
@@ -81,7 +87,7 @@ def canonicalize_vietnamese(message: str) -> str:
         return "goodbye"
     if plain in {"giup", "giup toi", "ban lam duoc gi"}:
         return "help"
-    if "tra cuu" in plain and "lich" in plain:
+    if ("tra cuu" in plain or "kiem tra" in plain or "xem" in plain) and "lich" in plain:
         return "check my booking " + message
     if re.search(r"\b(?:xem|liet ke|co nhung)\b.*\bdich vu\b", plain):
         return "show services " + message
@@ -259,7 +265,7 @@ VI_REPLIES.update({
     "Booking not submitted. Choose a time to continue.": "Chưa gửi yêu cầu đặt lịch. Vui lòng chọn giờ để tiếp tục.",
     "Choose an exact option for ": "Vui lòng chọn một thời lượng cụ thể cho ",
     "Flask confirmed your booking. Code: ": "Đã xác nhận lịch hẹn. Mã: ",
-    "For local development, the six-digit verification code is in the Flask API terminal. Please reply with it.": "Trong môi trường phát triển, mã xác minh sáu chữ số nằm trong cửa sổ Flask API. Vui lòng nhập mã đó.",
+    "I've sent a six-digit verification code to your phone. Please enter it.": "Đã gửi mã xác minh 6 chữ số cho số điện thoại của bạn. Vui lòng nhập mã này.",
     "I couldn't check that booking right now. Please ask me to check again.": "Hiện chưa kiểm tra được lịch hẹn đó. Vui lòng yêu cầu tôi kiểm tra lại.",
     "I couldn't find a current bookable price for that service at ": "Không tìm thấy giá hiện tại có thể đặt cho dịch vụ đó tại ",
     "I couldn't find a time matching ": "Không tìm thấy giờ phù hợp với ",
@@ -272,6 +278,10 @@ VI_REPLIES.update({
     "I found a booking matching those details, but I can't tell whether the timed-out request created it. Please use the booking code below or contact the shop before trying to book again.": "Tôi tìm thấy lịch hẹn phù hợp, nhưng chưa thể xác định yêu cầu hết thời gian chờ có tạo lịch này hay không. Hãy dùng mã bên dưới hoặc liên hệ chi nhánh trước khi đặt lại.",
     "No main courses are bookable at that shop right now.": "Hiện chi nhánh đó không có dịch vụ chính nào có thể đặt.",
     "Okay, choose a different time.": "Được, hãy chọn giờ khác.",
+    "Please share the phone number used for your booking.": "Vui lòng cung cấp số điện thoại bạn đã dùng để đặt lịch.",
+    "I couldn't find any eligible bookings for this verified phone number.": "Không tìm thấy lịch hẹn hợp lệ nào cho số điện thoại đã xác minh này.",
+    "I couldn't find a matching booking for that phone number.": "Không tìm thấy lịch hẹn nào phù hợp với số điện thoại đó.",
+    "That option wasn't listed. Please choose one of the option numbers shown.": "Lựa chọn đó không có trong danh sách. Vui lòng chọn một trong các số thứ tự đã hiển thị.",
     "Phone verification expired. Please ask me to check the booking again.": "Xác minh số điện thoại đã hết hạn. Vui lòng yêu cầu tôi tra cứu lại lịch hẹn.",
     "Please check whether that booking was created before starting another. You can ask me to check your booking by phone.": "Vui lòng kiểm tra lịch hẹn đó đã được tạo hay chưa trước khi đặt lại. Tôi có thể tra cứu bằng số điện thoại.",
     "Please choose an available time first.": "Vui lòng chọn giờ còn trống trước.",
@@ -353,6 +363,30 @@ def localize_reply(message: str, locale: str) -> str:
     inquiry = localize_information_reply(message)
     if inquiry is not None:
         return inquiry
+    if verified_mod := re.fullmatch(r"Booking (\S+) \((.+)\) is verified\. What would you like to change \(new date or exact start time\)\?", message):
+        return f"Đã xác minh lịch hẹn {verified_mod.group(1)} ({verified_mod.group(2)}). Bạn muốn thay đổi thông tin gì (ngày mới hoặc giờ bắt đầu cụ thể)?"
+    if message == "Tell me the new date or exact start time. For course, duration, or therapist changes, use the verified booking edit form.":
+        return "Vui lòng cho biết ngày mới hoặc giờ bắt đầu cụ thể bạn muốn đổi. Nếu cần thay đổi dịch vụ, thời lượng hoặc nhân viên, vui lòng sử dụng biểu mẫu chỉnh sửa lịch hẹn đã xác minh."
+    if message == "Changing the branch or guest count on an existing booking is not supported. You can change the date or time, or cancel and create a new booking.":
+        return "Hệ thống chưa hỗ trợ đổi chi nhánh hoặc số khách trên lịch hẹn đã tạo. Bạn có thể đổi ngày/giờ, hoặc hủy lịch này để đặt lịch mới."
+    if no_date := re.fullmatch(r"No eligible bookings were found on (\d{4}-\d{2}-\d{2})\. Would you like to check another date\?", message):
+        return f"Không tìm thấy lịch hẹn hợp lệ nào vào ngày {no_date.group(1)}. Bạn có muốn kiểm tra ngày khác không?"
+    if multi_year := re.fullmatch(r"Multiple years match that date \((.+?)\)\. Which exact date do you mean\?", message):
+        return f"Có nhiều năm trùng với ngày đó ({multi_year.group(1)}). Bạn muốn chọn chính xác ngày nào?"
+    if not_done := re.fullmatch(r"The booking was not (cancelled|updated): (.+)", message):
+        verb_vi = "hủy" if not_done.group(1) == "cancelled" else "cập nhật"
+        return f"Không thể {verb_vi} lịch hẹn: {not_done.group(2)}"
+    if message.startswith("I found ") and "Please select an option number:\n" in message:
+        header, _, body = message.partition("\n")
+        action_vi = "hủy" if "to cancel" in header else "thay đổi"
+        count_match = re.search(r"I found (\d+) eligible bookings", header)
+        count = count_match.group(1) if count_match else ""
+        return f"Tôi tìm thấy {count} lịch hẹn hợp lệ để {action_vi}. Vui lòng chọn số thứ tự:\n{body}"
+    if message.startswith("Please confirm cancellation of booking "):
+        return message.replace("Please confirm cancellation of booking ", "Vui lòng xác nhận hủy lịch hẹn ", 1).replace(
+            "Cancellation policy: free cancellation applies 2 hours or more before the start time (paid bookings are refunded in full); cancelling within 2 hours is recorded as a late cancellation. Shall I cancel this booking?",
+            "Chính sách hủy: miễn phí hủy nếu báo trước từ 2 giờ trở lên (đơn đã thanh toán sẽ được hoàn tiền đầy đủ); hủy trong vòng dưới 2 giờ sẽ được ghi nhận là hủy muộn. Bạn có chắc chắn muốn hủy lịch hẹn này không?",
+        )
     if message in VI_REPLIES:
         return VI_REPLIES[message]
     marker = " These choices were available when checked, but may change:"

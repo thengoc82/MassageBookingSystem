@@ -2,6 +2,7 @@
 
 import re
 from datetime import date, datetime, time, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from chatbot.conversation.language import unaccent
@@ -9,9 +10,111 @@ from chatbot.conversation.language import unaccent
 LOCAL_ZONE = ZoneInfo("Asia/Ho_Chi_Minh")
 
 
-def local_today() -> date:
+def local_today(timezone_name: str | None = None) -> date:
     """Use the shop-facing local date for relative customer requests."""
-    return datetime.now(LOCAL_ZONE).date()
+    tz = LOCAL_ZONE
+    if timezone_name:
+        try:
+            tz = ZoneInfo(timezone_name)
+        except Exception:
+            tz = LOCAL_ZONE
+    return datetime.now(tz).date()
+
+
+_WEEKDAY_MAP: dict[str, int] = {
+    "thu hai": 0, "thu 2": 0, "monday": 0,
+    "thu ba": 1, "thu 3": 1, "tuesday": 1,
+    "thu tu": 2, "thu 4": 2, "wednesday": 2,
+    "thu nam": 3, "thu 5": 3, "thursday": 3,
+    "thu sau": 4, "thu 6": 4, "friday": 4,
+    "thu bay": 5, "thu 7": 5, "saturday": 5,
+    "chu nhat": 6, "sunday": 6,
+}
+
+_WEEKDAY_PATTERN = (
+    r"\b(?:(next|this)\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday"
+    r"|thu\s+(?:hai|ba|tu|nam|sau|bay|[2-7])|chu\s+nhat)"
+    r"(?:\s+(tuan\s+sau|tuan\s+toi|tuan\s+nay))?\b"
+)
+
+
+def parse_date_expression(
+    message: str,
+    *,
+    today: date | None = None,
+    timezone_name: str | None = None,
+) -> dict[str, Any] | None:
+    """Parse a natural-language Vietnamese or English date expression.
+
+    Returns ``{"date": ISO_DATE, "year_specified": bool, "month": int | None, "day": int | None}``
+    or ``None`` when no date expression is present.
+    """
+    text = unaccent(message)
+    ref_today = today or local_today(timezone_name)
+
+    if re.search(r"\b(?:tomorrow|ngay mai)\b", text):
+        resolved = ref_today + timedelta(days=1)
+        return {"date": resolved.isoformat(), "year_specified": True, "month": resolved.month, "day": resolved.day}
+    if re.search(r"\b(?:ngay mot|ngay kia)\b", text):
+        resolved = ref_today + timedelta(days=2)
+        return {"date": resolved.isoformat(), "year_specified": True, "month": resolved.month, "day": resolved.day}
+    if re.search(r"\b(?:today|hom nay)\b", text):
+        return {"date": ref_today.isoformat(), "year_specified": True, "month": ref_today.month, "day": ref_today.day}
+    if re.search(r"\b(?:yesterday|hom qua)\b", text):
+        resolved = ref_today - timedelta(days=1)
+        return {"date": resolved.isoformat(), "year_specified": True, "month": resolved.month, "day": resolved.day}
+
+    iso_dates = list(re.finditer(r"\b\d{4}-\d{2}-\d{2}\b", text))
+    iso_date = (iso_dates[-1] if re.search(r"\bfrom\b.+\bto\b", text) else iso_dates[0]) if iso_dates else None
+    if iso_date:
+        try:
+            chosen = date.fromisoformat(iso_date.group())
+            return {"date": chosen.isoformat(), "year_specified": True, "month": chosen.month, "day": chosen.day}
+        except ValueError:
+            pass
+
+    if vn_long := re.search(r"\b(?:ngay\s+)?(\d{1,2})\s+thang\s+(\d{1,2})(?:\s+nam\s+(\d{4}))?\b", text):
+        try:
+            day_num = int(vn_long.group(1))
+            month_num = int(vn_long.group(2))
+            year_specified = vn_long.group(3) is not None
+            year = int(vn_long.group(3)) if year_specified else ref_today.year
+            chosen = date(year, month_num, day_num)
+            if not year_specified and chosen < ref_today:
+                chosen = date(year + 1, month_num, day_num)
+            return {"date": chosen.isoformat(), "year_specified": year_specified, "month": month_num, "day": day_num}
+        except ValueError:
+            pass
+
+    if numeric_date := re.search(r"\b(\d{1,2})[/\-](\d{1,2})(?:[/\-](\d{4}))?\b", text):
+        try:
+            day_num = int(numeric_date.group(1))
+            month_num = int(numeric_date.group(2))
+            year_specified = numeric_date.group(3) is not None
+            year = int(numeric_date.group(3)) if year_specified else ref_today.year
+            chosen = date(year, month_num, day_num)
+            if not year_specified and chosen < ref_today:
+                chosen = date(year + 1, month_num, day_num)
+            return {"date": chosen.isoformat(), "year_specified": year_specified, "month": month_num, "day": day_num}
+        except ValueError:
+            pass
+
+    if weekday_match := re.search(_WEEKDAY_PATTERN, text):
+        en_rel = weekday_match.group(1)
+        day_name = re.sub(r"\s+", " ", weekday_match.group(2))
+        vn_rel = re.sub(r"\s+", " ", weekday_match.group(3)) if weekday_match.group(3) else None
+        target_wd = _WEEKDAY_MAP.get(day_name)
+        if target_wd is not None:
+            current_week_monday = ref_today - timedelta(days=ref_today.weekday())
+            if en_rel == "next" or vn_rel in {"tuan sau", "tuan toi"}:
+                chosen = current_week_monday + timedelta(days=7 + target_wd)
+            elif en_rel == "this" or vn_rel == "tuan nay":
+                chosen = current_week_monday + timedelta(days=target_wd)
+            else:
+                chosen = ref_today + timedelta(days=(target_wd - ref_today.weekday()) % 7)
+            return {"date": chosen.isoformat(), "year_specified": True, "month": chosen.month, "day": chosen.day}
+
+    return None
 
 
 def _clock(hour_text: str, minute_text: str | None, meridiem: str | None) -> str | None:
@@ -52,26 +155,9 @@ def extract_booking_details(message: str) -> dict[str, str | int]:
     details: dict[str, str | int] = {}
     today = local_today()
 
-    if re.search(r"\b(?:tomorrow|ngay mai)\b", text):
-        details["date"] = (today + timedelta(days=1)).isoformat()
-    elif re.search(r"\b(?:today|hom nay)\b", text):
-        details["date"] = today.isoformat()
-    iso_dates = list(re.finditer(r"\b\d{4}-\d{2}-\d{2}\b", text))
-    iso_date = (iso_dates[-1] if re.search(r"\bfrom\b.+\bto\b", text) else iso_dates[0]) if iso_dates else None
-    if iso_date:
-        try:
-            details["date"] = date.fromisoformat(iso_date.group()).isoformat()
-        except ValueError:
-            pass
-    elif numeric_date := re.search(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{4}))?\b", text):
-        try:
-            year = int(numeric_date.group(3)) if numeric_date.group(3) else today.year
-            chosen = date(year, int(numeric_date.group(2)), int(numeric_date.group(1)))
-            if numeric_date.group(3) is None and chosen < today:
-                chosen = date(year + 1, chosen.month, chosen.day)
-            details["date"] = chosen.isoformat()
-        except ValueError:
-            pass
+    parsed_date = parse_date_expression(message, today=today)
+    if parsed_date:
+        details["date"] = parsed_date["date"]
 
     people = re.search(r"\b(\d+)\s*(?:people|persons?|ppl|guests?|nguoi)\b", text)
     if people and int(people.group(1)) > 0:

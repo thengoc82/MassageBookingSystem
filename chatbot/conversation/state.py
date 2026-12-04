@@ -118,6 +118,8 @@ class ConversationState(BaseModel):
     last_write_status: Literal["not_started", "in_progress", "committed", "rejected"] | None = None
     lookup_code: str | None = None
     lookup_phone: str | None = None
+    lookup_date_filter: str | None = None
+    lookup_date_query: dict[str, Any] | None = None
     lookup_awaiting_phone: bool = False
     lookup_pending_phone: str | None = None
     lookup_access_phone: str | None = None
@@ -131,6 +133,7 @@ class ConversationState(BaseModel):
     management_booking_start_time: str | None = None
     management_proposed_date: str | None = None
     management_suggested_slot_times: list[str] = Field(default_factory=list)
+    management_bookings: list[dict[str, Any]] = Field(default_factory=list)
     last_tool_result: dict | None = None
     previous_shop_id: int | None = None
     editing_draft: bool = False
@@ -562,6 +565,8 @@ class ConversationManager:
         state.last_write_status = None
         state.lookup_code = None
         state.lookup_phone = None
+        state.lookup_date_filter = None
+        state.lookup_date_query = None
         state.lookup_awaiting_phone = False
         state.lookup_pending_phone = None
         state.lookup_access_phone = None
@@ -575,6 +580,7 @@ class ConversationManager:
         state.management_booking_start_time = None
         state.management_proposed_date = None
         state.management_suggested_slot_times = []
+        state.management_bookings = []
         state.last_tool_result = None
         state.previous_shop_id = None
         state.awaiting_draft_change = None
