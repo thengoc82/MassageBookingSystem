@@ -21,9 +21,21 @@ import json
 from datetime import datetime
 
 
+@bookings_bp.route('/quote', methods=['POST'])
+def quote_booking():
+    data = request.get_json()
+    if not isinstance(data, dict):
+        raise ValidationError('A JSON booking quote object is required')
+    require_customer_phone(data.get('phoneNumber'), allow_admin=True)
+    return success_response(BookingService.quote_booking(data))
+
+
 @bookings_bp.route('', methods=['POST'])
 def create_booking():
     data = request.get_json()
+    if not isinstance(data, dict):
+        raise ValidationError('A JSON booking object is required')
+    require_customer_phone(data.get('phoneNumber'), allow_admin=True)
     booking = BookingService.create(data)
 
     if booking.creation_response_json:
@@ -52,6 +64,11 @@ def create_booking():
         'status': booking.status,
         'paymentMethod': PaymentService.canonical_payment_method(booking),
         'paymentStatus': PaymentService.payment_status(booking),
+        'originalAmount': booking.original_amount,
+        'loyaltyRank': booking.loyalty_rank,
+        'discountPercent': booking.discount_percent or 0,
+        'discountAmount': booking.discount_amount or 0,
+        'finalAmount': booking.total_amount,
         'totalAmount': booking.total_amount,
         'currency': booking.currency,
         'therapistId': booking.therapist_id,

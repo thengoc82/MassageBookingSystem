@@ -1,3 +1,4 @@
+from tests.conftest import customer_headers
 from datetime import timedelta
 
 import pytest
@@ -285,7 +286,7 @@ def test_a_taken_slot_is_reported_instead_of_failing_the_package(client, sample_
     # The customer already holds a booking on day 3 at the same time (different phone alias is not enough).
     other = client.post('/api/bookings', json={
         'phoneNumber': PHONE, 'shopId': sample_shop.id, 'numberOfPeople': 1, 'courseId': course.id,
-        'bookingDate': _day(3), 'startTime': '10:00', 'duration': 60})
+        'bookingDate': _day(3), 'startTime': '10:00', 'duration': 60}, headers=customer_headers(PHONE))
     assert other.status_code == 201
     client.patch(f'/api/admin/packages/{package_id}/confirm', headers=_admin())
     result = client.post(f'/api/packages/{package_id}/sync', headers=_customer()).get_json()['data']

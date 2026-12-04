@@ -1,3 +1,4 @@
+from tests.conftest import admin_headers, customer_headers
 """Tests for atomic appointment holds, simulated QR payment, and attendance/analytics."""
 
 from concurrent.futures import ThreadPoolExecutor
@@ -43,7 +44,7 @@ def _create(client, shop, course, *, start='10:00', phone='0901234567', guests=1
         'selectedCourses': selected,
         **(extra or {}),
     }
-    resp = client.post('/api/bookings', json=body)
+    resp = client.post('/api/bookings', json=body, headers=admin_headers())
     return resp
 
 

@@ -120,8 +120,10 @@ class ConversationState(BaseModel):
     lookup_phone: str | None = None
     lookup_awaiting_phone: bool = False
     lookup_pending_phone: str | None = None
+    lookup_access_phone: str | None = None
     lookup_access_token: str | None = None
     lookup_access_verified_at: float | None = None
+    awaiting_booking_verification: bool = False
     management_action: str | None = None
     management_booking_id: int | None = None
     management_booking_code: str | None = None
@@ -266,7 +268,11 @@ class ConversationState(BaseModel):
             ConversationPhase.CONFIRMING_ACTION: "confirmation",
             ConversationPhase.BOOKING_UNCERTAIN: "verification",
         }
-        stage = "service" if self.is_selecting_services() else stages.get(self.phase)
+        stage = (
+            "verification"
+            if self.awaiting_booking_verification
+            else ("service" if self.is_selecting_services() else stages.get(self.phase))
+        )
         if stage is None:
             return {"active": False, "stage": None, "details": {},
                     "missing": [], "requires_confirmation": False}
@@ -558,8 +564,10 @@ class ConversationManager:
         state.lookup_phone = None
         state.lookup_awaiting_phone = False
         state.lookup_pending_phone = None
+        state.lookup_access_phone = None
         state.lookup_access_token = None
         state.lookup_access_verified_at = None
+        state.awaiting_booking_verification = False
         state.management_action = None
         state.management_booking_id = None
         state.management_booking_code = None

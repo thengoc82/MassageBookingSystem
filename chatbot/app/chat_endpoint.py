@@ -904,6 +904,7 @@ class ChatEndpoint:
             if (state.lookup_access_verified_at is not None
                     and time_module.time() - state.lookup_access_verified_at >= 1800):
                 state.lookup_access_token = None
+                state.lookup_access_phone = None
                 state.lookup_access_verified_at = None
             history = session.conversation_history or []
             conversation = Conversation(history=list(history))
@@ -1492,7 +1493,7 @@ class ChatEndpoint:
             state.awaiting_draft_change = None
             state.record_draft_change("phone_number", ctx.phone_number, "applied")
             state.pending_action = None
-            return self._prepare_booking_confirmation(state, conversation)
+            return await self._prepare_booking_confirmation(state, conversation)
         if field == "shop":
             assert self._tool_registry is not None
             try:
@@ -1684,7 +1685,7 @@ class ChatEndpoint:
                 if reply:
                     return reply
             state.record_draft_change("therapist", message, "awaiting_value")
-            return self._offer_therapist_choice(state, conversation)
+            return await self._offer_therapist_choice(state, conversation)
         value = details.get(key)
         if value is None and field in {"number_of_people", "duration", "start_time"}:
             value, _ = contextual_number(message, "time" if field == "start_time" else field)
@@ -1811,7 +1812,7 @@ class ChatEndpoint:
                 state.slot_confirmed = False
                 return await self._recover_alternatives(state, conversation, "That time is no longer available.")
             state.phase = ConversationPhase.SELECTING_THERAPIST
-            return self._offer_therapist_choice(state, conversation)
+            return await self._offer_therapist_choice(state, conversation)
 
         if (
             "duration" in details
@@ -1854,7 +1855,7 @@ class ChatEndpoint:
         if changed_existing == {"phone_number"} and state.phase == ConversationPhase.CONFIRMING_ACTION:
             state.pending_action = None
             state.phase = ConversationPhase.COLLECTING_PHONE
-            return self._prepare_booking_confirmation(state, conversation)
+            return await self._prepare_booking_confirmation(state, conversation)
 
         if changed_existing & {"date", "duration", "number_of_people", "start_time", "time_preference"}:
             if "duration" in changed_existing:
@@ -2604,12 +2605,12 @@ class ChatEndpoint:
                 state, ok = self._conversation_manager.transition(state, "select_slot")
                 if not ok:
                     return self._transition_failed(state, conversation)
-                return self._offer_therapist_choice(state, conversation)
+                return await self._offer_therapist_choice(state, conversation)
             state, ok = self._conversation_manager.transition(state, "confirm_slot")
             if not ok:
                 return self._transition_failed(state, conversation)
             if state.booking_context.phone_number:
-                return self._prepare_booking_confirmation(state, conversation)
+                return await self._prepare_booking_confirmation(state, conversation)
             msg = "What phone number should we use for the booking?"
             conversation.add_message("assistant", msg)
             return IntentResponse(True, msg, state, conversation)
@@ -2690,7 +2691,7 @@ class ChatEndpoint:
         state.last_tool_result = None
         return await self._run_search_slots(state, conversation, get_metrics())
 
-    def _offer_therapist_choice(self, state: ConversationState, conversation: Conversation) -> IntentResponse:
+    async def _offer_therapist_choice(self, state: ConversationState, conversation: Conversation) -> IntentResponse:
         ctx = state.booking_context
         try:
             result = SearchAvailableSlotsResponse.model_validate(state.last_tool_result)
@@ -2706,7 +2707,7 @@ class ChatEndpoint:
             state.awaiting_draft_change = None
             state.phase = ConversationPhase.COLLECTING_PHONE
             if ctx.phone_number:
-                return self._prepare_booking_confirmation(state, conversation)
+                return await self._prepare_booking_confirmation(state, conversation)
             msg = "What phone number should we use for the booking?"
         else:
             if any(choice.type == "staff" for choice in choices_for_state(state)):
@@ -2795,7 +2796,7 @@ class ChatEndpoint:
         state.awaiting_draft_change = None
         state.record_draft_change("therapist", message, "applied")
         if ctx.phone_number:
-            return self._prepare_booking_confirmation(state, conversation)
+            return await self._prepare_booking_confirmation(state, conversation)
         msg = "What phone number should we use for the booking?"
         conversation.add_message("assistant", msg)
         return IntentResponse(True, msg, state, conversation)
@@ -2813,9 +2814,40 @@ class ChatEndpoint:
             conversation.add_message("assistant", msg)
             return IntentResponse(False, msg, state, conversation)
         state.booking_context.phone_number = phone.group(0)
-        return self._prepare_booking_confirmation(state, conversation)
+        return await self._prepare_booking_confirmation(state, conversation)
 
-    def _prepare_booking_confirmation(
+    @staticmethod
+    def _canonical_phone(value: str | None) -> str | None:
+        if not value:
+            return None
+        cleaned = re.sub(r"[\s\-()]+", "", value.strip())
+        if cleaned.startswith("+84"):
+            return "0" + cleaned[3:]
+        if cleaned.startswith("84") and len(cleaned) >= 11:
+            return "0" + cleaned[2:]
+        return cleaned
+
+    async def _send_booking_otp_challenge(
+        self, phone: str, state: ConversationState, conversation: Conversation
+    ) -> IntentResponse:
+        assert self._http_client is not None
+        try:
+            await self._http_client.post("/booking-access/challenges", json={"phoneNumber": phone})
+        except ChatbotError as error:
+            msg = error.message or "Could not send verification code right now. Please try again shortly."
+            conversation.add_message("assistant", msg)
+            return IntentResponse(False, msg, state, conversation)
+        state.lookup_pending_phone = phone
+        state.awaiting_booking_verification = True
+        state.phase = ConversationPhase.COLLECTING_PHONE
+        msg = (
+            f"I've sent a 6-digit verification code to {phone}. "
+            "Please enter the code to verify your phone number and continue booking."
+        )
+        conversation.add_message("assistant", msg)
+        return IntentResponse(True, msg, state, conversation)
+
+    async def _prepare_booking_confirmation(
         self, state: ConversationState, conversation: Conversation
     ) -> IntentResponse:
         ctx = state.booking_context
@@ -2833,6 +2865,60 @@ class ChatEndpoint:
         }]
         main = [item for item in selections if item['courseType'] == 'main']
         addons = [item for item in selections if item['courseType'] == 'addon']
+        services_payload = [
+            {"personIndex": index, "courseId": item['courseId']}
+            for index in range(1, ctx.number_of_people + 1)
+            for item in main
+        ]
+        addons_payload = [
+            {"personIndex": index, "courseId": item['courseId']}
+            for index in range(1, ctx.number_of_people + 1)
+            for item in addons
+        ]
+        selected_courses_payload = [
+            {'courseId': item['courseId'], 'duration': item['duration'], 'price': item['price']}
+            for item in selections if item.get('price') is not None
+        ] or None
+
+        quote_data: dict[str, Any] | None = None
+        if self._http_client is not None:
+            verified_phone = self._canonical_phone(state.lookup_access_phone)
+            current_phone = self._canonical_phone(ctx.phone_number)
+            token_valid = (
+                bool(state.lookup_access_token)
+                and verified_phone is not None
+                and verified_phone == current_phone
+                and (
+                    state.lookup_access_verified_at is None
+                    or time_module.time() - state.lookup_access_verified_at < 1800
+                )
+            )
+            if not token_valid:
+                return await self._send_booking_otp_challenge(ctx.phone_number, state, conversation)
+            try:
+                quote_resp = await self._http_client.post(
+                    "/bookings/quote",
+                    json={
+                        "phoneNumber": ctx.phone_number,
+                        "shopId": ctx.shop_id,
+                        "duration": ctx.duration,
+                        "numberOfPeople": ctx.number_of_people,
+                        "courseId": main[0]['courseId'] if main else ctx.course_id,
+                        "services": services_payload,
+                        "addOns": addons_payload,
+                        "selectedCourses": selected_courses_payload,
+                    },
+                    headers={"Authorization": f"Bearer {state.lookup_access_token}"},
+                )
+                quote_data = quote_resp.get("data") or quote_resp
+            except ChatbotError as error:
+                if error.code in {ChatbotErrorCode.UNAUTHORIZED, ChatbotErrorCode.FORBIDDEN}:
+                    state.lookup_access_token = None
+                    state.lookup_access_phone = None
+                    state.lookup_access_verified_at = None
+                    return await self._send_booking_otp_challenge(ctx.phone_number, state, conversation)
+                self._logger.warning("Booking quote failed, falling back to local estimate: %s", error.message)
+
         request = CreateBookingRequest(
             shopId=ctx.shop_id,
             phoneNumber=ctx.phone_number,
@@ -2840,23 +2926,13 @@ class ChatEndpoint:
             startTime=time.fromisoformat(ctx.start_time),
             duration=ctx.duration,
             numberOfPeople=ctx.number_of_people,
-            services=[
-                {"personIndex": index, "courseId": item['courseId']}
-                for index in range(1, ctx.number_of_people + 1)
-                for item in main
-            ],
-            addOns=[
-                {"personIndex": index, "courseId": item['courseId']}
-                for index in range(1, ctx.number_of_people + 1)
-                for item in addons
-            ],
-            selectedCourses=[
-                {'courseId': item['courseId'], 'duration': item['duration'], 'price': item['price']}
-                for item in selections if item.get('price') is not None
-            ] or None,
+            services=services_payload,
+            addOns=addons_payload,
+            selectedCourses=selected_courses_payload,
             therapistPreferenceType=ctx.therapist_preference_type,
             therapistPreferenceValue=ctx.therapist_preference_value,
             idempotencyKey=uuid4(),
+            accessToken=state.lookup_access_token,
         )
         state.last_create_idempotency_key = str(request.idempotencyKey)
         state.pending_action = PendingAction(
@@ -2878,10 +2954,27 @@ class ChatEndpoint:
                 )
             except (ValueError, StopIteration):
                 pass
+        if quote_data and quote_data.get("finalAmount") is not None:
+            orig = int(quote_data.get("originalAmount") or price_summary)
+            rank = quote_data.get("loyaltyRank") or "Bronze"
+            disc_pct = int(quote_data.get("discountPercent") or 0)
+            disc_amt = int(quote_data.get("discountAmount") or 0)
+            final_amt = int(quote_data.get("finalAmount") or orig)
+            if disc_pct > 0 and disc_amt > 0:
+                pricing_text = (
+                    f"original price {orig:,} VND, loyalty rank {rank} "
+                    f"({disc_pct}% discount: -{disc_amt:,} VND), final price {final_amt:,} VND, "
+                )
+            else:
+                pricing_text = f"loyalty rank {rank} (0% discount), total {final_amt:,} VND, "
+        elif all(item.get('price') is not None for item in selections):
+            pricing_text = f"total {price_summary:,} VND, "
+        else:
+            pricing_text = ""
         msg = (
             f"Please confirm booking: {selection_summary} at {ctx.shop_name} on {ctx.date} "
             f"at {ctx.start_time} for {ctx.number_of_people} people, {ctx.duration} minutes, "
-            + (f"total {price_summary:,} VND, " if all(item.get('price') is not None for item in selections) else "")
+            + pricing_text
             + (f"staff member {therapist_label}, " if ctx.therapist_preference_type in {'specific', 'gender'} else "")
             + f"phone {ctx.phone_number}. Shall I book it?"
         )
@@ -2962,7 +3055,7 @@ class ChatEndpoint:
             if selected in {slot.startTime.strftime("%H:%M") for slot in self._available_slots(state)}:
                 state.slot_confirmed = True
                 state.phase = ConversationPhase.COLLECTING_PHONE
-                renewed = self._prepare_booking_confirmation(state, conversation)
+                renewed = await self._prepare_booking_confirmation(state, conversation)
                 renewed.message = "The previous confirmation expired. I rechecked the time. " + renewed.message
                 renewed.conversation.history[-1][1] = renewed.message
                 return renewed
@@ -3105,10 +3198,20 @@ class ChatEndpoint:
         assigned = f" Assigned staff member{'s' if len(names) > 1 else ''}: {', '.join(names)}." if names else ""
         booking_id = f" Booking ID: {booking['bookingId']}." if booking.get("bookingId") else ""
         status_text = f" Status: {booking['status']}." if booking.get("status") else ""
+        price_text = ""
+        if booking.get("totalAmount") is not None:
+            if booking.get("discountAmount") and booking.get("discountPercent"):
+                price_text = (
+                    f" Total: {int(booking['totalAmount']):,} VND "
+                    f"(loyalty rank {booking.get('loyaltyRank') or ''}, "
+                    f"{int(booking['discountPercent'])}% discount applied)."
+                )
+            else:
+                price_text = f" Total: {int(booking['totalAmount']):,} VND."
         if booking.get("status") == "PENDING_PAYMENT":
             msg = (
                 f"Your appointment slot is temporarily reserved. Code: {booking['bookingCode']}."
-                f"{status_text}{booking_id}{assigned} "
+                f"{status_text}{booking_id}{price_text}{assigned} "
                 "Please complete the simulated QR payment on the invoice page within 10 minutes."
             )
             payment_data = {
@@ -3124,7 +3227,7 @@ class ChatEndpoint:
             }
             conversation.add_message("assistant", msg)
             return IntentResponse(True, msg, state, conversation, data=payment_data)
-        msg = f"Flask confirmed your booking. Code: {booking['bookingCode']}.{status_text}{booking_id}{assigned}"
+        msg = f"Flask confirmed your booking. Code: {booking['bookingCode']}.{status_text}{booking_id}{price_text}{assigned}"
         conversation.add_message("assistant", msg)
         return IntentResponse(True, msg, state, conversation)
 
@@ -3174,7 +3277,7 @@ class ChatEndpoint:
         elif state.slot_confirmed:
             if ctx.phone_number:
                 state.phase = ConversationPhase.COLLECTING_PHONE
-                return self._prepare_booking_confirmation(state, conversation)
+                return await self._prepare_booking_confirmation(state, conversation)
             state.phase = ConversationPhase.COLLECTING_PHONE
             msg = "What phone number should we use for the booking?"
         else:
@@ -3994,13 +4097,20 @@ class ChatEndpoint:
         try:
             result = await self._http_client.post('/booking-access/verifications', json={'phoneNumber': phone, 'code': code})
         except ChatbotError:
-            msg = "That verification code was invalid or expired. Please ask me to check the booking again."
-            state.lookup_pending_phone = None
+            if state.awaiting_booking_verification:
+                msg = "That verification code was invalid or expired. Please enter a valid 6-digit code."
+            else:
+                msg = "That verification code was invalid or expired. Please ask me to check the booking again."
+                state.lookup_pending_phone = None
             conversation.add_message('assistant', msg)
             return IntentResponse(False, msg, state, conversation)
         state.lookup_access_token = result['data']['accessToken']
+        state.lookup_access_phone = phone
         state.lookup_access_verified_at = time_module.time()
         state.lookup_pending_phone = None
+        if state.awaiting_booking_verification:
+            state.awaiting_booking_verification = False
+            return await self._prepare_booking_confirmation(state, conversation)
         return await self._run_lookup_booking(phone, state, conversation, metrics)
 
     async def _run_live_shop_information(

@@ -1,3 +1,4 @@
+from tests.conftest import customer_headers
 from datetime import datetime, timedelta
 
 import pytest
@@ -39,7 +40,7 @@ def _book(client, shop, course, phone=PHONE, day=7, start='10:00', people=1):
         'phoneNumber': phone, 'shopId': shop.id, 'numberOfPeople': people, 'courseId': course.id,
         'bookingDate': (booking_now().date() + timedelta(days=day)).isoformat(),
         'startTime': start, 'duration': 60,
-    })
+    }, headers=customer_headers(phone))
     assert response.status_code == 201, response.get_json()
     return response.get_json()['data']['bookingId']
 

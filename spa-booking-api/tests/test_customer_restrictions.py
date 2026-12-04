@@ -1,3 +1,4 @@
+from tests.conftest import customer_headers
 from datetime import datetime, timedelta
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
@@ -45,7 +46,7 @@ def test_block_edit_remove_and_rebook(client, sample_shop, sample_customer,
                                       sample_courses, sample_therapists):
     headers = _headers()
     payload = _booking(sample_shop, sample_courses[0])
-    first = client.post('/api/bookings', json=payload)
+    first = client.post('/api/bookings', json=payload, headers=customer_headers())
     assert first.status_code == 201, first.get_json()
 
     created = client.post('/api/admin/customer-restrictions',
@@ -67,7 +68,7 @@ def test_block_edit_remove_and_rebook(client, sample_shop, sample_customer,
                          json={'phoneNumber': sample_customer.phone_number})
     assert public.get_json()['data'] == {'isEligible': False, 'isBlocked': True}
     assert 'No show' not in str(public.get_json())
-    blocked = client.post('/api/bookings', json={**payload, 'startTime': '11:00'})
+    blocked = client.post('/api/bookings', json={**payload, 'startTime': '11:00'}, headers=customer_headers())
     assert blocked.status_code == 422
     assert blocked.get_json()['error']['code'] == 'CUSTOMER_BLOCKED'
     assert 'No show' not in str(blocked.get_json())
@@ -86,7 +87,7 @@ def test_block_edit_remove_and_rebook(client, sample_shop, sample_customer,
     assert history['data'][0]['isActive'] is False
     assert client.post('/api/booking-eligibility-checks',
                        json={'phoneNumber': sample_customer.phone_number}).get_json()['data']['isEligible'] is True
-    rebooked = client.post('/api/bookings', json={**payload, 'startTime': '11:00'})
+    rebooked = client.post('/api/bookings', json={**payload, 'startTime': '11:00'}, headers=customer_headers())
     assert rebooked.status_code == 201, rebooked.get_json()
     assert first.get_json()['data']['bookingId'] != rebooked.get_json()['data']['bookingId']
 
@@ -142,7 +143,7 @@ def test_phone_aliases_cannot_bypass_restriction(client, sample_shop, sample_cus
     created = client.post('/api/admin/customer-restrictions',
                           json={'phoneNumber': alias, 'reason': 'Do not book'}, headers=headers)
     assert created.status_code == 201
-    assert client.post('/api/bookings', json=_booking(sample_shop, sample_courses[0], alias)).status_code == 422
+    assert client.post('/api/bookings', json=_booking(sample_shop, sample_courses[0], alias), headers=customer_headers()).status_code == 422
     assert client.post('/api/booking-eligibility-checks',
                        json={'phoneNumber': alias}).get_json()['data']['isBlocked'] is True
 

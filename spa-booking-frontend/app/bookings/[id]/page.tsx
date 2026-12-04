@@ -176,6 +176,21 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
           <DetailRow label={t("Date")} value={booking.bookingDate} />
           <DetailRow label={t("Time")} value={`${formatTime(booking.startTime)} - ${formatTime(booking.endTime)}`} />
           <DetailRow label={t("Guests")} value={booking.numberOfPeople} />
+          {booking.originalAmount != null && (
+            <DetailRow label={t("Original price")} value={`${booking.originalAmount.toLocaleString()} VND`} />
+          )}
+          {booking.loyaltyRank && (
+            <DetailRow label={t("Loyalty rank")} value={booking.loyaltyRank} />
+          )}
+          {booking.discountAmount != null && booking.discountAmount > 0 && (
+            <DetailRow
+              label={t("Member discount")}
+              value={`${booking.discountPercent || 0}% (-${booking.discountAmount.toLocaleString()} VND)`}
+            />
+          )}
+          {booking.totalAmount != null && (
+            <DetailRow label={t("Final price")} value={`${booking.totalAmount.toLocaleString()} VND`} />
+          )}
           {assignments.length > 1 ? (
             <div className="flex gap-4 py-1.5">
               <span className="w-36 shrink-0 text-sm text-ink-soft">{t("Therapists")}</span>

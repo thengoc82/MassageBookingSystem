@@ -299,6 +299,7 @@ class CreateBookingRequest(BaseModel):
     therapistPreferenceType: str | None = Field(default=None, pattern="^(no_preference|specific|gender)$")
     therapistPreferenceValue: int | str | None = None
     idempotencyKey: UUID | None = None
+    accessToken: str | None = Field(default=None, repr=False)
 
 
 class CreateBookingResponse(BaseModel):
@@ -306,6 +307,11 @@ class CreateBookingResponse(BaseModel):
     bookingId: int | None = None
     bookingCode: str | None = None
     status: str | None = None
+    originalAmount: int | None = None
+    loyaltyRank: str | None = None
+    discountPercent: int | None = None
+    discountAmount: int | None = None
+    finalAmount: int | None = None
     totalAmount: int | None = None
     currency: str | None = None
     therapistId: int | None = None

@@ -201,9 +201,13 @@ def _same_profile(verified_phone, other_phone):
         return False
 
 
-def require_customer_phone(phone):
+def require_customer_phone(phone, *, allow_admin=False):
     identity = booking_identity()
-    if identity.get('type') != 'customer_access' or identity.get('role') != 'customer':
+    role = identity.get('role')
+    kind = identity.get('type')
+    if allow_admin and role == 'admin' and kind == 'admin':
+        return identity
+    if kind != 'customer_access' or role != 'customer':
         raise Forbidden()
     if identity.get('phone') != canonical_phone(phone) and not _same_profile(identity.get('phone'), phone):
         raise Forbidden()

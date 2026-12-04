@@ -152,9 +152,14 @@ export const api = {
     verifyAccessCode: (phoneNumber: string, code: string) => fetch(`${API_BASE_URL}/booking-access/verifications`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phoneNumber, code })
     }).then(handleResponse),
+    quote: (data: any) => fetch(`${API_BASE_URL}/bookings/quote`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...bookingHeaders() },
+      body: JSON.stringify(data)
+    }).then(handleResponse),
     create: (data: any) => fetch(`${API_BASE_URL}/bookings`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...bookingHeaders() },
       body: JSON.stringify(data)
     }).then(handleResponse),
 

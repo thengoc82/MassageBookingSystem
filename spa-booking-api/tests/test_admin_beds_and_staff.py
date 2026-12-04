@@ -1,3 +1,4 @@
+from tests.conftest import customer_headers
 from datetime import timedelta
 
 from flask_jwt_extended import create_access_token
@@ -41,8 +42,8 @@ def test_inactive_beds_are_not_counted_and_used_beds_cannot_be_deleted(client, s
         'phoneNumber': '0987654321', 'shopId': sample_shop.id, 'bookingDate': day, 'startTime': '10:00',
         'duration': 60, 'numberOfPeople': 1, 'courseId': sample_courses[0].id,
     }
-    assert client.post('/api/bookings', json=payload).status_code == 201
-    assert client.post('/api/bookings', json={**payload, 'phoneNumber': '0987654322'}).get_json()['error']['code'] == 'NO_BED_AVAILABLE'
+    assert client.post('/api/bookings', json=payload, headers=customer_headers()).status_code == 201
+    assert client.post('/api/bookings', json={**payload, 'phoneNumber': '0987654322'}, headers=customer_headers('0987654322')).get_json()['error']['code'] == 'NO_BED_AVAILABLE'
 
     assert Booking.query.count() == 1
     blocked = client.delete(f'/api/admin/beds/{active.id}', headers=_headers())

@@ -1,3 +1,4 @@
+from tests.conftest import customer_headers
 from datetime import datetime, timedelta
 
 from flask_jwt_extended import create_access_token
@@ -148,7 +149,7 @@ def test_edit_or_delete_cannot_uncover_future_booking(client, sample_shop, sampl
         'bookingDate': _date().isoformat(), 'startTime': '10:00',
         'duration': 60, 'numberOfPeople': 1, 'courseId': sample_courses[0].id,
         'therapistPreferenceType': 'specific', 'therapistPreferenceValue': therapist.id,
-    })
+    }, headers=customer_headers('0901234567'))
     assert booked.status_code == 201, booked.get_json()
     for change in ({'startTime': '11:00'}, {'effectiveFrom': _date(14).isoformat()},
                    {'dayOfWeek': _date(1).strftime('%A')}):

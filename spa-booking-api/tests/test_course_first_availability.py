@@ -1,3 +1,4 @@
+from tests.conftest import admin_headers, customer_headers
 from datetime import datetime, timedelta
 
 from app.extensions import db
@@ -32,7 +33,7 @@ def _create(client, shop_id, course, *, start='10:00', therapist=None, addon=Non
         payload['addOns'] = [{'personIndex': 1, 'courseId': addon.id}]
         choices.append({'courseId': addon.id, 'duration': 15, 'price': 1000})
     payload['selectedCourses'] = choices
-    return client.post('/api/bookings', json=payload)
+    return client.post('/api/bookings', json=payload, headers=admin_headers())
 
 
 def test_course_capacity_and_specific_staff_are_qualification_filtered(client, sample_shop, sample_courses, sample_therapists):
@@ -87,7 +88,7 @@ def test_group_needs_distinct_qualified_staff(client, sample_shop, sample_course
         'phoneNumber': '0901234567', 'shopId': sample_shop.id, 'bookingDate': _date(),
         'startTime': '10:00', 'duration': 60, 'numberOfPeople': 2,
         'courseId': course.id,
-    })
+    }, headers=customer_headers('0901234567'))
     assert response.status_code == 422
     assert response.get_json()['error']['code'] == 'INSUFFICIENT_THERAPISTS'
 

@@ -195,6 +195,8 @@ VI_REPLIES = {
     "I couldn't send a verification code right now. Please try again later.": "Hiện chưa gửi được mã xác minh. Vui lòng thử lại sau.",
     "I couldn't find a matching booking for this verified phone. Check the booking code.": "Không tìm thấy lịch hẹn phù hợp với số điện thoại đã xác minh. Vui lòng kiểm tra mã đặt lịch.",
     "That verification code was invalid or expired. Please ask me to check the booking again.": "Mã xác minh không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu tôi tra cứu lại lịch hẹn.",
+    "That verification code was invalid or expired. Please enter a valid 6-digit code.": "Mã xác minh không hợp lệ hoặc đã hết hạn. Vui lòng nhập mã 6 chữ số hợp lệ.",
+    "Could not send verification code right now. Please try again shortly.": "Hiện chưa gửi được mã xác minh. Vui lòng thử lại sau ít phút.",
     "I couldn't verify that live shop information right now. Please try again shortly.": "Hiện chưa xác minh được thông tin chi nhánh. Vui lòng thử lại sau ít phút.",
     "I don't have a knowledge base configured, so I can't answer that yet.": "Tôi chưa có dữ liệu để trả lời câu hỏi này.",
     "I couldn't search our knowledge base right now. Please try again shortly.": "Hiện chưa tra cứu được thông tin. Vui lòng thử lại sau ít phút.",
@@ -409,13 +411,21 @@ def localize_reply(message: str, locale: str) -> str:
         start, genders, names = staff_offer.groups()
         genders = genders.replace("Female", "nữ").replace("Male", "nam")
         return f"Lúc {start}, bạn muốn chọn nhân viên bất kỳ, nhân viên {genders}, hay một trong các nhân viên sau: {names}?"
+    otp_sent = re.fullmatch(
+        r"I've sent a 6-digit verification code to (.+)\. Please enter the code to verify your phone number and continue booking\.",
+        message,
+    )
+    if otp_sent:
+        return f"Tôi đã gửi mã xác minh 6 chữ số đến số {otp_sent.group(1)}. Vui lòng nhập mã để xác minh số điện thoại và tiếp tục đặt lịch."
     if message.startswith("Please confirm booking: "):
         result = message.replace("Please confirm booking: ", "Vui lòng xác nhận lịch hẹn: ", 1)
         for source, target in (
             (" at ", " tại "), (" on ", " ngày "), (" for ", " cho "),
             (" people, ", " người, "), (" minutes, ", " phút, "),
-            ("total ", "tổng tiền "), ("staff member ", "nhân viên "),
-            ("phone ", "số điện thoại "), (" min", " phút"),
+            ("original price ", "giá gốc "), ("loyalty rank ", "hạng thành viên "),
+            ("% discount: ", "% ưu đãi: "), ("0% discount", "ưu đãi 0%"),
+            ("final price ", "thành tiền "), ("total ", "tổng tiền "),
+            ("staff member ", "nhân viên "), ("phone ", "số điện thoại "), (" min", " phút"),
         ):
             result = result.replace(source, target)
         return result.replace("Shall I book it?", "Tôi xác nhận đặt lịch nhé?")

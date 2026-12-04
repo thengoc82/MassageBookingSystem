@@ -1,3 +1,4 @@
+from tests.conftest import customer_headers
 from datetime import date, datetime, time, timedelta
 
 import pytest
@@ -57,7 +58,7 @@ def _decide(client, transfer_id, action):
 def _book(client, shop, course, phone, start='12:00'):
     return client.post('/api/bookings', json={
         'phoneNumber': phone, 'shopId': shop.id, 'numberOfPeople': 1, 'courseId': course.id,
-        'bookingDate': _day().isoformat(), 'startTime': start, 'duration': 60})
+        'bookingDate': _day().isoformat(), 'startTime': start, 'duration': 60}, headers=customer_headers(phone))
 
 
 def _fill_home_branch(client, shop, course):

@@ -87,14 +87,22 @@ def booking_total(booking):
     return booking.total_amount if booking.total_amount is not None else pricing_service.total_for_booking(booking)
 
 
+def original_subtotal(booking):
+    if getattr(booking, 'original_amount', None) is not None:
+        return booking.original_amount
+    return booking_total(booking)
+
+
 def quote(booking, points_requested=0, now=None):
     """What the customer would pay now. Pure: writes nothing."""
     now = now or datetime.utcnow()
-    subtotal = booking_total(booking)
+    subtotal = original_subtotal(booking)
     if subtotal <= 0:
         raise BusinessRuleViolation('NOTHING_TO_PAY', 'This booking has no priced services to pay for')
     tier = loyalty_service.current_tier(booking.customer_id, now)
-    tier_discount = subtotal * tier['discountPct'] // 100
+    tier_name = tier['name']
+    discount_pct = tier['discountPct']
+    tier_discount = pricing_service.apply_loyalty_discount(subtotal, tier=tier, now=now)['discountAmount']
     after_discount = subtotal - tier_discount
     balance = loyalty_service.point_balance(booking.customer_id, now)
     cap = loyalty_service.max_redeemable_points(after_discount)
@@ -109,8 +117,8 @@ def quote(booking, points_requested=0, now=None):
     amount = after_discount - points_discount
     return {
         'subtotal': subtotal,
-        'tier': tier['name'],
-        'tierDiscountPercent': tier['discountPct'],
+        'tier': tier_name,
+        'tierDiscountPercent': discount_pct,
         'tierDiscount': tier_discount,
         'pointsBalance': balance,
         'maxPoints': max_points,
@@ -248,7 +256,7 @@ def _mark_paid(payment, booking, actor, now=None):
     now = now or datetime.utcnow()
     if booking.status not in PAYABLE_STATUSES:
         raise BusinessRuleViolation('PAYMENT_NOT_ALLOWED', 'A cancelled booking cannot be paid')
-    if payment.subtotal != booking_total(booking):
+    if payment.subtotal != original_subtotal(booking):
         raise APIError('PRICE_CHANGED', 'The booking price changed after this payment was created; start a new payment', 409)
     customer = db.session.get(Customer, payment.customer_id)
     loyalty_service.redeem(customer.id, payment, payment.points_used, now)
@@ -307,7 +315,7 @@ def on_booking_cancelled(booking_id):
     try:
         _lock_write()
         booking = db.session.get(Booking, booking_id)
-        if booking is None or booking.status != 'Cancelled':
+        if booking is None or booking.status not in ('Cancelled', 'CANCELLED'):
             db.session.rollback()
             return None
         payment = _open_payment(booking)
@@ -415,9 +423,9 @@ def bill(booking):
             'subtotal': payment.subtotal, 'tier': payment.tier_name, 'tierDiscount': payment.tier_discount,
             'pointsUsed': payment.points_used, 'pointsDiscount': payment.points_discount, 'amount': payment.amount,
         }
-    elif booking.status == 'Cancelled' or booking.package_id is not None:
+    elif booking.status in ('Cancelled', 'CANCELLED') or booking.package_id is not None:
         # A package visit was prepaid with the package, so there is nothing to charge.
-        money = {'subtotal': booking_total(booking), 'tier': None, 'tierDiscount': 0,
+        money = {'subtotal': original_subtotal(booking), 'tier': booking.loyalty_rank, 'tierDiscount': booking.discount_amount or 0,
                  'pointsUsed': 0, 'pointsDiscount': 0, 'amount': 0}
     else:
         figures = quote(booking, 0)

@@ -168,7 +168,13 @@ export interface Booking {
   endTime: string;
   numberOfPeople: number;
   status: BookingStatus;
+  originalAmount?: number | null;
+  loyaltyRank?: string | null;
+  discountPercent?: number;
+  discountAmount?: number;
+  finalAmount?: number | null;
   totalAmount?: number | null;
+  amountDue?: number;
   currency?: string;
   paymentMethod?: 'QR' | 'PAY_AT_COUNTER' | null;
   paymentStatus?: PaymentStatus | null;
@@ -183,6 +189,15 @@ export interface Booking {
   addOns?: BookingServiceDetail[];
   preferences?: Record<string, unknown>;
   lateCancel?: boolean;
+}
+
+export interface BookingQuote {
+  originalAmount: number;
+  loyaltyRank: string;
+  discountPercent: number;
+  discountAmount: number;
+  finalAmount: number;
+  currency: string;
 }
 
 export type PaymentStatus = 'unpaid' | 'pending' | 'paid' | 'refunded' | 'package';

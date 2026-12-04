@@ -1,3 +1,4 @@
+from tests.conftest import customer_headers
 from datetime import datetime, timedelta
 import re
 
@@ -25,7 +26,7 @@ def _create(client, shop, course, phone='0901234567', guests=1, confirm_payment=
         'bookingDate': (datetime.utcnow().date() + timedelta(days=7)).isoformat(),
         'startTime': '10:00', 'duration': 60,
         'numberOfPeople': guests, 'courseId': course.id,
-    })
+    }, headers=customer_headers(phone))
     assert response.status_code == 201, response.get_json()
     data = response.get_json()['data']
     booking_id = data['bookingId']
@@ -234,7 +235,7 @@ def test_verified_customer_edit_and_cancel_preserve_booking_on_rejection(
         'bookingDate': booking_date, 'startTime': '10:00', 'duration': 60,
         'numberOfPeople': 1, 'courseId': sample_courses[0].id,
         'notes': 'Keep this request',
-    })
+    }, headers=customer_headers('0901234567'))
     assert created.status_code == 201, created.get_json()
     created_data = created.get_json()['data']
     booking_id = created_data['bookingId']
@@ -249,7 +250,7 @@ def test_verified_customer_edit_and_cancel_preserve_booking_on_rejection(
         'numberOfPeople': 1, 'courseId': sample_courses[0].id,
         'therapistPreferenceType': 'specific',
         'therapistPreferenceValue': sample_therapists[1].id,
-    })
+    }, headers=customer_headers('0901234568'))
     assert occupied.status_code == 201, occupied.get_json()
 
     assert client.post('/api/booking-access/challenges', json={'phoneNumber': '+84901234567'}).status_code == 200

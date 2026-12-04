@@ -1,3 +1,4 @@
+from tests.conftest import customer_headers
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -42,7 +43,7 @@ def test_gender_slots_match_create_time_eligibility(client, sample_shop, sample_
         'bookingDate': _date(), 'startTime': '10:00', 'duration': 60,
         'courseId': sample_courses[0].id,
         'therapistPreferenceType': 'specific', 'therapistPreferenceValue': male.id,
-    })
+    }, headers=customer_headers('0901234567'))
     assert booked.status_code == 201
     assert not any(slot['startTime'] == '10:00' for slot in _slots(client, sample_shop.id, gender='Male').json['data'])
     at_ten = next(slot for slot in _slots(client, sample_shop.id, gender='Male', show_therapists='true').json['data']

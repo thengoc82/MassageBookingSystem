@@ -1,3 +1,4 @@
+from tests.conftest import admin_headers, customer_headers
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta
 from threading import Barrier
@@ -35,7 +36,7 @@ def _create(client, shop_id, course_id, *, start='10:00', guests=1, phone='09012
         'numberOfPeople': guests,
         'courseId': course_id,
         **extra,
-    })
+    }, headers=customer_headers(phone))
     assert response.status_code == 201, response.get_json()
     data = response.get_json()['data']
     booking_id = data['bookingId']
@@ -358,6 +359,9 @@ def test_concurrent_create_and_modify_cannot_take_same_therapist(tmp_path, monke
                                     headers={'Authorization': f'Bearer {admin_token}'})
             return response.status_code, response.get_json()
 
+    with app.app_context():
+        create_headers = customer_headers('0901234568')
+
     def create():
         with app.test_client() as client:
             barrier.wait(timeout=5)
@@ -365,7 +369,7 @@ def test_concurrent_create_and_modify_cannot_take_same_therapist(tmp_path, monke
                 'phoneNumber': '0901234568', 'shopId': shop_id,
                 'bookingDate': _date(), 'startTime': '11:00',
                 'duration': 60, 'courseId': course_id,
-            })
+            }, headers=create_headers)
             return response.status_code, response.get_json()
 
     with ThreadPoolExecutor(max_workers=2) as executor:

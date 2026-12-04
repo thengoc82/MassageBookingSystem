@@ -74,6 +74,47 @@ class BookingService:
         return existing
 
     @staticmethod
+    def quote_booking(data):
+        """Calculate authoritative original price, loyalty rank, discount, and final price."""
+        if not isinstance(data, dict):
+            raise ValidationError('A JSON booking quote object is required')
+        phone_number = data.get('phoneNumber')
+        if not isinstance(phone_number, str) or not phone_number.strip():
+            raise ValidationError('phoneNumber is required')
+        phone_number = canonical_phone(phone_number)
+
+        shop_id = data.get('shopId')
+        duration = data.get('duration')
+        number_of_people = data.get('numberOfPeople', 1)
+        if type(shop_id) is not int or shop_id <= 0:
+            raise ValidationError('shopId must be a positive integer')
+        if type(duration) is not int or duration <= 0:
+            raise ValidationError('duration must be a positive integer')
+        if type(number_of_people) is not int or number_of_people <= 0:
+            raise ValidationError('numberOfPeople must be a positive integer')
+
+        shop = db.session.get(Shop, shop_id)
+        if not shop:
+            raise ResourceNotFound('Shop')
+
+        _, _, original_amount = BookingService._validate_course_selection(
+            data, shop_id, number_of_people, duration
+        )
+
+        from app.services import loyalty_service
+        customers = CustomerService.matching_customers(phone_number)
+        if customers:
+            tier = loyalty_service.current_tier(customers[0].id)
+        else:
+            tier = loyalty_service.TIERS[0]
+
+        pricing = pricing_service.apply_loyalty_discount(original_amount, tier=tier)
+        return {
+            **pricing,
+            'currency': 'VND',
+        }
+
+    @staticmethod
     def create(data, _code_attempt=0, *, commit=True, lock_shop=True, create_initial_attempt=True, hold_expires_at=None):
         if not isinstance(data, dict):
             raise ValidationError('A JSON booking object is required')
@@ -285,14 +326,27 @@ class BookingService:
                 )
                 db.session.add(booking_addon)
 
-            core_keys = {'phoneNumber', 'shopId', 'bookingDate', 'startTime', 'duration', 'numberOfPeople', 'courseId', 'services', 'addOns', 'therapistPreferenceType', 'therapistPreferenceValue', 'idempotencyKey', 'paymentMethod'}
+            core_keys = {
+                'phoneNumber', 'shopId', 'bookingDate', 'startTime', 'duration',
+                'numberOfPeople', 'courseId', 'services', 'addOns',
+                'therapistPreferenceType', 'therapistPreferenceValue',
+                'idempotencyKey', 'paymentMethod',
+                'originalAmount', 'loyaltyRank', 'discountPercent',
+                'discountAmount', 'finalAmount', 'totalAmount',
+            }
             preferences = {k: v for k, v in data.items() if k not in core_keys and v is not None}
             if preferences:
                 booking.preferences_json = json.dumps(preferences, ensure_ascii=False)
 
-            # Snapshot the price before creating the payment attempt.
+            # Snapshot the authoritative original & loyalty-discounted price before creating the payment attempt.
             db.session.flush()
-            booking.total_amount = pricing_service.total_for_booking(booking)
+            original_total = pricing_service.total_for_booking(booking)
+            pricing = pricing_service.apply_loyalty_discount(original_total, customer_id=customer.id)
+            booking.original_amount = pricing['originalAmount']
+            booking.loyalty_rank = pricing['loyaltyRank']
+            booking.discount_percent = pricing['discountPercent']
+            booking.discount_amount = pricing['discountAmount']
+            booking.total_amount = pricing['finalAmount']
 
             hold = None
             payment = None
@@ -313,6 +367,11 @@ class BookingService:
                     'status': booking.status,
                     'paymentMethod': booking.payment_method,
                     'paymentStatus': PaymentService.payment_status(booking),
+                    'originalAmount': booking.original_amount,
+                    'loyaltyRank': booking.loyalty_rank,
+                    'discountPercent': booking.discount_percent or 0,
+                    'discountAmount': booking.discount_amount or 0,
+                    'finalAmount': booking.total_amount,
                     'totalAmount': booking.total_amount,
                     'currency': booking.currency,
                     'therapistId': assigned_therapist.id,
@@ -844,7 +903,9 @@ class BookingService:
                     preferences.pop('selectedCourses', None)
                 booking.preferences_json = json.dumps(preferences, ensure_ascii=False) if preferences else None
 
-            new_total = pricing_service.total_for_booking(booking)
+            new_original = pricing_service.total_for_booking(booking)
+            pricing = pricing_service.apply_loyalty_discount(new_original, customer_id=booking.customer_id)
+            new_total = pricing['finalAmount']
             old_total = booking.total_amount
             if old_total is not None and new_total != old_total:
                 for payment in booking.payments:
@@ -853,10 +914,16 @@ class BookingService:
                             'PAID_BOOKING_LOCKED',
                             'This booking is already paid, so its services cannot change the price')
                     if payment.status == 'paid' and payment.confirmed_by == 'simulated_qr':
-                        payment.subtotal = new_total
+                        payment.subtotal = pricing['originalAmount']
+                        payment.tier_name = pricing['loyaltyRank']
+                        payment.tier_discount = pricing['discountAmount']
                         payment.amount = new_total
                     if payment.status == 'pending':
                         payment.status = 'cancelled'  # its price snapshot is out of date
+            booking.original_amount = pricing['originalAmount']
+            booking.loyalty_rank = pricing['loyaltyRank']
+            booking.discount_percent = pricing['discountPercent']
+            booking.discount_amount = pricing['discountAmount']
             booking.total_amount = new_total
 
             if key:
@@ -911,7 +978,7 @@ class BookingService:
             extra_values={'cancelled_at': datetime.utcnow(), 'late_cancel': late},
             response_extra={'lateCancel': late},
         )
-        if result.status == 'Cancelled':
+        if result.status in ('Cancelled', 'CANCELLED'):
             PaymentService.on_booking_cancelled(booking_id)
         package_service.on_booking_cancelled(booking_id)
         if late:
@@ -925,7 +992,7 @@ class BookingService:
         try:
             recent = Booking.query.filter(
                 Booking.phone_number.in_(CustomerService.phone_matches(phone_number)),
-                Booking.status == 'Cancelled',
+                Booking.status.in_(('Cancelled', 'CANCELLED')),
                 Booking.late_cancel.is_(True),
                 Booking.cancelled_at >= datetime.utcnow() - LATE_CANCEL_LOOKBACK,
             ).count()
@@ -1030,6 +1097,13 @@ class BookingService:
             max(booking.holds, key=lambda h: h.id)
             if booking.holds else None
         )
+        original_amount = (
+            booking.original_amount
+            if booking.original_amount is not None
+            else booking.total_amount
+        )
+        discount_amount = booking.discount_amount or 0
+        discount_percent = booking.discount_percent or 0
         result = {
             'bookingId': booking.id,
             'bookingCode': booking.booking_code,
@@ -1042,6 +1116,11 @@ class BookingService:
             'endTime': booking.end_time.strftime('%H:%M'),
             'numberOfPeople': booking.number_of_people,
             'status': booking.status,
+            'originalAmount': original_amount,
+            'loyaltyRank': booking.loyalty_rank,
+            'discountPercent': discount_percent,
+            'discountAmount': discount_amount,
+            'finalAmount': booking.total_amount,
             'totalAmount': booking.total_amount,
             'currency': booking.currency,
             'paymentMethod': PaymentService.canonical_payment_method(booking),

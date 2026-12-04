@@ -1,3 +1,4 @@
+from tests.conftest import customer_headers
 """Tests for weekly recurring massage packages: recurrence, availability, payment, lifecycle, makeup, and loyalty."""
 from datetime import date, datetime, time, timedelta
 
@@ -118,7 +119,7 @@ def test_preview_and_atomic_rollback_when_one_date_conflicts(client, sample_shop
         'bookingDate': week2.isoformat(),
         'startTime': '14:00',
         'duration': 60,
-    })
+    }, headers=customer_headers('0911111111'))
     assert conflict.status_code == 201
 
     preview = client.get(

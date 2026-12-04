@@ -69,11 +69,28 @@ def make_endpoint(
     }.get(name)
 
     endpoint = ChatEndpoint(session_store=store, tool_registry=registry)
+    def _fake_http_post(path, json=None, headers=None):
+        if path.endswith('/verifications'):
+            return {"success": True, "data": {"accessToken": "verified-token"}}
+        if path.endswith('/bookings/quote'):
+            selected = (json or {}).get('selectedCourses') or []
+            people = int((json or {}).get('numberOfPeople') or 1)
+            orig = sum(int(c.get('price') or 0) for c in selected) * people
+            return {
+                "success": True,
+                "data": {
+                    "originalAmount": orig,
+                    "loyaltyRank": "Bronze",
+                    "discountPercent": 0,
+                    "discountAmount": 0,
+                    "finalAmount": orig,
+                    "currency": "VND",
+                },
+            }
+        return {"success": True, "data": {"delivery": "terminal"}}
+
     endpoint._http_client = MagicMock()
-    endpoint._http_client.post = AsyncMock(side_effect=lambda path, json: (
-        {"success": True, "data": {"accessToken": "verified-token"}}
-        if path.endswith('/verifications') else {"success": True, "data": {"delivery": "terminal"}}
-    ))
+    endpoint._http_client.post = AsyncMock(side_effect=_fake_http_post)
     endpoint._initialized = True
     return endpoint, registry
 

@@ -6,6 +6,7 @@ choice wins; the catalog is only a fallback for bookings that never recorded one
 """
 import json
 from datetime import datetime
+from decimal import Decimal, ROUND_DOWN
 
 from app.extensions import db
 from app.models.course import Course
@@ -68,3 +69,25 @@ def lines_for_booking(booking):
 
 def total_for_booking(booking):
     return sum(line['price'] for line in lines_for_booking(booking))
+
+
+def apply_loyalty_discount(original_amount, customer_id=None, tier=None, now=None):
+    """Calculate decimal-safe loyalty rank discount on an original VND amount."""
+    from app.services import loyalty_service
+
+    amount_int = max(0, int(original_amount or 0))
+    if tier is None:
+        tier = loyalty_service.current_tier(customer_id, now) if customer_id else loyalty_service.TIERS[0]
+    discount_percent = int(tier.get('discountPct', 0))
+    discount_decimal = (
+        Decimal(amount_int) * Decimal(discount_percent) / Decimal(100)
+    ).to_integral_value(rounding=ROUND_DOWN)
+    discount_amount = int(discount_decimal)
+    final_amount = max(0, amount_int - discount_amount)
+    return {
+        'originalAmount': amount_int,
+        'loyaltyRank': tier['name'],
+        'discountPercent': discount_percent,
+        'discountAmount': discount_amount,
+        'finalAmount': final_amount,
+    }

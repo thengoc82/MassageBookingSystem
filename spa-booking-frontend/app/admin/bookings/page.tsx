@@ -125,6 +125,11 @@ function BookingCard({
                 · {formatMoney(amountDue, locale)}
               </span>
             )}
+            {typeof b.discountAmount === 'number' && b.discountAmount > 0 && (
+              <span className="text-xs text-bronze-deep">
+                ({t('Original price')}: {formatMoney(b.originalAmount || 0, locale)} · {b.loyaltyRank || ''} -{b.discountPercent || 0}% / -{formatMoney(b.discountAmount, locale)})
+              </span>
+            )}
           </div>
         )}
       </div>

@@ -1,9 +1,25 @@
 from datetime import date, time
 
 import pytest
+from flask_jwt_extended import create_access_token
 from app import create_app
 from app.extensions import db
 from app.models import Course, Customer, Shop, Therapist, TherapistShift
+from app.services.booking_access import canonical_phone
+
+
+def customer_headers(phone='0987654321'):
+    token = create_access_token(
+        identity={'role': 'customer', 'type': 'customer_access', 'phone': canonical_phone(phone)}
+    )
+    return {'Authorization': f'Bearer {token}'}
+
+
+def admin_headers():
+    token = create_access_token(
+        identity={'role': 'admin', 'type': 'admin', 'user_id': 1, 'username': 'manager'}
+    )
+    return {'Authorization': f'Bearer {token}'}
 
 
 @pytest.fixture

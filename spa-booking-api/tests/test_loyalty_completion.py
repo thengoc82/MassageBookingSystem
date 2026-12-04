@@ -1,3 +1,4 @@
+from tests.conftest import customer_headers
 from datetime import timedelta
 
 from flask_jwt_extended import create_access_token
@@ -29,7 +30,7 @@ def test_simulated_payment_earns_once_after_completed_service(client, sample_sho
         'selectedCourses': [{'courseId': course.id, 'duration': 60, 'price': course.price}],
         'bookingDate': (booking_now().date() + timedelta(days=3)).isoformat(),
         'startTime': '10:00', 'duration': 60,
-    })
+    }, headers=customer_headers('0987654321'))
     assert response.status_code == 201, response.get_json()
     booking_id = response.get_json()['data']['bookingId']
     customer = Customer.query.filter_by(phone_number='0987654321').one()
@@ -69,7 +70,7 @@ def test_cancelled_or_expired_booking_never_earns(client, sample_shop, sample_co
             'selectedCourses': [{'courseId': course.id, 'duration': 60, 'price': 500_000}],
             'bookingDate': (booking_now().date() + timedelta(days=3)).isoformat(),
             'startTime': '14:00' if action == 'cancel' else '16:00', 'duration': 60,
-        })
+        }, headers=customer_headers(phone))
         assert response.status_code == 201, response.get_json()
         booking_id = response.get_json()['data']['bookingId']
         if action == 'cancel':

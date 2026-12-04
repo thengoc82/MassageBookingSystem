@@ -3,13 +3,13 @@ import { useLocale } from "@/contexts/LocaleContext";
 
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { api, savePaymentToken } from '@/lib/api';
+import { api, clearCustomerBookingAccess, getCustomerBookingAccess, saveCustomerBookingAccess, savePaymentToken } from '@/lib/api';
 import { bookableCourses, bookableOptions } from '@/lib/course-options';
 import { localDateStr, timeToMin } from '@/lib/dates';
 import { BUSY_CODES, busyMessageKey, normalizePhone, validateBookingDate, validateBookingTime, validatePhone } from '@/lib/validation';
 import { StaffAvatar, staffSubtitle } from '@/components/StaffProfile';
 import InvoicePaymentView from '@/components/payment/InvoicePaymentView';
-import type { AppointmentHold, BedAvailability, Course, CourseDuration, PaymentAttempt, Shop, SuggestedSlot, TherapistInfo, TimeSlot } from '@/types';
+import type { AppointmentHold, BedAvailability, BookingQuote, Course, CourseDuration, PaymentAttempt, Shop, SuggestedSlot, TherapistInfo, TimeSlot } from '@/types';
 
 export interface BookingContext {
   shopId: number;
@@ -157,6 +157,14 @@ function BookingFormContent({ context, onConfirmed, onRetarget, initialDraft, on
   } | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<'QR' | 'PAY_AT_COUNTER'>('QR');
   const [pendingPaymentBookingId, setPendingPaymentBookingId] = useState<number | null>(null);
+  const [verifiedPhone, setVerifiedPhone] = useState<string | null>(() => getCustomerBookingAccess()?.phone || null);
+  const [otpCode, setOtpCode] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpLoading, setOtpLoading] = useState(false);
+  const [otpError, setOtpError] = useState('');
+  const [otpNotice, setOtpNotice] = useState('');
+  const [quote, setQuote] = useState<BookingQuote | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
   const contextStaffIds = context?.numberOfPeople === 1
     ? (context.therapistId ? [context.therapistId] : [])
     : (context?.therapistIds || []);
@@ -277,6 +285,7 @@ function BookingFormContent({ context, onConfirmed, onRetarget, initialDraft, on
   const phoneError = validatePhone(phone);
   const phoneValid = !phoneError;
   const showPhoneError = !!phoneError && (phoneTouched || phone !== '');
+  const isPhoneVerified = phoneValid && verifiedPhone === normalizedPhone && getCustomerBookingAccess()?.phone === normalizedPhone;
   const slotError = context
     ? validateBookingDate(context.bookingDate) || validateBookingTime(context.bookingDate, bookingTime, context.duration, shop?.openTime, shop?.closeTime)
     : null;
@@ -286,7 +295,103 @@ function BookingFormContent({ context, onConfirmed, onRetarget, initialDraft, on
   const freeBeds = beds ? beds.filter(bed => bed.isAvailable).length : 0;
   const therapistGender = context?.numberOfPeople === 1 && !specificTherapistId && staffMode === 'any' ? genderPref : undefined;
   const ready = validContext(context) && !!shop?.shopName && shop.status === 'Open' && !loading && !loadError &&
-    chosenMain.length > 0 && remaining === 0 && phoneValid && !slotError && !overCapacity && /^([01]\d|2[0-3]):[0-5]\d$/.test(bookingTime);
+    chosenMain.length > 0 && remaining === 0 && phoneValid && isPhoneVerified && !slotError && !overCapacity && /^([01]\d|2[0-3]):[0-5]\d$/.test(bookingTime);
+
+  useEffect(() => {
+    const access = getCustomerBookingAccess();
+    if (phoneValid && access?.phone === normalizedPhone) {
+      setVerifiedPhone(normalizedPhone);
+      setOtpSent(false);
+      setOtpError('');
+    } else {
+      setVerifiedPhone(null);
+      setQuote(null);
+    }
+  }, [normalizedPhone, phoneValid]);
+
+  const quoteCoursesKey = useMemo(
+    () => chosen.map(item => `${item.course.courseId}:${item.duration}:${item.price}`).join(','),
+    [chosen]
+  );
+
+  useEffect(() => {
+    if (!isPhoneVerified || !context || chosenMain.length === 0 || remaining !== 0) {
+      setQuote(null);
+      return;
+    }
+    let active = true;
+    setQuoteLoading(true);
+    const services = Array.from({ length: context.numberOfPeople }, (_, index) =>
+      chosenMain.map(item => ({ personIndex: index + 1, courseId: item.course.courseId }))).flat();
+    const addOns = Array.from({ length: context.numberOfPeople }, (_, index) =>
+      chosenAddons.map(item => ({ personIndex: index + 1, courseId: item.course.courseId }))).flat();
+    api.bookings.quote({
+      phoneNumber: normalizedPhone,
+      shopId: context.shopId,
+      duration: context.duration,
+      numberOfPeople: context.numberOfPeople,
+      courseId: chosenMain[0].course.courseId,
+      services,
+      addOns,
+      selectedCourses: chosen.map(item => ({ courseId: item.course.courseId, duration: item.duration, price: item.price })),
+    })
+      .then((res: { data?: BookingQuote } | BookingQuote) => {
+        if (!active) return;
+        const data = (res as { data?: BookingQuote }).data || (res as BookingQuote);
+        setQuote(data);
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        const status = (cause as { status?: number } | null)?.status;
+        if (status === 401 || status === 403) {
+          clearCustomerBookingAccess();
+          setVerifiedPhone(null);
+          setQuote(null);
+        }
+      })
+      .finally(() => {
+        if (active) setQuoteLoading(false);
+      });
+    return () => { active = false; };
+  }, [isPhoneVerified, normalizedPhone, context, chosenMain.length, remaining, quoteCoursesKey]);
+
+  async function handleSendOtp() {
+    setPhoneTouched(true);
+    if (!phoneValid || otpLoading) return;
+    setOtpLoading(true);
+    setOtpError('');
+    setOtpNotice('');
+    try {
+      const response = await api.bookings.requestAccessCode(normalizedPhone);
+      setOtpSent(true);
+      setOtpCode('');
+      setOtpNotice(response.data?.delivery === 'terminal'
+        ? t('Verification code sent. Check the API terminal for the 6-digit code.')
+        : t('Verification code sent to your phone number.'));
+    } catch (cause: unknown) {
+      setOtpError(cause instanceof Error ? cause.message : t('Could not send verification code.'));
+    } finally {
+      setOtpLoading(false);
+    }
+  }
+
+  async function handleVerifyOtp() {
+    if (!phoneValid || !/^\d{6}$/.test(otpCode.trim()) || otpLoading) return;
+    setOtpLoading(true);
+    setOtpError('');
+    try {
+      const response = await api.bookings.verifyAccessCode(normalizedPhone, otpCode.trim());
+      saveCustomerBookingAccess(normalizedPhone, response.data.accessToken);
+      setVerifiedPhone(normalizedPhone);
+      setOtpSent(false);
+      setOtpCode('');
+      setOtpNotice('');
+    } catch (cause: unknown) {
+      setOtpError(cause instanceof Error ? cause.message : t('Invalid or expired verification code.'));
+    } finally {
+      setOtpLoading(false);
+    }
+  }
 
   function slotQuery(booking: BookingContext) {
     return {
@@ -466,6 +571,11 @@ function BookingFormContent({ context, onConfirmed, onRetarget, initialDraft, on
         const suggested = (cause as { details?: { suggestedSlots?: SuggestedSlot[] } } | null)?.details?.suggestedSlots;
         if (Array.isArray(suggested)) applySuggestions(suggested);
         else await refreshAlternatives();
+      } else if (code === 'UNAUTHORIZED' || code === 'FORBIDDEN' || (cause as { status?: number } | null)?.status === 401 || (cause as { status?: number } | null)?.status === 403) {
+        clearCustomerBookingAccess();
+        setVerifiedPhone(null);
+        setQuote(null);
+        setError(t('Please verify your phone number before confirming your booking.'));
       } else if (code === 'SHOP_CLOSED') {
         showBusy('This appointment time is no longer available. Choose another time below.');
         await refreshAlternatives();
@@ -705,10 +815,51 @@ function BookingFormContent({ context, onConfirmed, onRetarget, initialDraft, on
         <h2 id="customer-information" className="text-lg font-bold text-espresso">{t("Customer Information")}</h2>
         <div className="mt-4 space-y-4">
           <div><label htmlFor="booking-phone" className="block text-sm font-semibold text-espresso">{t("Phone Number")} <span className="text-bronze">*</span></label>
-            <input id="booking-phone" type="tel" autoComplete="tel" inputMode="tel" value={phone} onChange={event => setPhone(event.target.value)} onBlur={() => setPhoneTouched(true)}
-              aria-invalid={showPhoneError} aria-describedby="phone-help" placeholder="090 1234 567"
-              className={`mt-2 w-full rounded-lg border bg-white px-3 py-3 text-espresso sm:max-w-sm ${showPhoneError ? 'border-booked' : 'border-line'}`} />
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <input id="booking-phone" type="tel" autoComplete="tel" inputMode="tel" value={phone} onChange={event => { setPhone(event.target.value); setOtpSent(false); setOtpError(''); setOtpNotice(''); }} onBlur={() => setPhoneTouched(true)}
+                aria-invalid={showPhoneError} aria-describedby="phone-help" placeholder="090 1234 567"
+                className={`w-full rounded-lg border bg-white px-3 py-3 text-espresso sm:max-w-sm ${showPhoneError ? 'border-booked' : 'border-line'}`} />
+              {isPhoneVerified ? (
+                <span className="inline-flex items-center rounded-full bg-bronze-soft px-3 py-1 text-xs font-semibold text-bronze-deep">
+                  {t('Phone verified')}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleSendOtp}
+                  disabled={!phoneValid || otpLoading}
+                  className="rounded-lg border border-espresso px-4 py-3 text-sm font-semibold text-espresso transition-colors hover:bg-cream disabled:cursor-not-allowed disabled:border-line disabled:text-ink-soft"
+                >
+                  {otpLoading ? t('Sending...') : (otpSent ? t('Resend code') : t('Verify phone'))}
+                </button>
+              )}
+            </div>
             <p id="phone-help" className={`mt-1 text-xs ${showPhoneError ? 'text-booked-deep' : 'text-ink-soft'}`}>{showPhoneError && phoneError ? t(phoneError.key, phoneError.values) : t('Required for your booking confirmation.')}</p>
+            {otpNotice && !isPhoneVerified && <p className="mt-2 text-xs text-bronze-deep">{otpNotice}</p>}
+            {otpError && !isPhoneVerified && <p role="alert" className="mt-2 text-xs text-booked-deep">{otpError}</p>}
+            {otpSent && !isPhoneVerified && (
+              <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-cream p-3">
+                <label htmlFor="booking-otp-code" className="sr-only">{t('Verification code')}</label>
+                <input
+                  id="booking-otp-code"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={otpCode}
+                  onChange={event => setOtpCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder={t('6-digit code')}
+                  className="w-40 rounded-lg border border-line bg-white px-3 py-2 text-center font-mono tracking-widest text-espresso"
+                />
+                <button
+                  type="button"
+                  onClick={handleVerifyOtp}
+                  disabled={otpLoading || otpCode.trim().length !== 6}
+                  className="rounded-lg bg-espresso px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-espresso-2 disabled:cursor-not-allowed disabled:bg-line disabled:text-ink-soft"
+                >
+                  {otpLoading ? t('Verifying...') : t('Confirm code')}
+                </button>
+              </div>
+            )}
           </div>
           <div><label htmlFor="booking-notes" className="block text-sm font-semibold text-espresso">{t("Special Requests")} <span className="font-normal text-ink-soft">{t("(optional)")}</span></label>
             <textarea id="booking-notes" rows={3} value={notes} onChange={event => setNotes(event.target.value)} placeholder={t("Anything we should know?")}
@@ -723,10 +874,19 @@ function BookingFormContent({ context, onConfirmed, onRetarget, initialDraft, on
           </ul> : <p className="mt-3 text-sm text-ink-soft">{t("No courses selected yet.")}</p>}
           <dl className="mt-4 grid grid-cols-2 gap-3 text-sm text-espresso">
             <div><dt className="text-ink-soft">{t("Total duration")}</dt><dd className="font-semibold">{totalDuration} {t("min")}</dd></div>
-            <div><dt className="text-ink-soft">{t("Total price")}</dt><dd className="font-semibold">{formatPrice(totalPrice, locale)}</dd></div>
+            <div><dt className="text-ink-soft">{t("Original price")}</dt><dd className="font-semibold">{formatPrice(quote ? quote.originalAmount : totalPrice, locale)}</dd></div>
+            {quote && (
+              <>
+                <div><dt className="text-ink-soft">{t("Loyalty rank")}</dt><dd className="font-semibold">{quote.loyaltyRank}</dd></div>
+                <div><dt className="text-ink-soft">{t("Member discount")}</dt><dd className="font-semibold text-bronze-deep">{quote.discountPercent > 0 ? `${quote.discountPercent}% (-${formatPrice(quote.discountAmount, locale)})` : '0%'}</dd></div>
+                <div><dt className="text-ink-soft">{t("Final price")}</dt><dd className="font-bold text-espresso">{formatPrice(quote.finalAmount, locale)}</dd></div>
+              </>
+            )}
             <div><dt className="text-ink-soft">{t("Phone Number")}</dt><dd className="font-semibold">{phone.trim() || t('Not provided')}</dd></div>
             <div><dt className="text-ink-soft">{t("Special Requests")}</dt><dd className="font-semibold whitespace-pre-wrap">{notes.trim() || t('None')}</dd></div>
           </dl>
+          {quoteLoading && <p className="mt-2 text-xs text-ink-soft">{t('Calculating loyalty discount...')}</p>}
+          {!isPhoneVerified && phoneValid && <p className="mt-3 text-sm text-bronze-deep">{t('Verify your phone number to apply your loyalty discount and confirm booking.')}</p>}
           {!contextValid && <p role="alert" className="mt-4 text-sm text-booked-deep">{t("Booking details are incomplete. Please select a slot again.")}</p>}
           {contextValid && context?.selectedCourses !== undefined && !loading && (chosenMain.length === 0 || chosen.length !== context.selectedCourses.length || remaining !== 0) &&
             <p role="alert" className="mt-4 text-sm text-booked-deep">{t('A selected course or price is no longer available. Choose your services and time again.')} <a className="underline" href={`/dashboard?shopId=${context.shopId}`}>{t('Change services and time')}</a></p>}

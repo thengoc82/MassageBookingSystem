@@ -1,3 +1,4 @@
+from tests.conftest import customer_headers
 from datetime import datetime, timedelta
 
 from app.extensions import db
@@ -120,7 +121,7 @@ def test_discovered_main_and_addon_options_create_group_booking(client, sample_s
         'services': [{'personIndex': index, 'courseId': main.id} for index in (1, 2)],
         'addOns': [{'personIndex': index, 'courseId': addon.id} for index in (1, 2)],
         'selectedCourses': choices,
-    })
+    }, headers=customer_headers('0901234567'))
     assert response.status_code == 201
     booking = db.session.get(Booking, response.json['data']['bookingId'])
     assert [(item.person_index, item.course_id) for item in booking.services] == [(1, main.id), (2, main.id)]

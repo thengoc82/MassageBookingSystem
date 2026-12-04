@@ -1,3 +1,4 @@
+from tests.conftest import admin_headers, customer_headers
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -38,7 +39,7 @@ def booking_payload(sample_shop, sample_courses, sample_therapists):
     {'numberOfPeople': 2, 'therapistPreferenceType': 'gender', 'therapistPreferenceValue': 'Female'},
 ])
 def test_create_rejects_invalid_booking_data(client, booking_payload, changes):
-    response = client.post('/api/bookings', json={**booking_payload, **changes})
+    response = client.post('/api/bookings', json={**booking_payload, **changes}, headers=admin_headers())
     assert response.status_code == 400
     assert response.get_json()['error']['code'] == 'VALIDATION_ERROR'
     assert Booking.query.count() == 0
@@ -49,7 +50,7 @@ def test_create_rejects_elapsed_time_today(client, booking_payload, monkeypatch)
     fixed = datetime.fromisoformat(f'{day}T12:00:00').replace(tzinfo=ZoneInfo('Asia/Ho_Chi_Minh'))
     monkeypatch.setattr('app.services.booking_service.booking_now', lambda: fixed, raising=False)
 
-    response = client.post('/api/bookings', json={**booking_payload, 'startTime': '10:00'})
+    response = client.post('/api/bookings', json={**booking_payload, 'startTime': '10:00'}, headers=admin_headers())
 
     assert response.status_code == 400
     assert Booking.query.count() == 0
@@ -59,7 +60,7 @@ def test_create_rejects_elapsed_time_today(client, booking_payload, monkeypatch)
 def test_create_rejects_time_outside_shop_hours(client, booking_payload, start_time, duration):
     response = client.post('/api/bookings', json={
         **booking_payload, 'startTime': start_time, 'duration': duration,
-    })
+    }, headers=admin_headers())
     assert response.status_code == 422
     assert response.get_json()['error']['code'] == 'SHOP_CLOSED'
 
@@ -74,7 +75,7 @@ def test_create_rejects_therapists_outside_shift(client, booking_payload, sample
         preference = {**preference, 'therapistPreferenceValue': str(sample_therapists[0].id)}
     response = client.post('/api/bookings', json={
         **booking_payload, 'startTime': '08:00', **preference,
-    })
+    }, headers=admin_headers())
     assert response.status_code == 422
     assert response.get_json()['error']['code'] == 'SLOT_UNAVAILABLE'
     assert Booking.query.count() == 0
@@ -83,7 +84,7 @@ def test_create_rejects_therapists_outside_shift(client, booking_payload, sample
 def test_create_rejects_closed_shop(client, booking_payload, sample_shop):
     sample_shop.status = 'Closed'
     db.session.commit()
-    response = client.post('/api/bookings', json=booking_payload)
+    response = client.post('/api/bookings', json=booking_payload, headers=admin_headers())
     assert response.status_code == 422
     assert response.get_json()['error']['code'] == 'SHOP_CLOSED'
 
@@ -92,7 +93,7 @@ def test_create_rejects_addon_as_main_course(client, booking_payload, sample_cou
     response = client.post('/api/bookings', json={
         **booking_payload,
         'services': [{'personIndex': 1, 'courseId': sample_courses[2].id}],
-    })
+    }, headers=admin_headers())
     assert response.status_code == 400
     assert Booking.query.count() == 0
 
@@ -110,7 +111,7 @@ def test_create_rejects_course_from_another_shop(client, booking_payload, sample
     response = client.post('/api/bookings', json={
         **booking_payload,
         'services': [{'personIndex': 1, 'courseId': other_course.id}],
-    })
+    }, headers=admin_headers())
     assert response.status_code == 400
     assert Booking.query.count() == 0
 
@@ -119,7 +120,7 @@ def test_create_rejects_stale_catalog_price(client, booking_payload, sample_cour
     response = client.post('/api/bookings', json={
         **booking_payload,
         'selectedCourses': [{'courseId': sample_courses[0].id, 'duration': 60, 'price': 1}],
-    })
+    }, headers=admin_headers())
     assert response.status_code == 400
     assert Booking.query.count() == 0
 
@@ -133,7 +134,7 @@ def test_create_accepts_legacy_course_id_and_catalog_option(client, booking_payl
         **booking_payload,
         'courseId': sample_courses[0].id,
         'services': [],
-    })
+    }, headers=admin_headers())
     assert response.status_code == 201
     booking = db.session.get(Booking, response.get_json()['data']['bookingId'])
     assert [(service.person_index, service.course_id) for service in booking.services] == [
@@ -144,7 +145,7 @@ def test_create_accepts_legacy_course_id_and_catalog_option(client, booking_payl
 def test_create_rejects_inactive_course(client, booking_payload, sample_courses):
     sample_courses[0].status = 'inactive'
     db.session.commit()
-    response = client.post('/api/bookings', json=booking_payload)
+    response = client.post('/api/bookings', json=booking_payload, headers=admin_headers())
     assert response.status_code == 400
     assert Booking.query.count() == 0
 
@@ -170,7 +171,7 @@ def test_create_preserves_multi_main_and_addon_contract(client, booking_payload,
             {'courseId': sample_courses[1].id, 'duration': 30, 'price': 3000},
             {'courseId': addon.id, 'duration': 15, 'price': 1000},
         ],
-    })
+    }, headers=admin_headers())
     assert response.status_code == 201
     booking = db.session.get(Booking, response.get_json()['data']['bookingId'])
     assert len(booking.services) == 4
@@ -198,9 +199,9 @@ def test_create_validates_two_addons_for_each_guest_and_combined_duration(
                            + [{'courseId': addon.id, 'duration': addon.duration, 'price': addon.price}
                               for addon in addons],
     }
-    wrong = client.post('/api/bookings', json={**payload, 'duration': 90})
+    wrong = client.post('/api/bookings', json={**payload, 'duration': 90}, headers=admin_headers())
     assert wrong.status_code == 400
-    created = client.post('/api/bookings', json=payload)
+    created = client.post('/api/bookings', json=payload, headers=admin_headers())
     assert created.status_code == 201, created.get_json()
     booking = db.session.get(Booking, created.get_json()['data']['bookingId'])
     assert len(booking.services) == 2
