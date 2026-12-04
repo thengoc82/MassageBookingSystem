@@ -196,6 +196,9 @@ VI_REPLIES = {
     "I couldn't find a matching booking for this verified phone. Check the booking code.": "Không tìm thấy lịch hẹn phù hợp với số điện thoại đã xác minh. Vui lòng kiểm tra mã đặt lịch.",
     "That verification code was invalid or expired. Please ask me to check the booking again.": "Mã xác minh không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu tôi tra cứu lại lịch hẹn.",
     "That verification code was invalid or expired. Please enter a valid 6-digit code.": "Mã xác minh không hợp lệ hoặc đã hết hạn. Vui lòng nhập mã 6 chữ số hợp lệ.",
+    "Please enter the 6-digit verification code sent to your phone.": "Vui lòng nhập mã xác minh 6 chữ số đã gửi đến số điện thoại của bạn.",
+    "Phone number verified successfully. ": "Xác minh số điện thoại thành công. ",
+    "The previous confirmation expired. I rechecked the time. ": "Xác nhận trước đã hết hạn. Tôi đã kiểm tra lại giờ hẹn. ",
     "Could not send verification code right now. Please try again shortly.": "Hiện chưa gửi được mã xác minh. Vui lòng thử lại sau ít phút.",
     "I couldn't verify that live shop information right now. Please try again shortly.": "Hiện chưa xác minh được thông tin chi nhánh. Vui lòng thử lại sau ít phút.",
     "I don't have a knowledge base configured, so I can't answer that yet.": "Tôi chưa có dữ liệu để trả lời câu hỏi này.",
@@ -417,8 +420,9 @@ def localize_reply(message: str, locale: str) -> str:
     )
     if otp_sent:
         return f"Tôi đã gửi mã xác minh 6 chữ số đến số {otp_sent.group(1)}. Vui lòng nhập mã để xác minh số điện thoại và tiếp tục đặt lịch."
-    if message.startswith("Please confirm booking: "):
-        result = message.replace("Please confirm booking: ", "Vui lòng xác nhận lịch hẹn: ", 1)
+    if "Please confirm booking: " in message:
+        prefix, body = message.split("Please confirm booking: ", 1)
+        result = "Vui lòng xác nhận lịch hẹn: " + body
         for source, target in (
             (" at ", " tại "), (" on ", " ngày "), (" for ", " cho "),
             (" people, ", " người, "), (" minutes, ", " phút, "),
@@ -428,7 +432,13 @@ def localize_reply(message: str, locale: str) -> str:
             ("staff member ", "nhân viên "), ("phone ", "số điện thoại "), (" min", " phút"),
         ):
             result = result.replace(source, target)
-        return result.replace("Shall I book it?", "Tôi xác nhận đặt lịch nhé?")
+        result = result.replace("Shall I book it?", "Tôi xác nhận đặt lịch nhé?")
+        for en_p, vi_p in (
+            ("Phone number verified successfully. ", "Xác minh số điện thoại thành công. "),
+            ("The previous confirmation expired. I rechecked the time. ", "Xác nhận trước đã hết hạn. Tôi đã kiểm tra lại giờ hẹn. "),
+        ):
+            prefix = prefix.replace(en_p, vi_p)
+        return prefix + result
     slot_absent = re.fullmatch(r"No slots are available on (\d{4}-\d{2}-\d{2}) for (\d+) people\. Please choose another date\.", message)
     if slot_absent:
         day, people = slot_absent.groups()

@@ -1,7 +1,7 @@
 'use client';
 import { useLocale } from "@/contexts/LocaleContext";
 
-import { BedDouble, CalendarDays, Columns3, Store, UsersRound, Tags, Clock, UserRound, Ticket, ArrowLeftRight } from 'lucide-react';
+import { BedDouble, CalendarDays, Columns3, Store, UsersRound, Tags, Clock, UserRound, Ticket } from 'lucide-react';
 import SidebarNav from './SidebarNav';
 
 const links = [
@@ -12,7 +12,6 @@ const links = [
   { href: '/admin/beds', label: 'Beds', icon: BedDouble },
   { href: '/admin/courses', label: 'Courses', icon: Tags },
   { href: '/admin/schedules', label: 'Therapist schedules', icon: Clock },
-  { href: '/admin/transfers', label: 'Staff transfers', icon: ArrowLeftRight },
   { href: '/admin/packages', label: 'Packages', icon: Ticket },
   { href: '/admin/profiles', label: 'Linked phones', icon: UsersRound },
   { href: '/admin/customers', label: 'Customers', icon: UserRound },

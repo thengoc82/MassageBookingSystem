@@ -986,6 +986,12 @@ class ChatEndpoint:
                 lookup_reply = bool(state.lookup_awaiting_phone and re.search(r"(?<!\d)\d{9,11}(?!\d)", message))
                 if state.lookup_pending_phone and re.fullmatch(r"\s*\d{6}\s*", message):
                     response = await self._verify_lookup_code(message.strip(), state, conversation, metrics)
+                elif (
+                    state.awaiting_booking_verification
+                    and state.lookup_pending_phone
+                    and re.fullmatch(r"\s*(?:resend(?:\s+(?:code|otp))?|gui\s+lai\s+ma)\s*", unaccent(message))
+                ):
+                    response = await self._send_booking_otp_challenge(state.lookup_pending_phone, state, conversation)
                 elif (isinstance(request.choice, BranchChoice)
                       and info_ctx.pending_slot == "shop" and info_ctx.pending_intent is not None):
                     assert self._tool_registry is not None
@@ -2810,9 +2816,14 @@ class ChatEndpoint:
             return None
         phone = BOOKING_PHONE_RE.search(message)
         if not phone:
-            msg = "Please provide a booking phone number, for example 0901234567."
+            if state.awaiting_booking_verification and state.lookup_pending_phone:
+                msg = "Please enter the 6-digit verification code sent to your phone."
+            else:
+                msg = "Please provide a booking phone number, for example 0901234567."
             conversation.add_message("assistant", msg)
             return IntentResponse(False, msg, state, conversation)
+        state.awaiting_booking_verification = False
+        state.lookup_pending_phone = None
         state.booking_context.phone_number = phone.group(0)
         return await self._prepare_booking_confirmation(state, conversation)
 
@@ -3146,6 +3157,13 @@ class ChatEndpoint:
                 )
                 conversation.add_message("assistant", msg)
                 return IntentResponse(False, msg, state, conversation)
+            if error.code in {ChatbotErrorCode.UNAUTHORIZED, ChatbotErrorCode.FORBIDDEN} and self._http_client is not None:
+                state.pending_action = None
+                state.set_write_status("rejected")
+                state.lookup_access_token = None
+                state.lookup_access_phone = None
+                state.lookup_access_verified_at = None
+                return await self._send_booking_otp_challenge(ctx.phone_number, state, conversation)
             state.pending_action = None
             state.set_write_status("rejected")
             state.slot_confirmed = False
@@ -4110,7 +4128,11 @@ class ChatEndpoint:
         state.lookup_pending_phone = None
         if state.awaiting_booking_verification:
             state.awaiting_booking_verification = False
-            return await self._prepare_booking_confirmation(state, conversation)
+            resumed = await self._prepare_booking_confirmation(state, conversation)
+            if resumed.success and resumed.state.phase == ConversationPhase.CONFIRMING_ACTION:
+                resumed.message = "Phone number verified successfully. " + resumed.message
+                resumed.conversation.history[-1][1] = resumed.message
+            return resumed
         return await self._run_lookup_booking(phone, state, conversation, metrics)
 
     async def _run_live_shop_information(

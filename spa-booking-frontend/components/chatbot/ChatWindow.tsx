@@ -30,6 +30,7 @@ const bookingToday = () => {
  */
 export default function ChatWindow({ onClose }: Props) {
   const { t, locale } = useLocale();
+  const [otpInput, setOtpInput] = useState("");
   const { user } = useAuth();
   const {
     messages,
@@ -146,6 +147,7 @@ export default function ChatWindow({ onClose }: Props) {
     bookingProgress?.stage === "time" ? t("Choose a time") :
     bookingProgress?.stage === "therapist" ? t("Choose a therapist") :
     bookingProgress?.stage === "contact" ? t("Enter your phone number") :
+    bookingProgress?.stage === "verification" ? t("Enter verification code") :
     bookingProgress?.stage === "confirmation" ? t("Review your booking") :
     t("Check booking status");
 
@@ -445,6 +447,45 @@ export default function ChatWindow({ onClose }: Props) {
             >
               <Loader2 className="inline animate-spin" size={16} aria-hidden="true" />
               <span className="ml-2">{t("Typing…")}</span>
+            </div>
+          </div>
+        )}
+
+        {bookingProgress?.active && bookingProgress.stage === "verification" && (
+          <div ref={setActiveAction} className="rounded-xl border border-bronze/40 bg-white p-3 text-sm text-espresso">
+            <p className="text-xs font-semibold text-espresso">{t("Verification code")}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                aria-label={t("Verification code")}
+                placeholder={t("6-digit code")}
+                value={otpInput}
+                onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                disabled={isLoading}
+                className="w-32 rounded-lg border border-line bg-cream px-3 py-2 text-center font-mono text-sm tracking-widest text-espresso"
+              />
+              <button
+                type="button"
+                disabled={isLoading || otpInput.length !== 6}
+                onClick={() => {
+                  const code = otpInput;
+                  setOtpInput("");
+                  sendMessage(code);
+                }}
+                className="inline-flex min-h-9 items-center rounded-lg bg-espresso px-3 py-1.5 text-xs font-semibold text-white hover:bg-espresso-2 disabled:cursor-not-allowed disabled:bg-line disabled:text-ink-soft"
+              >
+                {t("Confirm code")}
+              </button>
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={() => sendMessage(locale === "vi" ? "gửi lại mã" : "resend code")}
+                className="inline-flex min-h-9 items-center rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-espresso hover:bg-cream disabled:opacity-50"
+              >
+                {t("Resend code")}
+              </button>
             </div>
           </div>
         )}

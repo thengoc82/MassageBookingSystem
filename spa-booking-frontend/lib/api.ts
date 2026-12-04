@@ -309,13 +309,6 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(idempotencyKey ? { idempotencyKey } : {}),
     }),
-    suggestStaffTransfers: (shopId: number, params: Record<string, string>) =>
-      authFetch(`${API_BASE_URL}/admin/shops/${shopId}/staff-transfer-suggestions?${new URLSearchParams(params).toString()}`),
-    getStaffTransfers: (status?: string) => authFetch(`${API_BASE_URL}/admin/staff-transfers${status ? `?status=${status}` : ''}`),
-    requestStaffTransfer: (data: Record<string, unknown>) => authFetch(`${API_BASE_URL}/admin/staff-transfers`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
-    decideStaffTransfer: (id: number, action: 'approve' | 'reject' | 'cancel') =>
-      authFetch(`${API_BASE_URL}/admin/staff-transfers/${id}/${action}`, { method: 'PATCH' }),
     getPackages: (status?: string) => authFetch(`${API_BASE_URL}/admin/packages${status ? `?status=${status}` : ''}`),
     getPackage: (id: number) => authFetch(`${API_BASE_URL}/admin/packages/${id}`),
     updatePackage: (id: number, data: Record<string, unknown>) => authFetch(`${API_BASE_URL}/admin/packages/${id}`, {

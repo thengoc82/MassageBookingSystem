@@ -164,8 +164,8 @@ class HTTPClient:
     async def get(self, path: str, params: dict[str, Any] | None = None, headers: dict[str, str] | None = None) -> dict[str, Any]:
         return await self._request_with_retry("GET", path, params=params, headers=headers)
 
-    async def post(self, path: str, json: dict[str, Any]) -> dict[str, Any]:
-        return await self._request_with_retry("POST", path, json=json)
+    async def post(self, path: str, json: dict[str, Any], headers: dict[str, str] | None = None) -> dict[str, Any]:
+        return await self._request_with_retry("POST", path, json=json, headers=headers)
 
     async def patch(self, path: str, json: dict[str, Any], headers: dict[str, str] | None = None) -> dict[str, Any]:
         return await self._request_with_retry("PATCH", path, json=json, headers=headers)
