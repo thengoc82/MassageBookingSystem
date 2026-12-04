@@ -866,8 +866,106 @@ GET    /api/admin/shops/{shop_id}/available-slots
 
 ### Therapist
 ```
+GET    /api/therapists/me/profile
+PATCH  /api/therapists/me/profile
 GET    /api/therapists/me/schedule
 GET    /api/therapists/bookings
 PATCH  /api/therapists/bookings/{booking_id}/checkin
 PATCH  /api/therapists/bookings/{booking_id}/checkout
 ```
+
+---
+
+## Extended Modules (Beds, Payments, Loyalty, Packages, Profiles)
+
+The following routes are registered in `spa-booking-api` alongside the core booking endpoints above:
+
+### Public Discovery, Quotes & Profiles
+```
+GET    /api/shops/{shop_id}/therapists
+GET    /api/shops/{shop_id}/bed-availability
+GET    /api/shops/{shop_id}/suggest-slots
+GET    /api/therapists/{therapist_id}
+POST   /api/bookings/quote
+GET    /api/bookings/{booking_id}/available-slots
+GET    /api/loyalty
+GET    /api/profile
+POST   /api/profile/links
+```
+
+### Booking Lifecycle & Payments
+```
+PATCH  /api/bookings/{booking_id}/start-service
+PATCH  /api/bookings/{booking_id}/no-show
+GET    /api/bookings/{booking_id}/bill
+GET    /api/bookings/{booking_id}/payment-quote
+GET    /api/bookings/{booking_id}/payment
+POST   /api/bookings/{booking_id}/payments
+POST   /api/bookings/{booking_id}/payment/attempts
+POST   /api/bookings/{booking_id}/payment/simulate   # Local testing/demo only
+POST   /api/payments/sepay                           # Real SePay webhook (requires SEPAY_API_KEY)
+POST   /api/payments/webhook                         # Simulated webhook (requires PAYMENT_WEBHOOK_SECRET)
+```
+
+### Membership Packages (Customer)
+```
+GET    /api/packages/plans
+GET    /api/packages/plans/{plan_id}/preview
+GET    /api/packages
+POST   /api/packages
+GET    /api/packages/{package_id}
+POST   /api/packages/{package_id}/cancel
+POST   /api/packages/{package_id}/hold
+POST   /api/packages/{package_id}/makeup
+POST   /api/packages/{package_id}/sync
+POST   /api/packages/{package_id}/tickets
+POST   /api/packages/{package_id}/transfer
+GET    /api/packages/{package_id}/payment
+POST   /api/packages/{package_id}/payment/attempts
+POST   /api/packages/{package_id}/payment/simulate   # Local testing/demo only
+```
+
+### Admin Extended Routes (Admin JWT)
+```
+# Beds
+GET    /api/admin/shops/{shop_id}/beds
+POST   /api/admin/shops/{shop_id}/beds
+PATCH  /api/admin/beds/{bed_id}
+DELETE /api/admin/beds/{bed_id}
+
+# Therapists & Qualifications
+PATCH  /api/admin/therapists/{therapist_id}
+PUT    /api/admin/shops/{shop_id}/therapists/{therapist_id}/qualifications
+
+# Booking Transitions & Cash Collection
+PATCH  /api/admin/bookings/{booking_id}/start-service
+PATCH  /api/admin/bookings/{booking_id}/no-show
+POST   /api/admin/bookings/{booking_id}/collect-cash
+
+# Payments & Bank Reconciliation
+GET    /api/admin/bank-transactions
+GET    /api/admin/payments/analytics
+PATCH  /api/admin/payments/{payment_id}/confirm
+
+# Customers, Loyalty & Profile Links
+GET    /api/admin/customers/{customer_id}/loyalty
+GET    /api/admin/profile
+DELETE /api/admin/profile/links
+
+# Package Plans & Purchased Packages
+GET    /api/admin/package-plans
+POST   /api/admin/package-plans
+PATCH  /api/admin/package-plans/{plan_id}
+GET    /api/admin/package-plans/{plan_id}/purchases
+GET    /api/admin/packages
+GET    /api/admin/packages/{package_id}
+PATCH  /api/admin/packages/{package_id}
+PATCH  /api/admin/packages/{package_id}/confirm
+```
+
+### Voice Blueprint Scaffold (Not Implemented)
+```
+POST   /api/voice/incoming-call
+POST   /api/voice/gather
+```
+*(Registered under `app/blueprints/voice_booking/` as a placeholder scaffold; not part of the active booking flow.)*

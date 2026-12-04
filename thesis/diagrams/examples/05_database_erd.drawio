@@ -1,0 +1,180 @@
+<mxfile host="Electron" agent="Antigravity" version="24.7.17">
+  <diagram id="erd" name="Database ERD">
+    <mxGraphModel adaptiveColors="auto">
+  <root>
+    <mxCell id="0"/>
+    <mxCell id="1" parent="0"/>
+    <mxCell id="title" value="AI Massage Booking System — Database ERD (Crow&apos;s Foot)" style="text;html=1;align=center;verticalAlign=middle;fontSize=20;fontStyle=1;fontColor=#1B1F24;" vertex="1" parent="1">
+      <mxGeometry x="150" y="10" width="660" height="36" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="t_cust" value="customers" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontalStack=0;resizeParent=1;resizeParentMax=0;horizontal=1;startSize=26;collapsible=0;html=1;fillColor=#EEF4FF;strokeColor=#9DB8F2;fontColor=#1B1F24;fontSize=14;" vertex="1" parent="1">
+      <mxGeometry x="40" y="60" width="210" height="156" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_cust_id" value="PK  id : integer" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontStyle=1;fontColor=#1B1F24;" vertex="1" parent="t_cust">
+      <mxGeometry y="26" width="210" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_cust_name" value="    member_rank : varchar(20)" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_cust">
+      <mxGeometry y="52" width="210" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_cust_phone" value="UK  phone_number : varchar(20)" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_cust">
+      <mxGeometry y="78" width="210" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_cust_email" value="    visit_count : integer" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_cust">
+      <mxGeometry y="104" width="210" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_cust_block" value="    is_blocked : boolean" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_cust">
+      <mxGeometry y="130" width="210" height="26" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="t_branch" value="shops" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontalStack=0;resizeParent=1;resizeParentMax=0;horizontal=1;startSize=26;collapsible=0;html=1;fillColor=#EEF4FF;strokeColor=#9DB8F2;fontColor=#1B1F24;fontSize=14;" vertex="1" parent="1">
+      <mxGeometry x="40" y="270" width="210" height="156" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_shop_id" value="PK  id : integer" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontStyle=1;fontColor=#1B1F24;" vertex="1" parent="t_branch">
+      <mxGeometry y="26" width="210" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_branch_name" value="    name : varchar(100)" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_branch">
+      <mxGeometry y="52" width="210" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_branch_addr" value="    address : text" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_branch">
+      <mxGeometry y="78" width="210" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_branch_open" value="    open_time : time" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_branch">
+      <mxGeometry y="104" width="210" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_branch_close" value="    close_time : time" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_branch">
+      <mxGeometry y="130" width="210" height="26" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="t_svc" value="courses" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontalStack=0;resizeParent=1;resizeParentMax=0;horizontal=1;startSize=26;collapsible=0;html=1;fillColor=#EEF4FF;strokeColor=#9DB8F2;fontColor=#1B1F24;fontSize=14;" vertex="1" parent="1">
+      <mxGeometry x="40" y="480" width="210" height="156" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_svc_id" value="PK  id : integer" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontStyle=1;fontColor=#1B1F24;" vertex="1" parent="t_svc">
+      <mxGeometry y="26" width="210" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_svc_name" value="    name : varchar(100)" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_svc">
+      <mxGeometry y="52" width="210" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_svc_dur" value="    duration_min : integer" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_svc">
+      <mxGeometry y="78" width="210" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_svc_price" value="    price : numeric(10,2)" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_svc">
+      <mxGeometry y="104" width="210" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_svc_act" value="    is_active : boolean" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_svc">
+      <mxGeometry y="130" width="210" height="26" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="t_book" value="bookings" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontalStack=0;resizeParent=1;resizeParentMax=0;horizontal=1;startSize=26;collapsible=0;html=1;fillColor=#E7F6EC;strokeColor=#8BCB9F;fontColor=#1B1F24;fontSize=14;" vertex="1" parent="1">
+      <mxGeometry x="380" y="100" width="220" height="234" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_book_id" value="PK  id : integer" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontStyle=1;fontColor=#1B1F24;" vertex="1" parent="t_book">
+      <mxGeometry y="26" width="220" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_book_cust" value="FK  customer_id : integer" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_book">
+      <mxGeometry y="52" width="220" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_book_branch" value="FK  shop_id : integer" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_book">
+      <mxGeometry y="78" width="220" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_book_svc" value="FK  course_id : integer" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_book">
+      <mxGeometry y="104" width="220" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_book_code" value="UK  booking_code : varchar(20)" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_book">
+      <mxGeometry y="130" width="220" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_book_start" value="    start_time : timestamp" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_book">
+      <mxGeometry y="156" width="220" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_book_end" value="    end_time : timestamp" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_book">
+      <mxGeometry y="182" width="220" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_book_status" value="    status : varchar(30)" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_book">
+      <mxGeometry y="208" width="220" height="26" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="t_ther" value="therapists" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontalStack=0;resizeParent=1;resizeParentMax=0;horizontal=1;startSize=26;collapsible=0;html=1;fillColor=#FFF6E0;strokeColor=#E8C36A;fontColor=#1B1F24;fontSize=14;" vertex="1" parent="1">
+      <mxGeometry x="380" y="450" width="220" height="156" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_ther_id" value="PK  id : integer" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontStyle=1;fontColor=#1B1F24;" vertex="1" parent="t_ther">
+      <mxGeometry y="26" width="220" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_ther_branch" value="FK  shop_id : integer" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_ther">
+      <mxGeometry y="52" width="220" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_ther_name" value="    member_rank : varchar(20)" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_ther">
+      <mxGeometry y="78" width="220" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_ther_spec" value="    specialty : varchar(100)" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_ther">
+      <mxGeometry y="104" width="220" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_ther_status" value="    status : varchar(20)" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_ther">
+      <mxGeometry y="130" width="220" height="26" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="t_pay" value="payments" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontalStack=0;resizeParent=1;resizeParentMax=0;horizontal=1;startSize=26;collapsible=0;html=1;fillColor=#F3EEFF;strokeColor=#B9A6F0;fontColor=#1B1F24;fontSize=14;" vertex="1" parent="1">
+      <mxGeometry x="720" y="60" width="220" height="182" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_pay_id" value="PK  id : integer" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontStyle=1;fontColor=#1B1F24;" vertex="1" parent="t_pay">
+      <mxGeometry y="26" width="220" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_pay_book" value="FK,UK  booking_id : integer" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_pay">
+      <mxGeometry y="52" width="220" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_pay_amt" value="    amount : numeric(10,2)" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_pay">
+      <mxGeometry y="78" width="220" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_pay_method" value="    method : varchar(30)" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_pay">
+      <mxGeometry y="104" width="220" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_pay_status" value="    status : varchar(20)" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_pay">
+      <mxGeometry y="130" width="220" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_pay_at" value="    paid_at : timestamp" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_pay">
+      <mxGeometry y="156" width="220" height="26" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="t_bt" value="booking_therapists" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontalStack=0;resizeParent=1;resizeParentMax=0;horizontal=1;startSize=26;collapsible=0;html=1;fillColor=#FFF6E0;strokeColor=#E8C36A;fontColor=#1B1F24;fontSize=14;" vertex="1" parent="1">
+      <mxGeometry x="720" y="330" width="220" height="156" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_bt_id" value="PK  id : integer" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontStyle=1;fontColor=#1B1F24;" vertex="1" parent="t_bt">
+      <mxGeometry y="26" width="220" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_bt_book" value="FK  booking_id : integer" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_bt">
+      <mxGeometry y="52" width="220" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_bt_ther" value="FK  therapist_id : integer" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_bt">
+      <mxGeometry y="78" width="220" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_bt_role" value="    role : varchar(30)" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_bt">
+      <mxGeometry y="104" width="220" height="26" as="geometry"/>
+    </mxCell>
+    <mxCell id="t_bt_at" value="    assigned_at : timestamp" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=middle;spacingLeft=6;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="t_bt">
+      <mxGeometry y="130" width="220" height="26" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="er_cb" value="" style="edgeStyle=entityRelationEdgeStyle;html=1;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToMany;endFill=0;strokeColor=#5A626E;strokeWidth=1.5;labelBackgroundColor=default;defaultLabelBackgroundColor=page;" edge="1" source="t_cust_id" target="t_book_cust" parent="1">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="er_bb" value="" style="edgeStyle=entityRelationEdgeStyle;html=1;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToMany;endFill=0;strokeColor=#5A626E;strokeWidth=1.5;labelBackgroundColor=default;defaultLabelBackgroundColor=page;" edge="1" source="t_shop_id" target="t_book_branch" parent="1">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="er_sb" value="" style="edgeStyle=entityRelationEdgeStyle;html=1;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToMany;endFill=0;strokeColor=#5A626E;strokeWidth=1.5;labelBackgroundColor=default;defaultLabelBackgroundColor=page;" edge="1" source="t_svc_id" target="t_book_svc" parent="1">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="er_bp" value="" style="edgeStyle=entityRelationEdgeStyle;html=1;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToOne;endFill=0;strokeColor=#5A626E;strokeWidth=1.5;labelBackgroundColor=default;defaultLabelBackgroundColor=page;" edge="1" source="t_book_id" target="t_pay_book" parent="1">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="er_bbt" value="" style="edgeStyle=entityRelationEdgeStyle;html=1;startArrow=ERmandOne;startFill=0;endArrow=ERoneToMany;endFill=0;strokeColor=#5A626E;strokeWidth=1.5;labelBackgroundColor=default;defaultLabelBackgroundColor=page;" edge="1" source="t_book_id" target="t_bt_book" parent="1">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="er_tbt" value="" style="edgeStyle=entityRelationEdgeStyle;html=1;startArrow=ERmandOne;startFill=0;endArrow=ERzeroToMany;endFill=0;strokeColor=#5A626E;strokeWidth=1.5;labelBackgroundColor=default;defaultLabelBackgroundColor=page;" edge="1" source="t_ther_id" target="t_bt_ther" parent="1">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="er_bth" value="" style="edgeStyle=entityRelationEdgeStyle;html=1;startArrow=ERmandOne;startFill=0;endArrow=ERoneToMany;endFill=0;strokeColor=#5A626E;strokeWidth=1.5;labelBackgroundColor=default;defaultLabelBackgroundColor=page;" edge="1" source="t_shop_id" target="t_ther_branch" parent="1">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+  </root>
+</mxGraphModel>
+  </diagram>
+</mxfile>

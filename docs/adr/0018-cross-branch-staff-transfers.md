@@ -1,5 +1,7 @@
 # Cross-branch staff transfers
 
+> **Status: Removed / Superseded.** The `transfer_service.py` module, `/api/admin/staff-transfers` endpoints, and `/admin/transfers` UI have been removed from the active implementation. Only the `StaffTransfer` model (`staff_transfers` table) remains in the database migrations.
+
 ## Context
 
 A branch can have free beds but no free therapist while another branch has idle staff. Therapists belong to one branch, and availability was computed per branch only.
