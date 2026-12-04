@@ -209,26 +209,35 @@ def _is_booking_intent(message: str) -> bool:
 
 
 def _is_price_question(message: str) -> bool:
-    lower = message.casefold()
-    if re.search(r"\b(?:cancel|cancellation|refund)\b", lower):
+    plain = unaccent(message)
+    if re.search(r"\b(?:cancel|cancellation|refund|huy|hoan tien)\b", plain):
         return False
-    return bool(re.search(r"\b(?:price|prices|cost|costs|rate|rates)\b|\bhow much\b", lower))
+    return bool(re.search(
+        r"\b(?:price|prices|cost|costs|rate|rates)\b|\bhow much\b"
+        r"|\b(?:gia bao nhieu|bao nhieu tien|bang gia|chi phi|gia ca)\b",
+        plain,
+    ))
 
 
 def _is_hours_question(message: str) -> bool:
-    lower = message.casefold()
+    plain = unaccent(message)
     return bool(re.search(
         r"\b(?:opening hours|business hours|shop hours|opening time|closing time)\b"
-        r"|\b(?:what time|when|how late|how early)\b.{0,50}\b(?:open|close)\b", lower
+        r"|\b(?:what time|when|how late|how early)\b.{0,50}\b(?:open|close)\b"
+        r"|\b(?:gio mo cua|gio dong cua|may gio mo|may gio dong|mo cua luc nao|dong cua luc nao)\b",
+        plain,
     ))
 
 
 def _is_catalog_question(message: str) -> bool:
-    lower = message.casefold()
+    plain = unaccent(message)
     return bool(re.search(
         r"\b(?:do you offer|which|what)\b.{0,50}\b(?:services|courses|massages)\b"
         r"|\b(?:services|courses|massage)\s+(?:available|options|offered)\b"
-        r"|\bdo you offer\b.{0,50}\bmassage\b", lower
+        r"|\bdo you offer\b.{0,50}\bmassage\b"
+        r"|\b(?:ben minh co|co dich vu|dich vu nao|nhung dich vu)\b"
+        r"|\bco\s+massage\b.{0,30}\bkhong\b",
+        plain,
     ))
 
 
@@ -246,9 +255,12 @@ def _contains_live_booking_claim(message: str) -> bool:
 
 
 def _is_health_question(message: str) -> bool:
+    plain = unaccent(message)
     return bool(re.search(
         r"\b(?:cure|treat|treatment|medical|health|pregnant|pregnancy|injury|"
-        r"contraindication|pain|arthritis|disease)\b", message.casefold()
+        r"contraindication|pain|arthritis|disease|"
+        r"chua benh|dieu tri|benh ly|mang thai|ba bau|chong chi dinh|dau nhuc)\b",
+        plain,
     ))
 
 
@@ -954,7 +966,7 @@ class ChatEndpoint:
                     response.state, response.message, response.data, response.success)
             else:
                 classified = self._classify_intent(message)
-                info_intent = classify_information(message, state)
+                info_intent = classify_information(message, state) or classify_information(user_text, state)
                 info_ctx = state.information_context
                 if (classified.intent == IntentType.BOOK_MASSAGE
                         or (info_intent and info_ctx.pending_intent and info_intent != info_ctx.pending_intent)):
@@ -1002,6 +1014,7 @@ class ChatEndpoint:
                     conversation.add_message("assistant", msg)
                     response = IntentResponse(inquiry.success, msg, state, conversation, data=inquiry.data)
                 elif (classified.intent in {IntentType.CANCEL_BOOKING, IntentType.MODIFY_BOOKING}
+                      and not informational
                       and not (state.management_action == "modify"
                                and classified.intent == IntentType.MODIFY_BOOKING)
                       and state.phase != ConversationPhase.CONFIRMING_ACTION
@@ -4212,17 +4225,32 @@ class ChatEndpoint:
         assert self._tool_registry is not None
         if _is_price_question(message) or _is_hours_question(message) or _is_catalog_question(message):
             return await self._run_live_shop_information(message, state, conversation, metrics)
-        topic_terms = re.findall(r"\b(?:cancel(?:lation)?|refund|payment|late arrival|walk.in|prepar(?:ation|e)|"
-                                 r"thanh toan|den muon|di tre|chuan bi|chinh sach)\b", unaccent(message))
+        plain_msg = unaccent(message)
+        is_vi = detect_language(message) == "vi"
+        topic_terms = re.findall(
+            r"\b(?:cancel(?:lation)?|refund|payment|late arrival|walk.in|prepar(?:ation|e)|"
+            r"package|weekly|daily|loyalty|points?|tier|rank|otp|verif(?:y|ication)|"
+            r"therapist|group|couple|private room|"
+            r"thanh toan|den muon|di tre|chuan bi|chinh sach|huy lich|hoan tien|"
+            r"goi|hang tuan|hang ngay|diem thuong|hang thanh vien|xac thuc|"
+            r"nhan vien|ky thuat vien|nhom|cap doi|phong rieng)\b",
+            plain_msg,
+        )
         if topic_terms:
-            state.information_context.faq_topic = " ".join(topic_terms[:2])
+            state.information_context.faq_topic = " ".join(dict.fromkeys(topic_terms[:3]))
         query = message
-        if not topic_terms and state.information_context.faq_topic and re.search(
-            r"\b(?:that|it|this|there|con.*thi sao)\b", unaccent(message)
-        ):
-            query = state.information_context.faq_topic
+        is_followup = bool(re.search(
+            r"\b(?:that|it|this|there|con.*thi sao|the con|vay con|goi do|dich vu do)\b",
+            plain_msg,
+        )) or (len(plain_msg.split()) <= 5 and not topic_terms)
+        if not topic_terms and state.information_context.faq_topic and is_followup:
+            query = f"{state.information_context.faq_topic} {message}".strip()
         if not self._tool_registry.has("faqSearch"):
-            msg = "I don't have a knowledge base configured, so I can't answer that yet."
+            msg = (
+                "Hệ thống chưa cấu hình cơ sở tri thức nên tôi chưa thể trả lời câu hỏi này."
+                if is_vi
+                else "I don't have a knowledge base configured, so I can't answer that yet."
+            )
             msg += self._booking_resume_prompt(state)
             conversation.add_message("assistant", msg)
             return IntentResponse(True, msg, state, conversation)
@@ -4235,7 +4263,11 @@ class ChatEndpoint:
             ))
         except Exception:
             self._logger.exception("Knowledge search failed")
-            msg = "I couldn't search our knowledge base right now. Please try again shortly."
+            msg = (
+                "Hiện tại không thể tra cứu cơ sở tri thức. Vui lòng thử lại sau ít phút."
+                if is_vi
+                else "I couldn't search our knowledge base right now. Please try again shortly."
+            )
             msg += self._booking_resume_prompt(state)
             conversation.add_message("assistant", msg)
             return IntentResponse(True, msg, state, conversation)
@@ -4244,11 +4276,19 @@ class ChatEndpoint:
         if not evidence_items:
             if _is_health_question(message):
                 msg = (
-                    "I can't verify treatment effects or personal medical suitability "
+                    "Tôi không thể xác nhận hiệu quả điều trị hoặc mức độ phù hợp y tế cá nhân từ tài liệu hướng dẫn. "
+                    "Vui lòng tham khảo ý kiến bác sĩ hoặc chuyên gia y tế."
+                    if is_vi
+                    else "I can't verify treatment effects or personal medical suitability "
                     "from our knowledge base. Please consult a qualified clinician."
                 )
             else:
-                msg = "I couldn't find a reliable answer in our knowledge base. Please ask the shop directly."
+                msg = (
+                    "Tôi chưa tìm thấy thông tin xác thực cho câu hỏi này trong tài liệu hướng dẫn. "
+                    "Bạn vui lòng hỏi trực tiếp chi nhánh để được hỗ trợ chính xác."
+                    if is_vi
+                    else "I couldn't find a reliable answer in our knowledge base. Please ask the shop directly."
+                )
         else:
             sources = "; ".join(dict.fromkeys(
                 f"{item.citation.document_title} — {item.citation.heading}"
@@ -4257,23 +4297,39 @@ class ChatEndpoint:
             ))
             fallback = evidence_items[0].content.split("\n\n", 1)[-1].strip()
             unsupported_policy = bool(re.search(
-                r"\b(?:not (?:been )?published|not documented|not available in this knowledge base)\b",
-                fallback.casefold(),
+                r"\b(?:not (?:been )?published|not documented|not available in this knowledge base|"
+                r"chua duoc cong bo|chua duoc ghi nhan)\b",
+                unaccent(fallback),
             ))
+            recent_history = [
+                {"role": role, "content": content}
+                for role, content in conversation.history[:-1][-4:]
+            ]
             if self._settings.openai_api_key and not unsupported_policy:
                 try:
-                    generated = await self._llm_service.generate_grounded_answer(message, [
+                    excerpts_payload = [
                         {"source": f"{item.citation.document_title} — {item.citation.heading or ''}",
                          "content": item.content}
                         for item in evidence_items
-                    ])
+                    ]
+                    if recent_history:
+                        generated = await self._llm_service.generate_grounded_answer(
+                            message, excerpts_payload, history=recent_history
+                        )
+                    else:
+                        generated = await self._llm_service.generate_grounded_answer(
+                            message, excerpts_payload
+                        )
                     msg = fallback if not generated or _contains_live_booking_claim(generated) else generated
                 except Exception:
                     self._logger.exception("Knowledge answer generation failed")
                     msg = fallback
             else:
                 msg = fallback
-            msg = f"According to our knowledge base: {msg}\n\nSource: {sources}"
+            if is_vi and re.search(r"[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]", msg, re.IGNORECASE):
+                msg = f"Theo thông tin từ hệ thống: {msg}\n\nNguồn: {sources}"
+            else:
+                msg = f"According to our knowledge base: {msg}\n\nSource: {sources}"
         msg += self._booking_resume_prompt(state)
         conversation.add_message("assistant", msg)
         return IntentResponse(True, msg, state, conversation,

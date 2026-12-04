@@ -25,15 +25,19 @@ Room type and couples facilities are not documented. A booking for two guests do
 
 ## How can I cancel or change my booking?
 
-A customer can access their own booking after phone-code verification. A booking can be changed or cancelled only while its status is Booked. The booking API makes the final decision when you submit a change or cancellation. A cancellation fee or notice-period policy is not documented; ask the shop for that policy.
+A customer can access their own booking after phone-code verification. A booking can be changed or cancelled only while its status is Booked. The booking API makes the final decision when you submit a change or cancellation. A cancellation fee or notice-period policy is not documented; ask the shop for that policy. Note that cancelling less than 2 hours before the appointment start time is recorded as a late cancellation, and 3 late cancellations within 90 days trigger an account restriction.
 
 ## What is the cancellation or refund policy?
 
-The system allows cancellation of a verified booking while its status is Booked. A cancellation deadline, fee, and refund policy have not been published in this knowledge base. Ask the branch directly before relying on a particular fee or refund outcome.
+The system allows cancellation of a verified booking while its status is Booked. A cancellation deadline, fee, and refund policy have not been published in this knowledge base. Ask the branch directly before relying on a particular fee or refund outcome. For bookings already paid, cancelling refunds the paid booking in full; for daily membership packages, cancelling refunds the remaining unused days based on the per-day price.
 
 ## What payment methods do you accept?
 
-Accepted payment methods, including cash, cards, transfers, and online payment, have not been published in this knowledge base. The booking system does not process online payments. Ask the branch which payment methods it currently accepts.
+Accepted payment methods, including cash, cards, transfers, and online payment, have not been published in this knowledge base. The booking system does not process online payments. Ask the branch which payment methods it currently accepts. (The system records cash at counter, VietQR, and manual bank transfer confirmed by an admin.)
+
+## What is phone OTP verification and why is it required?
+
+Phone verification protects your booking privacy. You request a 6-digit one-time code for your phone number, which expires after 5 minutes (up to 5 attempts). Once verified, you receive a 30-minute access token to view, modify, or cancel bookings under that phone number.
 
 ## What if I arrive late?
 
@@ -46,6 +50,14 @@ A walk-in policy has not been published. Available online slots are provisional 
 ## How should I prepare before a massage?
 
 No business-specific preparation instructions have been published. Ask the branch for instructions for your chosen service. For personal medical suitability or treatment advice, consult a qualified clinician.
+
+## How do loyalty points and membership ranks work?
+
+Customers earn Reward Points after payment and service completion. Membership ranks (Bronze, Silver, Gold, Platinum) are based on rolling 12-month spend. Silver starts at 10,000,000 VND (5% discount), Gold at 30,000,000 VND (10% discount), and Platinum at 60,000,000 VND (15% discount). Points can be redeemed for up to 30% of the bill after member discount, and expire after 365 days.
+
+## Do you offer recurring massage packages?
+
+Yes, the spa supports daily and weekly recurring massage packages. Daily packages provide fixed-time 60-minute full-body massage sessions over 30, 90, 180, or 365 days with bonus tickets. Weekly packages reserve a fixed weekday and time slot over a chosen number of weeks or months, with optional makeup sessions. Check the Packages page or ask the chatbot for package details.
 
 # Service questions
 

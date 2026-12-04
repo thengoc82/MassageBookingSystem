@@ -92,7 +92,10 @@ def classify_information(message: str, state: ConversationState) -> IntentType |
     ):
         return None
     if re.search(r"\b(?:payment|pay|refund|late arrival|walk.in|prepar|cancellation policy|cancel.*policy|"
-                 r"thanh toan|den muon|di tre|khach vang lai|chuan bi|chinh sach|quy dinh)\b", text):
+                 r"package|weekly|daily|loyalty|reward points?|tier|rank|otp|hoat dong nhu the nao|"
+                 r"(?:huy|doi)\s+lich.*(?:lam the nao|lam sao|nhu the nao)|"
+                 r"thanh toan|den muon|di tre|khach vang lai|chuan bi|chinh sach|quy dinh|"
+                 r"goi|hang tuan|hang ngay|diem thuong|hang thanh vien|xac thuc|bao luu)\b", text):
         return IntentType.POLICY_FAQ
     if re.search(r"\bhow (?:can|do) i book\b", text):
         return None
