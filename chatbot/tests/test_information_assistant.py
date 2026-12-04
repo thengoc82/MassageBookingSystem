@@ -10,6 +10,7 @@ from chatbot.conversation.booking_details import local_today
 from chatbot.conversation.inquiries import classify_information
 from chatbot.conversation.intent_extractor import IntentExtractor
 from chatbot.conversation.state import ConversationPhase, ConversationState
+from chatbot.gateway.errors import ChatbotError, ChatbotErrorCode
 from chatbot.models.conversation import Conversation
 from chatbot.models import (
     CourseInfo, CourseDuration, FAQCitation, FAQItem, FAQSearchResponse,
@@ -792,3 +793,156 @@ async def test_six_vietnamese_service_questions_at_selected_branch():
     assert "Ngâm chân thảo mộc" in addons.message and "Massage toàn thân" not in addons.message
     compare = await ask(endpoint, "So sánh massage chân và massage toàn thân.")
     assert "| Massage chân |" in compare.message and "| Massage toàn thân |" in compare.message
+
+
+def _vn_branch_endpoint():
+    endpoint, session, tools = endpoint_with_catalog()
+    shops = [
+        ShopInfo(shopId=1, shopName="An Nhiên - Bến Thành", address="123 Lê Lợi, Q1",
+                 phoneNumber="0901111111", status="Open", openTime=time(9), closeTime=time(21)),
+        ShopInfo(shopId=2, shopName="An Nhiên - Thảo Điền", address="45 Xuân Thủy, Q2",
+                 phoneNumber="0902222222", status="Open", openTime=time(9), closeTime=time(21)),
+    ]
+    ben_thanh_courses = [
+        CourseInfo(courseId=21, courseName="Massage chân", courseType="main",
+                   description="Massage chân thư giãn.",
+                   durations=[CourseDuration(duration=45, price=320000)]),
+        CourseInfo(courseId=22, courseName="Massage toàn thân", courseType="main",
+                   description="Massage toàn thân nhẹ nhàng.",
+                   durations=[CourseDuration(duration=60, price=500000)]),
+    ]
+    thao_dien_courses = [
+        CourseInfo(courseId=31, courseName="Massage đá nóng", courseType="main",
+                   durations=[CourseDuration(duration=60, price=550000)]),
+    ]
+    tools["searchShops"].execute = AsyncMock(
+        return_value=SearchShopsResponse(success=True, data=shops, message="Success")
+    )
+
+    async def _search_courses(req):
+        if req.shopId == 1:
+            return SearchCoursesResponse(success=True, data=ben_thanh_courses, message="Success")
+        return SearchCoursesResponse(success=True, data=thao_dien_courses, message="Success")
+
+    tools["searchCourses"].execute = AsyncMock(side_effect=_search_courses)
+    return endpoint, session, tools
+
+
+@pytest.mark.asyncio
+async def test_branch_service_inquiry_full_phrase_a():
+    """Test A: Full branch service inquiry displays actual services, prices, and durations."""
+    endpoint, session, _ = _vn_branch_endpoint()
+    response = await ask(endpoint, "dịch vụ ở an nhiên bến thành")
+    assert response.success
+    assert "An Nhiên - Bến Thành" in response.message
+    assert "Massage chân" in response.message and "45 phút" in response.message and "320,000 VND" in response.message
+    assert "Massage toàn thân" in response.message and "60 phút" in response.message and "500,000 VND" in response.message
+    assert "Massage đá nóng" not in response.message
+    assert session.conversation_state["phase"] == ConversationPhase.GREETING.value
+    assert session.conversation_state["booking_context"]["shop_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_branch_clarification_followup_service_b():
+    """Test B: 'thông tin về an nhiên bến thành' -> clarification -> 'dịch vụ' shows services."""
+    endpoint, session, _ = _vn_branch_endpoint()
+    clarify = await ask(endpoint, "thông tin về an nhiên bến thành")
+    assert clarify.success
+    assert "địa chỉ" in clarify.message and "giờ mở cửa" in clarify.message and "dịch vụ" in clarify.message
+    assert session.conversation_state["information_context"]["pending_slot"] == "branch_detail"
+    assert session.conversation_state["information_context"]["shop_id"] == 1
+
+    services = await ask(endpoint, "dịch vụ")
+    assert services.success
+    assert "An Nhiên - Bến Thành" in services.message
+    assert "Massage chân" in services.message and "320,000 VND" in services.message
+    assert "Bạn muốn hỏi về địa chỉ, giờ mở cửa hay dịch vụ" not in services.message
+
+
+@pytest.mark.asyncio
+async def test_contextual_followup_there_services_c():
+    """Test C: 'giờ mở cửa của an nhiên bến thành' -> 'dịch vụ ở đó có gì?' uses same branch."""
+    endpoint, session, _ = _vn_branch_endpoint()
+    hours = await ask(endpoint, "giờ mở cửa của an nhiên bến thành")
+    assert hours.success
+    assert "09:00–21:00" in hours.message
+
+    followup = await ask(endpoint, "dịch vụ ở đó có gì?")
+    assert followup.success
+    assert "An Nhiên - Bến Thành" in followup.message
+    assert "Massage chân" in followup.message and "Massage toàn thân" in followup.message
+
+
+@pytest.mark.asyncio
+async def test_branch_service_inquiry_preserves_incomplete_booking_d():
+    """Test D: Service inquiry during active incomplete booking preserves phase and booking_context."""
+    endpoint, session, _ = _vn_branch_endpoint()
+    state = ConversationState(phase=ConversationPhase.COLLECTING_INFO)
+    state.booking_context.shop_id = 2
+    state.booking_context.shop_name = "An Nhiên - Thảo Điền"
+    state.booking_context.course_id = 31
+    state.booking_context.course_name = "Massage đá nóng"
+    state.booking_context.duration = 60
+    state.booking_context.date = (local_today() + timedelta(days=1)).isoformat()
+    session.conversation_state = state.model_dump()
+
+    reply = await ask(endpoint, "dịch vụ của chi nhánh an nhiên bến thành")
+    assert reply.success
+    assert "An Nhiên - Bến Thành" in reply.message
+    assert "Massage chân" in reply.message
+    assert "I couldn't continue that step" not in reply.message
+
+    restored = ConversationState.model_validate(session.conversation_state)
+    assert restored.phase == ConversationPhase.COLLECTING_INFO
+    assert restored.booking_context.shop_id == 2
+    assert restored.booking_context.shop_name == "An Nhiên - Thảo Điền"
+    assert restored.booking_context.course_id == 31
+    assert restored.booking_context.course_name == "Massage đá nóng"
+    assert restored.booking_context.date == state.booking_context.date
+
+
+@pytest.mark.asyncio
+async def test_booking_intent_remains_functional_e():
+    """Test E: 'tôi muốn đặt massage chân ở an nhiên bến thành' enters booking workflow."""
+    endpoint, session, _ = _vn_branch_endpoint()
+    reply = await ask(endpoint, "tôi muốn đặt massage chân ở an nhiên bến thành")
+    assert reply.success
+    restored = ConversationState.model_validate(session.conversation_state)
+    assert restored.booking_context.shop_id == 1
+    assert restored.booking_context.course_id == 21
+    assert restored.phase in {ConversationPhase.SEARCHING_COURSES, ConversationPhase.COLLECTING_INFO}
+
+
+@pytest.mark.asyncio
+async def test_bare_service_without_branch_context_asks_branch_f():
+    """Test F: Bare 'dịch vụ' with no branch context asks which branch rather than inventing one."""
+    endpoint, session, _ = _vn_branch_endpoint()
+    reply = await ask(endpoint, "dịch vụ")
+    assert reply.success
+    assert "chi nhánh nào" in reply.message.lower()
+    assert "An Nhiên - Bến Thành" in reply.message and "An Nhiên - Thảo Điền" in reply.message
+    assert session.conversation_state["information_context"]["pending_slot"] == "shop"
+
+
+@pytest.mark.asyncio
+async def test_branch_service_api_failure_returns_vietnamese_error_without_resetting_booking_g():
+    """Test G: Service catalog API failure explains temporary problem in Vietnamese and preserves booking."""
+    endpoint, session, tools = _vn_branch_endpoint()
+    state = ConversationState(phase=ConversationPhase.COLLECTING_INFO)
+    state.booking_context.shop_id = 2
+    state.booking_context.shop_name = "An Nhiên - Thảo Điền"
+    session.conversation_state = state.model_dump()
+
+    tools["searchCourses"].execute = AsyncMock(
+        side_effect=ChatbotError(code=ChatbotErrorCode.GATEWAY_CONNECTION_ERROR, message="Service unavailable")
+    )
+    reply = await ask(endpoint, "dịch vụ ở an nhiên bến thành")
+    assert not reply.success
+    assert "I couldn't continue that step" not in reply.message
+    assert "không thể tải thông tin dịch vụ" in reply.message.lower()
+    assert "Massage chân" not in reply.message
+
+    restored = ConversationState.model_validate(session.conversation_state)
+    assert restored.phase == ConversationPhase.COLLECTING_INFO
+    assert restored.booking_context.shop_id == 2
+    assert restored.booking_context.shop_name == "An Nhiên - Thảo Điền"

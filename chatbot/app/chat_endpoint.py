@@ -194,15 +194,16 @@ def _is_help(message: str) -> bool:
 def _is_booking_intent(message: str) -> bool:
     """Detect booking intent in natural language."""
     msg = message.lower()
+    plain = unaccent(message)
     booking_keywords = ["book", "booking", "reserve", "reservation", "appointment", "schedule"]
-    massage_keywords = ["massage", "service", "course", "treatment", "session"]
-    has_booking = any(k in msg for k in booking_keywords)
-    has_massage = any(k in msg for k in massage_keywords)
+    massage_keywords = ["massage", "service", "course", "treatment", "session", "dich vu", "lieu trinh"]
+    has_booking = any(k in msg for k in booking_keywords) or bool(re.search(r"\bdat(?:\s+(?:lich|cho))?\b", plain))
+    has_massage = any(k in plain for k in massage_keywords)
     if has_booking and has_massage:
         return True
     if has_booking and re.search(r"\b(?:\d+|one|two|three|four)\s+(?:people|persons?|guests?)\b", msg):
         return True
-    if has_massage and any(t in msg for t in ["tomorrow", "today", "tonight", "next week", "this weekend"]):
+    if has_massage and any(t in plain for t in ["tomorrow", "today", "tonight", "next week", "this weekend", "ngay mai", "hom nay"]):
         return True
     return False
 
@@ -1005,7 +1006,8 @@ class ChatEndpoint:
                                }
                                and not re.search(r"\b(?:my|existing|confirmed)\s+(?:booking|appointment|reservation)\b", message.casefold()))):
                     response = await self._start_booking_management(classified.intent, message, state, conversation, metrics)
-                elif (response := await self._handle_draft_change(message, state, conversation)) is not None:
+                elif (not (info_intent and not correction_field(message) and not state.awaiting_draft_change)
+                      and (response := await self._handle_draft_change(message, state, conversation)) is not None):
                     if (not response.success and response.state.pending_action
                             and response.state.pending_action.tool_name == "createBooking"):
                         response.state.invalidate_availability()
@@ -1033,8 +1035,28 @@ class ChatEndpoint:
                         conversation.add_message("assistant", msg)
                         response = IntentResponse(inquiry.success, msg, state, conversation, data=inquiry.data)
                         metrics.incr("intents_handled_total", labels={"intent": info_intent.value})
-                    except (ChatbotError, ValueError, KeyError):
-                        msg = "I couldn't verify that business information right now. Please try again shortly."
+                    except ChatbotError as exc:
+                        self._logger.exception(
+                            "Business information API failure",
+                            extra={"intent": info_intent.value, "error": str(exc)},
+                        )
+                        msg = (
+                            "Hiện không thể tải thông tin dịch vụ từ hệ thống. Vui lòng thử lại sau."
+                            if locale == "vi"
+                            else "I couldn't verify that business information right now. Please try again shortly."
+                        )
+                        conversation.add_message("assistant", msg)
+                        response = IntentResponse(False, msg, state, conversation)
+                    except Exception as exc:
+                        self._logger.exception(
+                            "Unexpected error during business information inquiry",
+                            extra={"intent": info_intent.value, "error": str(exc)},
+                        )
+                        msg = (
+                            "Hiện không thể kiểm tra thông tin này lúc này. Vui lòng thử lại sau."
+                            if locale == "vi"
+                            else "I couldn't verify that business information right now. Please try again shortly."
+                        )
                         conversation.add_message("assistant", msg)
                         response = IntentResponse(False, msg, state, conversation)
                 elif informational:
@@ -3196,7 +3218,8 @@ class ChatEndpoint:
         if _is_catalog_question(msg):
             return Intent(intent=IntentType.FAQ)
         if (re.search(r"\b(?:show|list|find|which|what)\b.*\b(?:shops?|branches|locations?)\b", lower)
-                or re.search(r"\bchi nhanh\b", plain)
+                or (re.search(r"\b(?:xem|liet ke|chon|tim|co nhung|co may|nhung)\b.*\bchi nhanh\b|\bchi nhanh nao\b", plain)
+                    and not re.search(r"\b(?:dich vu|lieu trinh|bang gia|gia|service|course)\b", plain))
                 or lower in {"branch locations", "shops"}):
             return Intent(intent=IntentType.SEARCH_SHOPS)
         if "branch" in lower and "available" in lower:
@@ -3266,6 +3289,8 @@ class ChatEndpoint:
                     response_message = (f"Bạn muốn xem giá, mô tả hay đặt lịch cho {info.last_names[0]}? "
                                         "Ví dụ: 'Giá dịch vụ này?' hoặc nêu thời lượng cụ thể.")
                 elif info.last_kind == "shop" or info.shop_id:
+                    info.pending_slot = "branch_detail"
+                    info.pending_intent = IntentType.STORE_INQUIRY
                     response_message = ("Bạn muốn hỏi về địa chỉ, giờ mở cửa hay dịch vụ của chi nhánh? "
                                         "Ví dụ: 'Cơ sở đó mở cửa khi nào?'")
                 else:
@@ -3275,6 +3300,8 @@ class ChatEndpoint:
                 response_message = (f"Would you like prices, a description, or booking details for {info.last_names[0]}? "
                                     "For example: 'How much is this service?' or specify a duration.")
             elif info.last_kind == "shop" or info.shop_id:
+                info.pending_slot = "branch_detail"
+                info.pending_intent = IntentType.STORE_INQUIRY
                 response_message = ("Would you like the branch address, hours, or service list? "
                                     "For example: 'What are its opening hours?'")
             else:

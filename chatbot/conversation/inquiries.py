@@ -78,7 +78,12 @@ def classify_information(message: str, state: ConversationState) -> IntentType |
             and state.phase not in {ConversationPhase.SEARCHING_SHOPS, ConversationPhase.SEARCHING_COURSES}
             and _is_branch_answer(message, ctx.last_names)):
         return ctx.pending_intent
-    if re.search(r"\b(?:book|reserve|dat lich|dat cho|cancel my|change my|modify my)\b", text) and not re.search(
+    if ctx.pending_slot == "branch_detail" and (ctx.shop_id or ctx.last_kind == "shop"):
+        if re.search(rf"\b(?:{_SERVICE_WORDS}|menu|bang gia)\b", text):
+            return IntentType.COURSE_INQUIRY
+        if re.search(r"\b(?:dia chi|o dau|address|location|gio mo cua|gio dong cua|mo cua|dong cua|hours|opening hours|closing hours)\b", text):
+            return IntentType.STORE_INQUIRY
+    if re.search(r"\b(?:book|reserve|dat lich|dat cho|dat\s+(?:massage|dich vu|lieu trinh|phong)|cancel my|change my|modify my)\b", text) and not re.search(
         r"\b(?:how|can i|policy|quy dinh|co the|lam sao|nhu the nao)\b", text
     ):
         return None
@@ -123,14 +128,19 @@ def classify_information(message: str, state: ConversationState) -> IntentType |
         return IntentType.COURSE_RECOMMENDATION
     if re.search(r"\b(?:compare|so sanh)\b", text) and not re.search(r"\b(?:course|service|massage|dich vu|lieu trinh)\b", text):
         return IntentType.STORE_INQUIRY
-    if re.search(r"\b(?:tell me about|where is)\b", text) and not re.search(r"\b(?:course|service|massage|therapist|staff)\b", text):
+    if re.search(r"\b(?:tell me about|where is|thong tin ve|info(?:rmation)? about)\b", text) and not re.search(r"\b(?:course|service|massage|therapist|staff|dich vu|lieu trinh|nhan vien|ky thuat vien)\b", text):
         return IntentType.STORE_INQUIRY
-    if re.search(r"\b(?:course|courses|service|services|massage|add.on|dich vu|lieu trinh|gia)\b", text) and re.search(
+    if re.search(rf"\b(?:{_SERVICE_WORDS})\b", text) and re.search(
         r"\b(?:what|which|how much|price|cost|compare|difference|describe|about|offer|available|"
         r"bao nhieu|gia|so sanh|khac|co nhung|co dich vu|dich vu gi|xem|liet ke|mo ta|nao|gi)\b", text
     ):
         if text.startswith("what is ") and state.phase == ConversationPhase.SEARCHING_COURSES and ctx.last_kind != "course":
             return None
+        return IntentType.COURSE_INQUIRY
+    if (re.search(rf"\b(?:{_SERVICE_WORDS})\b", text)
+            and state.phase != ConversationPhase.SEARCHING_COURSES
+            and (re.search(rf"\b(?:o|tai|cua|at|in|from|for|o do|tai day|{_BRANCH_WORDS})\b", text)
+                 or text.strip(" .!?") in {"dich vu", "service", "services", "bang gia", "menu"})):
         return IntentType.COURSE_INQUIRY
     if re.search(rf"\b(?:{_BRANCH_WORDS}|dia chi)\b", text):
         if re.search(r"\b(?:where|address|hours|open|close|compare|which|what|tell me|list|show|dia chi|"
@@ -351,9 +361,19 @@ class InformationAssistant:
             ctx.awaiting_booking_course = False
         ctx.shop_id = selected[0].shopId
         ctx.shop_name = selected[0].shopName
-        ctx.pending_intent = ctx.pending_slot = ctx.pending_message = None
         ctx.last_kind, ctx.last_ids = "shop", [s.shopId for s in selected]
         ctx.last_names = [s.shopName for s in selected]
+        if (not compare and detail_kind is None
+                and re.search(r"\b(?:thong tin ve|info(?:rmation)? about|tell me about)\b", unaccent(message))):
+            ctx.pending_intent = IntentType.STORE_INQUIRY
+            ctx.pending_slot = "branch_detail"
+            ctx.pending_message = message
+            return InquiryResult(
+                f"Bạn muốn hỏi về địa chỉ, giờ mở cửa hay dịch vụ của {selected[0].shopName}?"
+                if vi
+                else f"Would you like the address, opening hours, or services for {selected[0].shopName}?"
+            )
+        ctx.pending_intent = ctx.pending_slot = ctx.pending_message = None
         ctx.last_requested_information = detail_kind
         if detail_kind == "hours":
             lines = [f"{s.shopName}: {'mở cửa' if vi else 'open'} {s.openTime:%H:%M}–{s.closeTime:%H:%M}"
@@ -397,7 +417,9 @@ class InformationAssistant:
             (s for s in shops if s.shopId == (ctx.shop_id or state.booking_context.shop_id)), None)
         if selected_shop is None and len(shops) == 1:
             selected_shop = shops[0]
-        if selected_shop is None and len(shops) > 1 and not re.search(r"\b(?:chi nhanh|cua hang|co so|branch|shop|store|gia|bao nhieu|price|cost|how much)\b", unaccent(query_message)):
+        bare_service_word = unaccent(query_message).strip(" .!?") in {"dich vu", "service", "services", "bang gia", "menu"}
+        if (selected_shop is None and len(shops) > 1 and not bare_service_word
+                and not re.search(r"\b(?:chi nhanh|cua hang|co so|branch|shop|store|gia|bao nhieu|price|cost|how much)\b", unaccent(query_message))):
             lines = []
             for shop in shops:
                 result = await self.tools.get("searchCourses").execute(SearchCoursesRequest(shopId=shop.shopId))
@@ -437,7 +459,8 @@ class InformationAssistant:
             catalog.extend((shop, c) for c in result.data)
         ctx.pending_intent = ctx.pending_slot = ctx.pending_message = None
         if not catalog:
-            return InquiryResult("No bookable courses are currently listed for that branch.")
+            return InquiryResult("Hiện chi nhánh này chưa có dịch vụ nào được mở đặt." if vi
+                                 else "No bookable courses are currently listed for that branch.")
         courses = [c for _, c in catalog]
         named = _mentioned(query_message, courses, "courseName")
         ordinal = _index(query_message)
