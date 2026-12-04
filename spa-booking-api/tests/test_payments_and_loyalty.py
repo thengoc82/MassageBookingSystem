@@ -91,9 +91,26 @@ def test_counter_payment_issues_a_receipt_and_earns_points(client, sample_shop, 
     assert bill['status'] == 'paid' and bill['provisional'] is False
     assert bill['billNumber'].startswith(f'HD{datetime.utcnow():%Y%m%d}')
     assert bill['amount'] == PRICE and bill['method'] == 'cash'
-    assert bill['earned'] == {'rewardPoints': 50, 'tierPoints': 50}
+    assert bill['earned'] is None
     customer = Customer.query.filter_by(phone_number=PHONE).one()
+    assert loyalty_service.point_balance(customer.id) == 0
+    assert client.patch(f'/api/admin/bookings/{booking_id}/checkin', headers=_admin()).status_code == 200
+    assert client.patch(f'/api/admin/bookings/{booking_id}/checkout', headers=_admin()).status_code == 200
+    bill = client.get(f'/api/bookings/{booking_id}/bill', headers=_admin()).get_json()['data']
+    assert bill['earned'] == {'rewardPoints': 50, 'tierPoints': 50}
     assert loyalty_service.point_balance(customer.id) == 50
+
+
+def test_payment_after_completed_service_earns_once(client, sample_shop, course, sample_therapists):
+    booking_id = _book(client, sample_shop, course)
+    assert client.patch(f'/api/admin/bookings/{booking_id}/checkin', headers=_admin()).status_code == 200
+    assert client.patch(f'/api/admin/bookings/{booking_id}/checkout', headers=_admin()).status_code == 200
+    customer = Customer.query.filter_by(phone_number=PHONE).one()
+    assert loyalty_service.point_balance(customer.id) == 0
+    paid = _pay(client, booking_id, _admin(), method='cash', confirm=True)
+    assert paid.status_code == 201, paid.get_json()
+    assert loyalty_service.point_balance(customer.id) == 50
+    assert LoyaltyEntry.query.filter_by(kind='earn').count() == 1
 
 
 def test_customer_cannot_confirm_their_own_payment(client, sample_shop, course, sample_therapists):
@@ -117,6 +134,9 @@ def test_online_payment_waits_for_staff_confirmation(client, sample_shop, course
     assert done.status_code == 200 and done.get_json()['data']['status'] == 'paid'
     again = client.patch(f'/api/admin/payments/{payment_id}/confirm', headers=_admin())
     assert again.status_code == 200
+    assert LoyaltyEntry.query.filter_by(kind='earn').count() == 0
+    assert client.patch(f'/api/admin/bookings/{booking_id}/checkin', headers=_admin()).status_code == 200
+    assert client.patch(f'/api/admin/bookings/{booking_id}/checkout', headers=_admin()).status_code == 200
     assert LoyaltyEntry.query.filter_by(kind='earn').count() == 1  # confirming twice earns once
     assert client.patch(f'/api/admin/payments/{payment_id}/confirm', headers=_customer()).status_code == 403
 
@@ -187,6 +207,10 @@ def test_member_discount_points_cap_and_fifo(client, sample_shop, course, sample
     assert bill['amount'] == 500_000 - 25_000 - 15_000
     lots = {lot.reward_points: lot.remaining for lot in LoyaltyEntry.query.filter_by(kind='earn').all() if lot.reward_points in (100, 400)}
     assert lots == {100: 0, 400: 350}  # the lot that expires first is spent first
+    assert bill['earned'] is None
+    client.patch(f'/api/admin/bookings/{booking_id}/checkin', headers=_admin())
+    client.patch(f'/api/admin/bookings/{booking_id}/checkout', headers=_admin())
+    bill = client.get(f'/api/bookings/{booking_id}/bill', headers=_admin()).get_json()['data']
     # Earned on what was really paid, at the Silver rate: 460,000 / 10,000 * 1.2 = 55.2 -> 55
     assert bill['earned']['rewardPoints'] == 55
 
@@ -217,7 +241,7 @@ def test_cancelling_a_paid_booking_refunds_and_reverses_points(client, sample_sh
     customer = Customer.query.filter_by(phone_number=PHONE).one()
     _give_points(customer.id, spend=0, points=200)
     _pay(client, booking_id, _admin(), method='cash', confirm=True, pointsToUse=100)
-    assert loyalty_service.point_balance(customer.id) == 100 + 49  # 200 - 100 used + earned on 490,000
+    assert loyalty_service.point_balance(customer.id) == 100  # redemption is immediate, earning waits for completion
 
     BookingService.cancel(booking_id)
     db.session.expire_all()
@@ -248,6 +272,8 @@ def test_paid_booking_cannot_change_price(client, sample_shop, course, sample_co
 def test_my_loyalty_summary_needs_a_verified_phone(client, sample_shop, course, sample_therapists):
     booking_id = _book(client, sample_shop, course)
     _pay(client, booking_id, _admin(), method='cash', confirm=True)
+    client.patch(f'/api/admin/bookings/{booking_id}/checkin', headers=_admin())
+    client.patch(f'/api/admin/bookings/{booking_id}/checkout', headers=_admin())
     assert client.get(f'/api/loyalty?phone={PHONE}').status_code == 401
     assert client.get(f'/api/loyalty?phone={PHONE}', headers=_customer('0900000000')).status_code == 403
     data = client.get(f'/api/loyalty?phone={PHONE}', headers=_customer()).get_json()['data']
@@ -260,6 +286,8 @@ def test_my_loyalty_summary_needs_a_verified_phone(client, sample_shop, course, 
 def test_admin_customer_list_shows_rank_and_points(client, sample_shop, course, sample_therapists):
     booking_id = _book(client, sample_shop, course)
     _pay(client, booking_id, _admin(), method='cash', confirm=True)
+    client.patch(f'/api/admin/bookings/{booking_id}/checkin', headers=_admin())
+    client.patch(f'/api/admin/bookings/{booking_id}/checkout', headers=_admin())
     rows = client.get('/api/admin/customers', headers=_admin()).get_json()['data']
     row = next(r for r in rows if r['phoneNumber'] == PHONE)
     assert row['rewardPoints'] == 50 and row['memberRank'] == 'Bronze' and row['spendLast12Months'] == PRICE

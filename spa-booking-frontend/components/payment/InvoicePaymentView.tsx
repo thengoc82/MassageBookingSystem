@@ -88,6 +88,7 @@ export default function InvoicePaymentView({ bookingId, initialInvoice = null }:
         failureReason: outcome === 'failure' ? 'Simulated payment declined' : undefined,
       });
       setInvoice(response.data || response);
+      if (outcome === 'success') window.dispatchEvent(new Event('loyalty:refresh'));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Payment simulation failed.');
       await loadInvoice();
@@ -229,6 +230,7 @@ export default function InvoicePaymentView({ bookingId, initialInvoice = null }:
         <div className="rounded-2xl border border-free/40 bg-free-soft p-6 text-center shadow-sm">
           <p className="text-xs font-bold uppercase tracking-wider text-free">{t('Simulated payment successful')}</p>
           <h2 className="mt-1 text-2xl font-bold text-espresso">{t('Booking confirmed')}</h2>
+          <p className="mt-2 text-sm text-espresso">{t('Points are credited after payment and your massage is completed.')}</p>
           {payment && (
             <p className="mt-2 text-sm text-espresso">
               {t('Payment reference')}: <span className="font-mono font-semibold">{payment.transactionRef}</span>

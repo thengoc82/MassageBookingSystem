@@ -966,6 +966,10 @@ class BookingService:
             ):
                 raise Forbidden('This booking is not assigned to you')
             raise BusinessRuleViolation(error_code, message)
+        if target == 'COMPLETED':
+            from app.services import loyalty_service
+            db.session.expire_all()
+            loyalty_service.earn_completed_booking(db.session.get(Booking, booking_id))
         if release_hold:
             booking = db.session.get(Booking, booking_id)
             if booking:

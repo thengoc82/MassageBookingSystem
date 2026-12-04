@@ -11,7 +11,7 @@ type Shop = { shopId?: number; id?: number; name: string };
 type Course = { courseId: number; courseName: string; durations?: { duration: number }[] };
 type CustomerRow = { customerId: number; phoneNumber: string; memberRank?: string };
 
-const field = 'rounded-lg border border-line bg-white px-3 py-2 text-espresso';
+const field = 'mt-1 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-espresso focus-visible:outline-bronze';
 const shopKey = (shop: Shop) => (shop.shopId ?? shop.id) as number;
 
 /** Lets staff sell a package to a customer at the counter. */
@@ -35,7 +35,11 @@ export default function AdminPackageForm({ onCreated }: { onCreated: () => void 
 
   useEffect(() => {
     api.admin.getCustomers().then(r => setCustomers(r.data || [])).catch(() => undefined);
-    api.packages.plans().then(r => setPlans(r.data || [])).catch(() => undefined);
+    api.packages.plans().then(r => {
+      const available: PackagePlan[] = r.data || [];
+      setPlans(available);
+      setPlanDays(current => available.some(plan => plan.days === current) ? current : (available[0]?.days ?? current));
+    }).catch(() => undefined);
     api.shops.getAll().then(r => setShops(r.data || [])).catch(() => undefined);
   }, []);
 
@@ -74,44 +78,45 @@ export default function AdminPackageForm({ onCreated }: { onCreated: () => void 
   }
 
   return (
-    <form onSubmit={submit} aria-label={t('Sell a package')} className="space-y-3 rounded-lg border border-line bg-ivory p-4">
-      <h2 className="text-lg font-semibold text-espresso">{t('Sell a package')}</h2>
-      {error && <div role="alert" className="rounded-lg border border-booked/30 bg-booked-soft p-3 text-booked-deep">{t(error)}</div>}
-      {notice && <div role="status" className="rounded-lg border border-line bg-white p-3 text-espresso">{t(notice)}</div>}
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="text-sm">{t('Customer phone number')}<br />
+    <form onSubmit={submit} aria-label={t('Sell a package')} className="space-y-4">
+      {error && <div role="alert" className="rounded-lg bg-booked-soft p-3 text-sm text-booked-deep">{t(error)}</div>}
+      {notice && <div role="status" className="rounded-lg bg-free-soft p-3 text-sm text-espresso">{t(notice)}</div>}
+      {!plans.length && <p className="text-sm text-ink-soft">{t('No active plans available.')}</p>}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="text-sm font-medium">{t('Customer phone number')}
           <input className={field} list="admin-package-customers" inputMode="tel" value={phone} onChange={e => setPhone(e.target.value)} required />
           <datalist id="admin-package-customers">
             {customers.map(c => <option key={c.customerId} value={c.phoneNumber}>{c.memberRank}</option>)}
           </datalist>
         </label>
-        <label className="text-sm">{t('Plan')}<br />
+        <label className="text-sm font-medium">{t('Plan')}
           <select className={field} value={planDays} onChange={e => setPlanDays(Number(e.target.value))}>
             {plans.map(p => <option key={p.days} value={p.days}>{t('{days} days', { days: p.days })} · {formatVnd(p.price, locale)}</option>)}
           </select>
         </label>
-        <label className="text-sm">{t('Branch')}<br />
+        <label className="text-sm font-medium">{t('Branch')}
           <select className={field} value={shopId} onChange={e => setShopId(e.target.value ? Number(e.target.value) : '')} required>
             <option value="">{t('Choose a branch')}</option>
             {shops.map(shop => <option key={shopKey(shop)} value={shopKey(shop)}>{shop.name}</option>)}
           </select>
         </label>
-        <label className="text-sm">{t('Massage')}<br />
+        <label className="text-sm font-medium">{t('Massage')}
           <select className={field} value={courseId} onChange={e => setCourseId(e.target.value ? Number(e.target.value) : '')} required>
             {courses.map(c => <option key={c.courseId} value={c.courseId}>{c.courseName}</option>)}
           </select>
         </label>
-        <label className="text-sm">{t('Time each day')}<br /><input className={field} type="time" value={slotTime} onChange={e => setSlotTime(e.target.value)} required /></label>
-        <label className="text-sm">{t('Start date')}<br /><input className={field} type="date" min={localDateStr()} value={startDate} onChange={e => setStartDate(e.target.value)} required /></label>
-        <label className="text-sm">{t('Payment method')}<br />
+        <label className="text-sm font-medium">{t('Time each day')}<input className={field} type="time" value={slotTime} onChange={e => setSlotTime(e.target.value)} required /></label>
+        <label className="text-sm font-medium">{t('Start date')}<input className={field} type="date" min={localDateStr()} value={startDate} onChange={e => setStartDate(e.target.value)} required /></label>
+        <label className="text-sm font-medium">{t('Payment method')}
           <select className={field} value={method} onChange={e => setMethod(e.target.value as typeof method)}>
             <option value="cash">{t('Cash at the counter')}</option>
             <option value="qr">{t('Scan QR code')}</option>
             <option value="bank_transfer">{t('Bank transfer')}</option>
           </select>
         </label>
-        <button type="submit" disabled={busy || !phone || !shopId || !courseId}
-          className="rounded-full bg-bronze px-5 py-2.5 text-sm font-semibold text-white hover:bg-bronze-deep disabled:opacity-50">
+      </div>
+      <div className="flex justify-end"><button type="submit" disabled={busy || !phone || !shopId || !courseId || !plan}
+          className="rounded-lg bg-bronze px-5 py-2.5 text-sm font-semibold text-white hover:bg-bronze-deep disabled:opacity-50">
           {t('Sell package')}{plan ? ` · ${formatVnd(plan.price, locale)}` : ''}
         </button>
       </div>

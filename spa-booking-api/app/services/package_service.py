@@ -22,6 +22,7 @@ from app.extensions import db
 from app.models.booking import Booking
 from app.models.course import Course
 from app.models.package import MembershipPackage
+from app.models.package_plan import PackagePlan
 from app.models.shop import Shop
 from app.services.booking_access import canonical_phone
 from app.services.customer_service import CustomerService
@@ -45,16 +46,88 @@ PLANS = {
 _NAMESPACE = uuid.UUID('6f1c0c2e-5a77-4d52-9f0e-3b1d3d0c9a11')
 
 
+def _ensure_plans():
+    """Support fresh create_all test databases; deployed databases get these rows in the migration."""
+    if PackagePlan.query.first() is None:
+        for days, terms in PLANS.items():
+            db.session.add(PackagePlan(
+                name=f'{days}-day package', days=days, base_day_price=BASE_DAY_PRICE,
+                discount_percent=terms['discountPercent'], bonus_tickets=terms['bonusTickets'],
+                price=BASE_DAY_PRICE * days * (100 - terms['discountPercent']) // 100,
+            ))
+        db.session.commit()
+
+
+def _plan_dict(plan):
+    return {
+        'planId': plan.id, 'name': plan.name, 'description': plan.description,
+        'days': plan.days, 'discountPercent': plan.discount_percent,
+        'bonusTickets': plan.bonus_tickets, 'baseDayPrice': plan.base_day_price,
+        'price': plan.price, 'dayPrice': plan.price // plan.days,
+        'sessionMinutes': plan.session_minutes, 'isActive': plan.is_active,
+    }
+
+
+def all_plans():
+    _ensure_plans()
+    return [_plan_dict(p) for p in PackagePlan.query.order_by(PackagePlan.days).all()]
+
+
 def plan_price(days):
-    return BASE_DAY_PRICE * days * (100 - PLANS[days]['discountPercent']) // 100
+    _ensure_plans()
+    plan = PackagePlan.query.filter_by(days=days, is_active=True).first()
+    if plan is None:
+        raise ValidationError('This package plan is unavailable')
+    return plan.price
 
 
 def plans():
-    return [{
-        'days': days, 'discountPercent': p['discountPercent'], 'bonusTickets': p['bonusTickets'],
-        'baseDayPrice': BASE_DAY_PRICE, 'price': plan_price(days),
-        'dayPrice': plan_price(days) // days, 'sessionMinutes': SESSION_MINUTES,
-    } for days, p in PLANS.items()]
+    return [p for p in all_plans() if p['isActive']]
+
+
+def save_plan(data, plan_id=None):
+    if not isinstance(data, dict):
+        raise ValidationError('A JSON package plan is required')
+    allowed = {'name', 'description', 'days', 'baseDayPrice', 'discountPercent', 'price',
+               'bonusTickets', 'isActive'}
+    if set(data) - allowed:
+        raise ValidationError('Package plan contains unsupported fields')
+    _ensure_plans()
+    plan = db.session.get(PackagePlan, plan_id) if plan_id is not None else PackagePlan()
+    if plan_id is not None and plan is None:
+        raise ResourceNotFound('Package plan')
+    if not data and plan_id is None:
+        raise ValidationError('Package plan fields are required')
+    values = {
+        'name': data.get('name', plan.name), 'description': data.get('description', plan.description or ''),
+        'days': data.get('days', plan.days), 'baseDayPrice': data.get('baseDayPrice', plan.base_day_price),
+        'discountPercent': data.get('discountPercent', plan.discount_percent),
+        'price': data.get('price', plan.price), 'bonusTickets': data.get('bonusTickets', plan.bonus_tickets),
+        'isActive': data.get('isActive', plan.is_active if plan_id is not None else True),
+    }
+    if not isinstance(values['name'], str) or not values['name'].strip() or len(values['name']) > 100:
+        raise ValidationError('name must be 1–100 characters')
+    if not isinstance(values['description'], str) or len(values['description']) > 500:
+        raise ValidationError('description must be at most 500 characters')
+    for key in ('days', 'baseDayPrice', 'discountPercent', 'price', 'bonusTickets'):
+        if type(values[key]) is not int or values[key] < 0:
+            raise ValidationError(f'{key} must be a non-negative integer')
+    if values['days'] == 0 or values['discountPercent'] > 100 or type(values['isActive']) is not bool:
+        raise ValidationError('Invalid package plan terms')
+    duplicate = PackagePlan.query.filter_by(days=values['days']).first()
+    if duplicate is not None and duplicate.id != plan_id:
+        raise APIError('PLAN_DAYS_EXISTS', 'A plan for this duration already exists', 409)
+    plan.name = values['name'].strip()
+    plan.description = values['description'].strip()
+    plan.days = values['days']
+    plan.base_day_price = values['baseDayPrice']
+    plan.discount_percent = values['discountPercent']
+    plan.price = values['price']
+    plan.bonus_tickets = values['bonusTickets']
+    plan.is_active = values['isActive']
+    db.session.add(plan)
+    db.session.commit()
+    return _plan_dict(plan)
 
 
 def _today():
@@ -144,6 +217,7 @@ def serialize(package, detailed=False):
     used = used_days(package)
     result = {
         'packageId': package.id, 'code': package.code, 'phoneNumber': package.phone_number,
+        'planId': package.plan_id,
         'shopId': package.shop_id, 'courseId': package.course_id,
         'courseName': course.name if course else None,
         'planDays': package.plan_days, 'slotTime': package.slot_time.strftime('%H:%M'),
@@ -244,8 +318,10 @@ def create(data, *, actor_phone=None):
     if actor_phone is not None and phone != actor_phone:
         raise APIError('FORBIDDEN', 'You can only buy a package for your own phone number', 403)
     days = data.get('planDays')
-    if days not in PLANS:
-        raise ValidationError(f'planDays must be one of {sorted(PLANS)}')
+    _ensure_plans()
+    plan = PackagePlan.query.filter_by(days=days, is_active=True).first()
+    if plan is None:
+        raise ValidationError('planDays must identify an active package plan')
     method = data.get('method')
     if method not in METHODS:
         raise ValidationError(f'method must be one of {", ".join(METHODS)}')
@@ -279,13 +355,12 @@ def create(data, *, actor_phone=None):
         if not CustomerService.check_eligibility(phone, lock=True)['isEligible']:
             raise BusinessRuleViolation('CUSTOMER_BLOCKED', 'Customer on NG List')
         customer = CustomerService.find_or_create(phone)
-        plan = PLANS[days]
         package = MembershipPackage(
-            code=_new_code(), customer_id=customer.id, phone_number=phone, shop_id=shop_id, course_id=course_id,
+            code=_new_code(), customer_id=customer.id, plan_id=plan.id, phone_number=phone, shop_id=shop_id, course_id=course_id,
             plan_days=days, slot_time=slot, therapist_id=therapist_id, therapist_gender=gender,
-            start_date=start, end_date=start + timedelta(days=days - 1), base_day_price=BASE_DAY_PRICE,
-            discount_percent=plan['discountPercent'], price=plan_price(days), status='pending',
-            bonus_tickets_total=plan['bonusTickets'], payment_method=method, skip_dates_json='[]',
+            start_date=start, end_date=start + timedelta(days=days - 1), base_day_price=plan.base_day_price,
+            discount_percent=plan.discount_percent, price=plan.price, status='pending',
+            bonus_tickets_total=plan.bonus_tickets, payment_method=method, skip_dates_json='[]',
         )
         db.session.add(package)
         db.session.commit()
@@ -315,6 +390,42 @@ def confirm(package_id, actor):
     db.session.commit()
     materialize(package.id)
     return get(package_id)
+
+
+def update_pending(package_id, data):
+    """Reschedule an unsold/unpaid purchase; active visits retain their original reservation."""
+    if not isinstance(data, dict) or not data or set(data) - {'slotTime', 'startDate', 'shopId', 'courseId'}:
+        raise ValidationError('Only slotTime, startDate, shopId and courseId can be edited')
+    _lock_write()
+    query = MembershipPackage.query.filter_by(id=package_id)
+    if db.engine.dialect.name != 'sqlite':
+        query = query.with_for_update()
+    package = query.first()
+    if package is None:
+        raise ResourceNotFound('Package')
+    if package.status != 'pending':
+        raise BusinessRuleViolation('PACKAGE_ALREADY_STARTED', 'Only an unpaid package schedule can be edited')
+    try:
+        slot = datetime.strptime(data.get('slotTime', package.slot_time.strftime('%H:%M')), '%H:%M').time()
+        start = date.fromisoformat(data.get('startDate', package.start_date.isoformat()))
+    except (TypeError, ValueError):
+        raise ValidationError('slotTime must be HH:MM and startDate must be YYYY-MM-DD')
+    if start < _today():
+        raise ValidationError('startDate cannot be in the past')
+    shop_id, course_id = data.get('shopId', package.shop_id), data.get('courseId', package.course_id)
+    if type(shop_id) is not int or type(course_id) is not int:
+        raise ValidationError('shopId and courseId must be integers')
+    shop, course = db.session.get(Shop, shop_id), db.session.get(Course, course_id)
+    if shop is None or course is None or course.shop_id != shop_id or _sixty_minute_option(course) is None:
+        raise ValidationError('Choose a branch and its 60-minute course')
+    end = (datetime.combine(start, slot) + timedelta(minutes=SESSION_MINUTES)).time()
+    if shop.status != 'Open' or slot < shop.open_time or end > shop.close_time:
+        raise BusinessRuleViolation('SHOP_CLOSED', 'The shop is not open at that time of day')
+    package.slot_time, package.start_date = slot, start
+    package.shop_id, package.course_id = shop_id, course_id
+    package.end_date = _term_end(start, package.plan_days, _skips(package))
+    db.session.commit()
+    return package
 
 
 def _cancel_booking(booking):

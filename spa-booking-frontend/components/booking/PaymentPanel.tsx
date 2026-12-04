@@ -81,6 +81,7 @@ export default function PaymentPanel({ bookingId, customerView, onChanged }: Pro
     try {
       const response = await run();
       setBill(('data' in response && response.data ? response.data : response) as Bill);
+      window.dispatchEvent(new Event('loyalty:refresh'));
       onChanged?.();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Payment failed. Please try again.');
@@ -134,6 +135,7 @@ export default function PaymentPanel({ bookingId, customerView, onChanged }: Pro
       {bill.status === 'paid' && <div className="mt-4 space-y-1 text-sm text-ink-soft">
         {bill.method && <p>{t('Paid by')}: {t(METHODS.find(m => m.value === bill.method)?.label || '')}</p>}
         {bill.earned && <p data-testid="points-earned">{t('Reward Points earned: {points}', { points: bill.earned.rewardPoints })}</p>}
+        {!bill.earned && <p>{t('Points are credited after payment and your massage is completed.')}</p>}
         <button type="button" onClick={() => window.print()} className="mt-2 rounded-full border border-bronze px-4 py-2 font-semibold text-bronze-deep hover:bg-bronze-soft print:hidden">{t('Print bill')}</button>
       </div>}
 

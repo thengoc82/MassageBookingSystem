@@ -10,6 +10,7 @@ class MembershipPackage(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     code = db.Column(db.String(20), unique=True, nullable=False, index=True)
     customer_id = db.Column(db.Integer, db.ForeignKey('customers.id'), nullable=False, index=True)
+    plan_id = db.Column(db.Integer, db.ForeignKey('package_plans.id'), nullable=True, index=True)
     phone_number = db.Column(db.String(20), nullable=False, index=True)
     shop_id = db.Column(db.Integer, db.ForeignKey('shops.id'), nullable=False)
     course_id = db.Column(db.Integer, db.ForeignKey('courses.id'), nullable=False)

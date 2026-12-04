@@ -15,6 +15,8 @@ from sqlalchemy.exc import OperationalError
 
 from app.extensions import db
 from app.models.booking import Booking, BookingTherapist
+from app.models.course import Course
+from app.services.hold_service import active_occupancy_filter
 from app.models.shop import Shop
 from app.models.staff_transfer import StaffTransfer
 from app.models.therapist import Therapist
@@ -24,7 +26,6 @@ from app.utils.errors import APIError, BusinessRuleViolation, ResourceNotFound, 
 
 TRAVEL = timedelta(minutes=45)
 HOLD = timedelta(minutes=30)
-BUSY_STATUSES = ('Booked', 'CheckedIn')
 
 
 def _now():
@@ -48,7 +49,8 @@ def _is_active(transfer, now=None):
 
 
 def _active_on(day, **filters):
-    rows = StaffTransfer.query.filter_by(transfer_date=day, **filters).filter(
+    rows = StaffTransfer.query.filter_by(**filters).filter(
+        StaffTransfer.transfer_date <= day, StaffTransfer.end_date >= day,
         StaffTransfer.status.in_(('approved', 'pending'))).all()
     now = _now()
     return [row for row in rows if _is_active(row, now)]
@@ -72,7 +74,8 @@ def blocked_therapist_ids(shop_id, day, start, end):
 def transferred_in_ids(shop_id, day, start, end):
     """Approved visitors who cover this whole window at ``shop_id``."""
     return {row.therapist_id for row in StaffTransfer.query.filter_by(
-        transfer_date=day, to_shop_id=shop_id, status='approved').all()
+        to_shop_id=shop_id, status='approved').filter(
+            StaffTransfer.transfer_date <= day, StaffTransfer.end_date >= day).all()
         if row.start_time <= start and row.end_time >= end}
 
 
@@ -80,7 +83,7 @@ def _busy_with_bookings(therapist_id, window_start, window_end):
     """Bookings (at any branch) that overlap the padded window for this therapist."""
     query = Booking.query.outerjoin(BookingTherapist).filter(
         Booking.booking_date.in_({window_start.date(), window_end.date()}),
-        Booking.status.in_(BUSY_STATUSES),
+        active_occupancy_filter(),
         or_(Booking.therapist_id == therapist_id, BookingTherapist.therapist_id == therapist_id),
     )
     for booking in query.all():
@@ -140,6 +143,11 @@ def _parse(day, start, duration):
     return parsed_day, parsed_start, parsed_end.time()
 
 
+def _days(first, last):
+    for offset in range((last - first).days + 1):
+        yield first + timedelta(days=offset)
+
+
 def suggestions(shop_id, day, start, duration, course_id=None):
     """Therapists from other branches who could cover this window at ``shop_id``."""
     from app.services.therapist_service import TherapistService
@@ -166,6 +174,11 @@ def suggestions(shop_id, day, start, duration, course_id=None):
 def _lock_write():
     if db.engine.dialect.name == 'sqlite':
         db.session.connection().exec_driver_sql('BEGIN IMMEDIATE')
+
+
+def _lock_shops(*shop_ids):
+    if db.engine.dialect.name != 'sqlite':
+        Shop.query.filter(Shop.id.in_(set(shop_ids))).order_by(Shop.id).with_for_update().all()
 
 
 def _conflict(error):
@@ -197,6 +210,10 @@ def serialize(transfer):
         'fromShopId': transfer.from_shop_id, 'fromShopName': from_shop.name if from_shop else None,
         'toShopId': transfer.to_shop_id, 'toShopName': to_shop.name if to_shop else None,
         'date': transfer.transfer_date.isoformat(),
+        'endDate': transfer.end_date.isoformat(), 'reason': transfer.reason,
+        'courseId': transfer.course_id,
+        'period': ('completed' if transfer.end_date < booking_now().date() else
+                   'active' if transfer.transfer_date <= booking_now().date() else 'upcoming'),
         'startTime': transfer.start_time.strftime('%H:%M'), 'endTime': transfer.end_time.strftime('%H:%M'),
         'travelMinutes': int(TRAVEL.total_seconds() // 60),
         'status': effective_status(transfer),
@@ -223,19 +240,44 @@ def request(data, actor):
         raise ValidationError('therapistId and toShopId must be integers')
     day, start, end = _parse(data.get('date'), data.get('startTime'), data.get('duration'))
     try:
+        end_date = date_type.fromisoformat(data.get('endDate', day.isoformat()))
+    except (TypeError, ValueError):
+        raise ValidationError('endDate must be YYYY-MM-DD')
+    if end_date < day or (end_date - day).days > 30:
+        raise ValidationError('Assignment must last 1–31 days')
+    reason = data.get('reason', 'Staff shortage')
+    if not isinstance(reason, str) or not reason.strip() or len(reason) > 500:
+        raise ValidationError('reason must be 1–500 characters')
+    course_id = data.get('courseId')
+    if course_id is not None and type(course_id) is not int:
+        raise ValidationError('courseId must be an integer')
+    try:
         _lock_write()
-        therapist = db.session.get(Therapist, therapist_id)
         shop = db.session.get(Shop, to_shop_id)
-        if therapist is None:
-            raise ResourceNotFound('Therapist')
         if shop is None:
             raise ResourceNotFound('Shop')
+        home_id = db.session.query(Therapist.shop_id).filter_by(id=therapist_id).scalar()
+        if home_id is None:
+            raise ResourceNotFound('Therapist')
+        _lock_shops(home_id, to_shop_id)
+        therapist_query = Therapist.query.filter_by(id=therapist_id)
+        if db.engine.dialect.name != 'sqlite':
+            therapist_query = therapist_query.with_for_update()
+        therapist = therapist_query.first()
+        if therapist is None:
+            raise ResourceNotFound('Therapist')
         if shop.status != 'Open' or start < shop.open_time or end > shop.close_time:
             raise BusinessRuleViolation('SHOP_CLOSED', 'The destination branch is not open at that time')
-        _assert_free(therapist, to_shop_id, day, start, end)
+        if course_id is not None:
+            course = db.session.get(Course, course_id)
+            if course is None or course.shop_id != to_shop_id or course_id not in {c.id for c in therapist.qualified_courses}:
+                raise BusinessRuleViolation('NOT_QUALIFIED', 'Therapist is not qualified for this branch service')
+        for assignment_day in _days(day, end_date):
+            _assert_free(therapist, to_shop_id, assignment_day, start, end)
         transfer = StaffTransfer(
             therapist_id=therapist.id, from_shop_id=therapist.shop_id, to_shop_id=to_shop_id,
-            transfer_date=day, start_time=start, end_time=end, status='pending',
+            transfer_date=day, end_date=end_date, start_time=start, end_time=end, status='pending',
+            reason=reason.strip(), course_id=course_id,
             hold_expires_at=_now() + HOLD, requested_by=actor,
         )
         db.session.add(transfer)
@@ -257,9 +299,18 @@ def approve(transfer_id, actor):
             return transfer
         if transfer.status != 'pending':
             raise APIError('INVALID_TRANSFER_STATUS', f'A {transfer.status} request cannot be approved', 409)
-        if not _is_active(transfer):
-            # The hold lapsed: the therapist may have been given other work in the meantime.
-            _assert_free(transfer.therapist, transfer.to_shop_id, transfer.transfer_date,
+        _lock_shops(transfer.from_shop_id, transfer.to_shop_id)
+        if db.engine.dialect.name != 'sqlite':
+            Therapist.query.filter_by(id=transfer.therapist_id).with_for_update().first()
+        if transfer.therapist.shop_id != transfer.from_shop_id:
+            raise BusinessRuleViolation('HOME_BRANCH_CHANGED', 'Therapist home branch changed after request')
+        if transfer.course_id is not None and transfer.course_id not in {c.id for c in transfer.therapist.qualified_courses}:
+            raise BusinessRuleViolation('NOT_QUALIFIED', 'Therapist is no longer qualified for the requested service')
+        # Recheck every date, including while a hold is live; bookings can be edited meanwhile.
+        for assignment_day in _days(transfer.transfer_date, transfer.end_date):
+            if assignment_day < booking_now().date():
+                continue
+            _assert_free(transfer.therapist, transfer.to_shop_id, assignment_day,
                          transfer.start_time, transfer.end_time, exclude_transfer_id=transfer.id)
         transfer.status = 'approved'
         transfer.hold_expires_at = None
@@ -274,19 +325,22 @@ def approve(transfer_id, actor):
 
 
 def _close(transfer_id, actor, new_status, allowed):
+    _lock_write()
     transfer = _get(transfer_id)
+    _lock_shops(transfer.from_shop_id, transfer.to_shop_id)
     if transfer.status == new_status:
         return transfer
     if transfer.status not in allowed:
         raise APIError('INVALID_TRANSFER_STATUS', f'A {transfer.status} request cannot be {new_status}', 409)
     if transfer.status == 'approved':
-        begin, finish = _bounds(transfer.transfer_date, transfer.start_time, transfer.end_time)
         used = Booking.query.outerjoin(BookingTherapist).filter(
-            Booking.shop_id == transfer.to_shop_id, Booking.booking_date == transfer.transfer_date,
-            Booking.status.in_(BUSY_STATUSES),
+            Booking.shop_id == transfer.to_shop_id,
+            Booking.booking_date >= transfer.transfer_date, Booking.booking_date <= transfer.end_date,
+            active_occupancy_filter(),
             or_(Booking.therapist_id == transfer.therapist_id, BookingTherapist.therapist_id == transfer.therapist_id),
         ).all()
-        if any(_overlaps(begin, finish, *_bounds(b.booking_date, b.start_time, b.end_time)) for b in used):
+        if any(_overlaps(*_bounds(b.booking_date, transfer.start_time, transfer.end_time),
+                         *_bounds(b.booking_date, b.start_time, b.end_time)) for b in used):
             raise BusinessRuleViolation('TRANSFER_IN_USE', 'A booking already uses this therapist; cancel it first')
     transfer.status = new_status
     transfer.hold_expires_at = None

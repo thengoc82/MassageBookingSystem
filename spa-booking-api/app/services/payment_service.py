@@ -1,8 +1,8 @@
 """Payments and bills for bookings.
 
 A payment is created ``pending`` with a price snapshot, and becomes ``paid`` only when staff (or the
-bank webhook) confirms the money arrived. Reward Points are spent and earned at that moment, never
-earlier, so an abandoned QR payment costs the customer nothing.
+bank webhook) confirms the money arrived. Points are redeemed at payment; earnings post after
+both payment and service completion.
 """
 from datetime import datetime
 from urllib.parse import quote as url_quote
@@ -14,12 +14,12 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from app.extensions import db
 from app.models.booking import Booking
 from app.models.customer import Customer
-from app.models.payment import Payment
+from app.models.payment import LoyaltyEntry, Payment
 from app.services import loyalty_service, pricing_service
 from app.utils.errors import APIError, BusinessRuleViolation, ResourceNotFound, ValidationError
 
 METHODS = ('cash', 'qr', 'bank_transfer')
-PAYABLE_STATUSES = ('Booked', 'CheckedIn', 'CheckedOut')
+PAYABLE_STATUSES = ('Booked', 'CheckedIn', 'CheckedOut', 'CHECKED_IN', 'IN_SERVICE', 'COMPLETED')
 
 
 def _lock_write():
@@ -178,7 +178,8 @@ def _mark_paid(payment, booking, actor, now=None):
     payment.confirmed_by = actor
     payment.bill_number = _next_bill_number(now)
     db.session.flush()
-    loyalty_service.earn(customer, payment, now)
+    if booking.status in ('COMPLETED', 'CheckedOut'):
+        loyalty_service.earn(customer, payment, now)
 
 
 def confirm(payment_id, actor):
@@ -320,11 +321,10 @@ def bill(booking):
     status = payment_status(booking)
     earned = None
     if payment is not None and payment.status == 'paid':
-        tier = loyalty_service.tier_by_name(payment.tier_name)
-        earned = {
-            'rewardPoints': loyalty_service.reward_points_for(payment.amount, tier),
-            'tierPoints': payment.amount // loyalty_service.VND_PER_TIER_POINT,
-        }
+        entry = LoyaltyEntry.query.filter_by(payment_id=payment.id, kind='earn').first()
+        if entry is not None:
+            earned = {'rewardPoints': entry.reward_points,
+                      'tierPoints': entry.spend // loyalty_service.VND_PER_TIER_POINT}
     return {
         'status': status,
         'provisional': status not in ('paid', 'package'),

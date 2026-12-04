@@ -253,6 +253,7 @@ export interface LoyaltySummary {
   tierPoints: number;
   spendLast12Months: number;
   nextRank: { name: string; spendNeeded: number } | null;
+  recent?: { kind: 'earn' | 'redeem' | 'reverse_earn' | 'restore_redeem'; rewardPoints: number; spend: number; createdAt: string | null }[];
 }
 
 export interface PaymentInvoice {
@@ -295,6 +296,10 @@ export interface BookingFormData {
 export type TherapistPreferenceType = 'no_preference' | 'specific' | 'gender';
 
 export interface PackagePlan {
+  planId?: number;
+  name?: string;
+  description?: string;
+  isActive?: boolean;
   days: number;
   discountPercent: number;
   bonusTickets: number;
@@ -311,6 +316,7 @@ export interface PackageBooking {
 
 export interface MembershipPackage {
   packageId: number;
+  planId?: number | null;
   code: string;
   phoneNumber: string;
   shopId: number;
@@ -355,6 +361,8 @@ export interface StaffTransfer {
   transferId: number; therapistId: number; therapistName: string; therapistGender: string;
   fromShopId: number; fromShopName: string | null; toShopId: number; toShopName: string | null;
   date: string; startTime: string; endTime: string; travelMinutes: number;
+  endDate?: string; reason?: string; courseId?: number | null;
+  period?: 'active' | 'upcoming' | 'completed';
   status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'expired';
   holdExpiresAt: string | null; requestedBy: string | null; decidedBy: string | null;
 }

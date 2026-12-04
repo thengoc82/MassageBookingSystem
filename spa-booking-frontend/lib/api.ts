@@ -278,6 +278,13 @@ export const api = {
     decideStaffTransfer: (id: number, action: 'approve' | 'reject' | 'cancel') =>
       authFetch(`${API_BASE_URL}/admin/staff-transfers/${id}/${action}`, { method: 'PATCH' }),
     getPackages: (status?: string) => authFetch(`${API_BASE_URL}/admin/packages${status ? `?status=${status}` : ''}`),
+    getPackage: (id: number) => authFetch(`${API_BASE_URL}/admin/packages/${id}`),
+    updatePackage: (id: number, data: Record<string, unknown>) => authFetch(`${API_BASE_URL}/admin/packages/${id}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
+    getPackagePlans: () => authFetch(`${API_BASE_URL}/admin/package-plans`),
+    savePackagePlan: (data: Record<string, unknown>, id?: number) => authFetch(`${API_BASE_URL}/admin/package-plans${id ? `/${id}` : ''}`, {
+      method: id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
+    getPackagePlanPurchases: (id: number) => authFetch(`${API_BASE_URL}/admin/package-plans/${id}/purchases`),
     createPackage: (data: Record<string, unknown>) => authFetch(`${API_BASE_URL}/packages`, { method: 'POST', body: JSON.stringify(data) }),
     getProfile: (phone: string) => authFetch(`${API_BASE_URL}/admin/profile?phone=${encodeURIComponent(phone)}`),
     unlinkPhone: (phoneNumber: string) => authFetch(`${API_BASE_URL}/admin/profile/links`, {

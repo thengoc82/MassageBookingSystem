@@ -248,22 +248,22 @@ Customer booking dates and start times use the Asia/Ho_Chi_Minh clock. Elapsed s
 - A Booking has a **Bill** from the moment it is created: provisional ("Unpaid") until paid, then the official receipt with a bill number. Payment happens after the service, with no deposit; a customer may also pay online early through the booking code.
 - Methods: `cash`, `qr` (VietQR image) and `bank_transfer`. Cash, QR and transfer stay `pending` until an **admin** confirms the money arrived (or the webhook `POST /api/payments/webhook` with `X-Webhook-Secret` reports `{reference, amount}`; the reference is the booking code). Only one pending-or-paid Payment exists per Booking.
 - If the price changes while a payment is pending, it is cancelled. A paid Booking cannot change price (`PAID_BOOKING_LOCKED`).
-- Cancelling a paid Booking refunds it in full and reverses its loyalty points; a late cancel carries no fee, it is only recorded.
+- Cancelling a paid Booking before service completion refunds it in full and restores redeemed points; no points have yet been earned. A late cancel carries no fee, it is only recorded.
 
 ### Loyalty (Reward Points and rank)
 - Two measures: **Reward Points** (spendable, 100 points = 10,000 VND, expire 12 months after earning, used oldest first) and **Tier spend** (money really paid in the rolling last 12 months).
 - Ranks by tier spend: Bronze (default), Silver 10M, Gold 30M, Platinum 60M VND. Member discount 0/5/10/15%; earn multiplier 1/1.2/1.5/2 (10,000 VND = 1 base point, rounded down).
-- Order of calculation: member discount, then Reward Points (at most 30% of the discounted bill), then earn on the amount actually paid. Refunds reverse earned points and restore redeemed ones.
+- Order of calculation: member discount, then Reward Points (at most 30% of the discounted bill). Redemption occurs at confirmed payment. A normal booking earns on the amount actually paid only after both payment and completed service. The staff-confirmed and simulated QR payment paths use the same loyalty ledger; each paid source can produce only one earn entry. Cancelled, expired, and package-covered bookings do not earn. Refunds reverse earned points and restore redeemed ones where applicable.
 
 ### Membership Package
-- Plans: 30 / 90 / 180 / 365 days of one 60-minute full-body massage per day at a fixed time, base 300,000 VND per day, discount 20 / 25 / 30 / 35%, bonus tickets 1 / 5 / 15 / 40. Prepaid; starts when an admin confirms payment. No Reward Points, no member discount on top.
+- Package Plans are admin-managed saleable definitions with name, description, term days, price, discount, bonus tickets, and active state. The initial definitions are 30 / 90 / 180 / 365 days of one 60-minute massage per day, base 300,000 VND per day, discount 20 / 25 / 30 / 35%, bonus tickets 1 / 5 / 15 / 40. Deactivated plans disappear from the customer catalog, while existing purchases keep their snapshotted price and terms. A pending purchase's daily time and start date may be changed; an active purchase's bookings are preserved. Prepaid; starts when an admin confirms payment. No Reward Points, no member discount on top.
 - Each covered day is a Booking (`packageKind = daily`) created 14 days ahead; unbookable days are reported, not failed. Package bookings cost 0.
 - A day cancelled at least 2 hours ahead moves to the end of the term; a late cancel or no-show uses the day.
 - Cancel: refund = price − used days × per-day price (100% if unused); bonus tickets are gifts, never deducted, lost on cancel. Hold: up to 60 days total. Transfer: once. Bonus tickets: one flexible 60-minute visit each, expire with the package.
 
 ### Cross-branch Staff Transfer
-- When a branch has beds but no free therapist, admins can borrow one from another branch for one service window. Candidates are active, qualified, on shift for the service plus 45 minutes of travel each side, and free of bookings and other transfers in that padded window.
-- A request holds the therapist for 30 minutes (home branch stops offering them); the manager approves or rejects; an unanswered hold lapses. Once approved the destination offers the visitor for the lent window.
+- When a branch has beds but no free therapist, admins can borrow one from another branch for one or more consecutive dates at the same daily hours (up to 31 days), with a reason and optional required service. The therapist keeps the permanent home branch. Candidates are active, qualified for any requested service, on shift for the service plus 45 minutes of travel each side, and free of bookings and other transfers in that padded window on every assignment date.
+- A request holds the therapist for 30 minutes (home branch stops offering them); the manager approves or rejects; an unanswered hold lapses. Approval rechecks bookings and overlapping assignments for every date. Only approved assignments offer the visitor at the destination, and the visitor returns to home availability after the end date. The creator and decision maker are recorded.
 - An approved transfer in use by a booking cannot be cancelled.
 
 ### Therapist Assignment
@@ -271,7 +271,7 @@ Customer booking dates and start times use the Asia/Ho_Chi_Minh clock. Elapsed s
   (`specific` + therapist id, `gender` + `Male`/`Female`, or `no_preference`). The service rechecks
   that therapist's shift and availability at confirm time for `specific`.
 - **Group (2+):** Cannot request a specific therapist or therapist gender. System assigns one distinct available therapist per guest, ordered by the fewest booked minutes on that date and then therapist ID.
-- Therapist must belong to the same Shop as the Booking.
+- Therapist must belong to the Booking's Shop or have an approved temporary assignment covering that branch, date, and full booking time. The therapist's permanent Shop remains their home branch.
 - Therapist must be on an active Shift covering the Booking time.
 - Therapist must have no overlapping Booking.
 - Each guest also gets a distinct free Bed (lowest ID first); if fewer Beds than guests are free the booking fails with `NO_BED_AVAILABLE`. Editing a booking re-checks Beds, ignoring the booking's own current Beds.
@@ -285,7 +285,7 @@ Public service discovery lists active Courses at open Shops only when they have 
 
 ### Booking Modification
 - A booking request with `services` uses the simulated QR checkout: creation reserves a short-lived hold in `PENDING_PAYMENT`, and successful simulated payment changes it to `CONFIRMED`. A legacy request using only `courseId` creates a `Booked` visit, which can use the staff-confirmed payment and loyalty flow. A legacy visit may also enter simulated checkout explicitly; that creates its hold and payment attempt before confirmation.
-- The payment tables serve different flows: `PaymentAttempt` records simulated QR attempts and holds; `Payment` records staff-confirmed cash, bank transfer, or QR payments, bills, and Reward Points. Booking summaries expose either flow through a normalized payment status.
+- The payment tables serve different flows: `PaymentAttempt` records simulated QR attempts and holds; `Payment` records staff-confirmed cash, bank transfer, or QR payments and bills. Both can be linked to one Reward Points ledger entry after completed service. Booking summaries expose either flow through a normalized payment status.
 - Only `Booked` status bookings can be modified.
 - The customer booking detail offers edits only after phone-code verification. Customers may change the date, start time, duration through a valid course selection, main courses, add-ons, and a one-guest therapist preference. Shop, guest count, phone, status, and saved notes are read-only in this flow.
 - Every PATCH rechecks shop hours, active course options, shifts, and therapist availability in the local booking transaction, excluding the booking being edited. The public slot list includes the existing booking as occupied, so it is guidance rather than a final edit decision. No external POS modification adapter exists.

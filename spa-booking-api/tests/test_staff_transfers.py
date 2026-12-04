@@ -130,6 +130,57 @@ def test_an_approved_transfer_lets_the_destination_book_the_visitor(client, samp
     assert visitor.id not in _free_at(sample_shop, time(15, 0), time(16, 0))
 
 
+def test_two_day_assignment_only_covers_its_period_and_keeps_home_branch(client, sample_shop, sample_courses, sample_therapists, branch_b):
+    home, visitor = branch_b
+    requested = client.post('/api/admin/staff-transfers', headers=_admin(), json={
+        'therapistId': visitor.id, 'toShopId': sample_shop.id, 'date': _day(3).isoformat(),
+        'endDate': _day(4).isoformat(), 'startTime': '12:00', 'duration': 60,
+        'reason': 'Two-day shortage', 'courseId': sample_courses[0].id})
+    assert requested.status_code == 201, requested.get_json()
+    transfer_id = requested.get_json()['data']['transferId']
+    assert visitor.id not in _free_at(sample_shop, offset=4)
+    assert _decide(client, transfer_id, 'approve').status_code == 200
+    assert visitor.id in _free_at(sample_shop, offset=3)
+    assert visitor.id in _free_at(sample_shop, offset=4)
+    assert visitor.id not in _free_at(sample_shop, offset=5)
+    assert visitor.id in _free_at(home, offset=5)
+    assert db.session.get(Therapist, visitor.id).shop_id == home.id
+    overlap = _request(client, visitor, sample_shop, offset=4)
+    assert overlap.status_code == 422 and overlap.get_json()['error']['code'] == 'ALREADY_TRANSFERRED'
+    assert client.get('/api/admin/staff-transfers', headers=_admin()).get_json()['data'][0]['reason'] == 'Two-day shortage'
+
+
+def test_assignment_checks_second_day_bookings_and_required_skill(client, sample_shop, sample_courses, sample_therapists, branch_b):
+    home, visitor = branch_b
+    customer = Customer(phone_number='0911000333')
+    db.session.add(customer)
+    db.session.flush()
+    db.session.add(Booking(booking_code='BKTEST0003', shop_id=home.id, customer_id=customer.id,
+                           phone_number=customer.phone_number, booking_date=_day(4),
+                           start_time=time(12, 0), end_time=time(13, 0), number_of_people=1,
+                           therapist_id=visitor.id, status='CONFIRMED'))
+    db.session.commit()
+    body = {'therapistId': visitor.id, 'toShopId': sample_shop.id, 'date': _day(3).isoformat(),
+            'endDate': _day(4).isoformat(), 'startTime': '12:00', 'duration': 60,
+            'reason': 'Staff shortage', 'courseId': sample_courses[0].id}
+    blocked = client.post('/api/admin/staff-transfers', headers=_admin(), json=body)
+    assert blocked.status_code == 422 and blocked.get_json()['error']['code'] == 'THERAPIST_BUSY'
+    assert db.session.get(Therapist, visitor.id).shop_id == home.id
+
+
+def test_assignment_rejects_unqualified_required_service(client, sample_shop, branch_b):
+    _, visitor = branch_b
+    from app.models import Course
+    specialist = Course(shop_id=sample_shop.id, name='Specialist massage', duration=60, price=500000, course_type='main')
+    db.session.add(specialist)
+    db.session.commit()
+    response = client.post('/api/admin/staff-transfers', headers=_admin(), json={
+        'therapistId': visitor.id, 'toShopId': sample_shop.id, 'date': _day(3).isoformat(),
+        'endDate': _day(4).isoformat(), 'startTime': '12:00', 'duration': 60,
+        'reason': 'Need a specialist', 'courseId': specialist.id})
+    assert response.status_code == 422 and response.get_json()['error']['code'] == 'NOT_QUALIFIED'
+
+
 def test_an_expired_hold_frees_the_therapist_again(client, sample_shop, sample_therapists, branch_b):
     shop_b, visitor = branch_b
     transfer_id = _request(client, visitor, sample_shop).get_json()['data']['transferId']

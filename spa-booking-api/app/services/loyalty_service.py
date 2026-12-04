@@ -113,12 +113,47 @@ def redeem(customer_id, payment, points, now=None):
 
 def earn(customer, payment, now=None):
     now = now or datetime.utcnow()
+    existing = LoyaltyEntry.query.filter_by(payment_id=payment.id, kind='earn').first()
+    if existing is not None:
+        return existing.reward_points
     tier = tier_by_name(payment.tier_name)
     points = reward_points_for(payment.amount, tier)
     db.session.add(LoyaltyEntry(
         customer_id=customer.id, payment_id=payment.id, kind='earn',
         reward_points=points, spend=payment.amount, remaining=points,
         expires_at=now + POINT_LIFETIME, created_at=now, note='Earned from payment',
+    ))
+    db.session.flush()
+    refresh_rank(customer, now)
+    return points
+
+
+def earn_completed_booking(booking, now=None):
+    """Credit a paid service once, in the checkout transaction.
+
+    Package visits are prepaid and have no separate purchase price to earn on.
+    """
+    if booking.status not in ('COMPLETED', 'CheckedOut') or booking.package_id is not None:
+        return 0
+    now = now or datetime.utcnow()
+    payment = next((p for p in booking.payments if p.status == 'paid'), None)
+    if payment is not None:
+        customer = db.session.get(Customer, payment.customer_id)
+        return earn(customer, payment, now)
+    attempt = next((p for p in booking.payment_attempts if p.status == 'PAID'), None)
+    if attempt is None:
+        return 0
+    existing = LoyaltyEntry.query.filter_by(payment_attempt_id=attempt.id, kind='earn').first()
+    if existing is not None:
+        return existing.reward_points
+    customer = db.session.get(Customer, booking.customer_id)
+    tier = current_tier(customer.id, now)
+    points = reward_points_for(attempt.amount, tier)
+    db.session.add(LoyaltyEntry(
+        customer_id=customer.id, payment_attempt_id=attempt.id, kind='earn',
+        reward_points=points, spend=attempt.amount, remaining=points,
+        expires_at=now + POINT_LIFETIME, created_at=now,
+        note='Earned from completed service',
     ))
     db.session.flush()
     refresh_rank(customer, now)

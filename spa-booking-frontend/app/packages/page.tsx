@@ -51,7 +51,11 @@ export default function PackagesPage() {
   }, [expireAccess]);
 
   useEffect(() => {
-    api.packages.plans().then(r => setPlans(r.data || [])).catch(() => setError('Could not load the packages.'));
+    api.packages.plans().then(r => {
+      const available: PackagePlan[] = r.data || [];
+      setPlans(available);
+      setSelected(current => available.some(plan => plan.days === current) ? current : (available[0]?.days ?? current));
+    }).catch(() => setError('Could not load the packages.'));
     api.shops.getAll().then(r => setShops(r.data || [])).catch(() => undefined);
     const access = getCustomerBookingAccess();
     // Reading the verified phone from session storage is only possible in the browser.
@@ -100,6 +104,8 @@ export default function PackagesPage() {
           {plans.map(p => <button key={p.days} type="button" onClick={() => setSelected(p.days)} aria-pressed={selected === p.days}
             className={`rounded-3xl border p-5 text-left shadow-sm transition ${selected === p.days ? 'border-bronze bg-bronze-soft' : 'border-line bg-ivory hover:border-bronze'}`}>
             <p className="font-display text-2xl font-semibold text-espresso">{t('{days} days', { days: p.days })}</p>
+            {p.name && <p className="text-sm font-semibold text-espresso">{p.name}</p>}
+            {p.description && <p className="text-xs text-ink-soft">{p.description}</p>}
             <p className="mt-1 text-sm font-semibold text-bronze-deep">−{p.discountPercent}%</p>
             <p className="mt-3 text-lg font-bold text-espresso">{money(p.price)}</p>
             <p className="text-xs text-ink-soft">{money(p.dayPrice)} / {t('day')} <s>{money(p.baseDayPrice)}</s></p>

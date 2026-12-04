@@ -49,6 +49,7 @@ class LoyaltyEntry(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     customer_id = db.Column(db.Integer, db.ForeignKey('customers.id'), nullable=False, index=True)
     payment_id = db.Column(db.Integer, db.ForeignKey('payments.id'), nullable=True, index=True)
+    payment_attempt_id = db.Column(db.Integer, db.ForeignKey('payment_attempts.id'), nullable=True, index=True)
     kind = db.Column(db.String(20), nullable=False)
     reward_points = db.Column(db.Integer, nullable=False, default=0)
     spend = db.Column(db.Integer, nullable=False, default=0)
@@ -61,4 +62,10 @@ class LoyaltyEntry(db.Model):
         db.CheckConstraint(
             "kind IN ('earn', 'redeem', 'reverse_earn', 'restore_redeem')", name='check_loyalty_kind'),
         db.CheckConstraint('remaining >= 0', name='check_loyalty_remaining'),
+        db.Index('ux_loyalty_earn_payment', 'payment_id', unique=True,
+                 sqlite_where=db.text("kind = 'earn' AND payment_id IS NOT NULL"),
+                 postgresql_where=db.text("kind = 'earn' AND payment_id IS NOT NULL")),
+        db.Index('ux_loyalty_earn_attempt', 'payment_attempt_id', unique=True,
+                 sqlite_where=db.text("kind = 'earn' AND payment_attempt_id IS NOT NULL"),
+                 postgresql_where=db.text("kind = 'earn' AND payment_attempt_id IS NOT NULL")),
     )

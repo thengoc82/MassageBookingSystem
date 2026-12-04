@@ -4,7 +4,7 @@ import pytest
 from flask_jwt_extended import create_access_token
 
 from app.extensions import db
-from app.models import Booking, Course, MembershipPackage
+from app.models import Booking, Course, LoyaltyEntry, MembershipPackage
 from app.services import package_service
 from app.utils.booking_clock import booking_now
 
@@ -57,6 +57,48 @@ def test_plans_follow_the_agreed_prices(client):
     assert plans[365]['price'] == 71_175_000 and plans[365]['bonusTickets'] == 40
 
 
+def test_admin_plan_edits_and_deactivation_preserve_existing_purchase(client, sample_shop, course):
+    plan = next(p for p in client.get('/api/packages/plans').get_json()['data'] if p['days'] == 30)
+    bought = _buy(client, sample_shop, course)
+    assert bought.status_code == 201, bought.get_json()
+    purchase_id = bought.get_json()['data']['packageId']
+    assert client.patch(f"/api/admin/package-plans/{plan['planId']}", json={'price': 8_000_000}).status_code == 401
+    edited = client.patch(f"/api/admin/package-plans/{plan['planId']}", headers=_admin(),
+                          json={'name': 'Daily care', 'price': 8_000_000, 'bonusTickets': 2})
+    assert edited.status_code == 200, edited.get_json()
+    public = client.get('/api/packages/plans').get_json()['data']
+    assert next(p for p in public if p['days'] == 30)['price'] == 8_000_000
+    assert _buy(client, sample_shop, course, phone='0900000001').get_json()['data']['price'] == 8_000_000
+    detail = client.get(f'/api/admin/packages/{purchase_id}', headers=_admin()).get_json()['data']
+    assert detail['price'] == 7_200_000 and detail['bonusTicketsTotal'] == 1
+    purchases = client.get(f"/api/admin/package-plans/{plan['planId']}/purchases", headers=_admin()).get_json()['data']
+    assert any(p['packageId'] == purchase_id for p in purchases)
+    changed_term = client.patch(f"/api/admin/package-plans/{plan['planId']}", headers=_admin(), json={'days': 31})
+    assert changed_term.status_code == 200, changed_term.get_json()
+    purchases = client.get(f"/api/admin/package-plans/{plan['planId']}/purchases", headers=_admin()).get_json()['data']
+    assert any(p['packageId'] == purchase_id and p['planDays'] == 30 for p in purchases)
+    disabled = client.patch(f"/api/admin/package-plans/{plan['planId']}", headers=_admin(), json={'isActive': False})
+    assert disabled.status_code == 200
+    assert all(p['days'] != 31 for p in client.get('/api/packages/plans').get_json()['data'])
+    assert _buy(client, sample_shop, course, phone='0900000002').status_code == 400
+    assert client.get(f'/api/admin/packages/{purchase_id}', headers=_admin()).get_json()['data']['price'] == 7_200_000
+
+
+def test_admin_creates_plan_and_changes_pending_schedule(client, sample_shop, course):
+    created = client.post('/api/admin/package-plans', headers=_admin(), json={
+        'name': 'Trial', 'description': 'One week', 'days': 7, 'baseDayPrice': 300000,
+        'discountPercent': 10, 'price': 1_890_000, 'bonusTickets': 0, 'isActive': True})
+    assert created.status_code == 201, created.get_json()
+    assert any(p['days'] == 7 for p in client.get('/api/packages/plans').get_json()['data'])
+    bought = _buy(client, sample_shop, course, days=7)
+    assert bought.status_code == 201, bought.get_json()
+    package_id = bought.get_json()['data']['packageId']
+    moved = client.patch(f'/api/admin/packages/{package_id}', headers=_admin(),
+                         json={'slotTime': '11:00', 'startDate': _day(3)})
+    assert moved.status_code == 200, moved.get_json()
+    assert moved.get_json()['data']['slotTime'] == '11:00'
+
+
 def test_buying_creates_a_pending_package_without_bookings(client, sample_shop, course, sample_therapists):
     response = _buy(client, sample_shop, course)
     assert response.status_code == 201, response.get_json()
@@ -89,6 +131,11 @@ def test_confirming_books_the_next_two_weeks_for_free(client, sample_shop, cours
     # Confirming twice does not double-book.
     client.patch(f'/api/admin/packages/{package_id}/confirm', headers=_admin())
     assert Booking.query.filter_by(package_id=package_id).count() == 14
+    assert LoyaltyEntry.query.filter_by(kind='earn').count() == 0
+    first = bookings[0]
+    assert client.patch(f'/api/admin/bookings/{first.id}/checkin', headers=_admin()).status_code == 200
+    assert client.patch(f'/api/admin/bookings/{first.id}/checkout', headers=_admin()).status_code == 200
+    assert LoyaltyEntry.query.filter_by(kind='earn').count() == 0
 
 
 def test_only_admins_confirm_money(client, sample_shop, course, sample_therapists):
