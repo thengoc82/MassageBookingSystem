@@ -29,7 +29,7 @@ export default function PackagesPage() {
   const [shopId, setShopId] = useState<number | ''>('');
   const [courseId, setCourseId] = useState<number | ''>('');
   const [slotTime, setSlotTime] = useState('10:00');
-  const [startDate, setStartDate] = useState(localDateStr(new Date(Date.now() + 86400000)));
+  const [startDate, setStartDate] = useState(() => localDateStr(new Date(Date.now() + 86400000)));
   const [method, setMethod] = useState<'cash' | 'qr' | 'bank_transfer'>('cash');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

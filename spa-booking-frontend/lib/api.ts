@@ -160,6 +160,16 @@ export const api = {
     }).then(handleResponse),
   },
 
+  profile: {
+    get: (phone: string) => fetch(`${API_BASE_URL}/profile?phone=${encodeURIComponent(phone)}`, {
+      headers: customerBookingHeaders()
+    }).then(handleResponse),
+    link: (phoneNumber: string, code: string) => fetch(`${API_BASE_URL}/profile/links`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...customerBookingHeaders() },
+      body: JSON.stringify({ phoneNumber, code })
+    }).then(handleResponse),
+  },
+
   packages: {
     plans: () => fetch(`${API_BASE_URL}/packages/plans`).then(handleResponse),
     list: (phone: string) => fetch(`${API_BASE_URL}/packages?phone=${encodeURIComponent(phone)}`, {
@@ -196,6 +206,13 @@ export const api = {
     checkinBooking: (id: number) => authFetch(`${API_BASE_URL}/admin/bookings/${id}/checkin`, { method: 'PATCH' }),
     checkoutBooking: (id: number) => authFetch(`${API_BASE_URL}/admin/bookings/${id}/checkout`, { method: 'PATCH' }),
     confirmPayment: (id: number) => authFetch(`${API_BASE_URL}/admin/payments/${id}/confirm`, { method: 'PATCH' }),
+    suggestStaffTransfers: (shopId: number, params: Record<string, string>) =>
+      authFetch(`${API_BASE_URL}/admin/shops/${shopId}/staff-transfer-suggestions?${new URLSearchParams(params).toString()}`),
+    getStaffTransfers: (status?: string) => authFetch(`${API_BASE_URL}/admin/staff-transfers${status ? `?status=${status}` : ''}`),
+    requestStaffTransfer: (data: Record<string, unknown>) => authFetch(`${API_BASE_URL}/admin/staff-transfers`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
+    decideStaffTransfer: (id: number, action: 'approve' | 'reject' | 'cancel') =>
+      authFetch(`${API_BASE_URL}/admin/staff-transfers/${id}/${action}`, { method: 'PATCH' }),
     getPackages: (status?: string) => authFetch(`${API_BASE_URL}/admin/packages${status ? `?status=${status}` : ''}`),
     confirmPackage: (id: number) => authFetch(`${API_BASE_URL}/admin/packages/${id}/confirm`, { method: 'PATCH' }),
 

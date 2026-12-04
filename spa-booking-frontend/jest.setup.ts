@@ -27,4 +27,8 @@ jest.mock("lucide-react", () => ({
   X: () => null,
   Loader2: () => null,
   MessageCircle: () => null,
+  Mic: () => null,
+  MicOff: () => null,
+  Volume2: () => null,
+  VolumeX: () => null,
 }));

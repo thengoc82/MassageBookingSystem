@@ -1,7 +1,7 @@
 from flask import request
 
 from app.blueprints.public import public_bp
-from app.services import package_service
+from app.services import package_service, profile_service
 from app.services.booking_access import booking_identity, canonical_phone, require_customer_phone
 from app.utils import success_response
 from app.utils.errors import ResourceNotFound, ValidationError
@@ -21,7 +21,8 @@ def _owned(package_id):
     if identity.get('role') == 'admin' and identity.get('type') == 'admin':
         return package, identity
     if (identity.get('role') == 'customer' and identity.get('type') == 'customer_access'
-            and identity.get('phone') == canonical_phone(package.phone_number)):
+            and (identity.get('phone') == canonical_phone(package.phone_number)
+                 or profile_service.same_profile(identity.get('phone'), package.phone_number))):
         return package, identity
     raise ResourceNotFound('Package')
 

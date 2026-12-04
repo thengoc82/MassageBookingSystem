@@ -49,6 +49,7 @@ A block preventing a Customer from making new Bookings. Placed by Admin with a r
 ## Entity Attributes
 
 ### Customer
+- A phone can be linked into another phone's profile (max 5 phones) by proving both: a verified token for one and the one-time code sent to the other. Linked phones share Reward Points, spend, rank, and can see and pay each other's bookings and packages. Bookings keep their own phone. No chains; blocked phones cannot be linked.
 
 | Attribute     | Description              |
 |---------------|--------------------------|
@@ -259,6 +260,11 @@ Customer booking dates and start times use the Asia/Ho_Chi_Minh clock. Elapsed s
 - Each covered day is a Booking (`packageKind = daily`) created 14 days ahead; unbookable days are reported, not failed. Package bookings cost 0.
 - A day cancelled at least 2 hours ahead moves to the end of the term; a late cancel or no-show uses the day.
 - Cancel: refund = price − used days × per-day price (100% if unused); bonus tickets are gifts, never deducted, lost on cancel. Hold: up to 60 days total. Transfer: once. Bonus tickets: one flexible 60-minute visit each, expire with the package.
+
+### Cross-branch Staff Transfer
+- When a branch has beds but no free therapist, admins can borrow one from another branch for one service window. Candidates are active, qualified, on shift for the service plus 45 minutes of travel each side, and free of bookings and other transfers in that padded window.
+- A request holds the therapist for 30 minutes (home branch stops offering them); the manager approves or rejects; an unanswered hold lapses. Once approved the destination offers the visitor for the lent window.
+- An approved transfer in use by a booking cannot be cancelled.
 
 ### Therapist Assignment
 - **1-person booking:** Can request a therapist via `therapistPreferenceType` + `therapistPreferenceValue`

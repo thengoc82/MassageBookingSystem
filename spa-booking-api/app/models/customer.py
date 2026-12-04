@@ -11,6 +11,8 @@ class Customer(db.Model):
     member_rank = db.Column(db.String(20), nullable=False, default='Bronze')
     visit_count = db.Column(db.Integer, nullable=False, default=0)
     is_blocked = db.Column(db.Boolean, nullable=False, default=False)
+    # Set when this phone was linked into another customer's profile (shared points and rank).
+    profile_id = db.Column(db.Integer, db.ForeignKey('customers.id'), nullable=True, index=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     bookings = db.relationship('Booking', back_populates='customer', lazy='dynamic')

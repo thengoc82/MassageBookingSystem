@@ -7,7 +7,9 @@ from datetime import datetime, timedelta
 from sqlalchemy import func
 
 from app.extensions import db
+from app.models.customer import Customer
 from app.models.payment import LoyaltyEntry
+from app.services.profile_service import profile_ids
 from app.utils.errors import BusinessRuleViolation
 
 # name, minimum spend over the rank window, earn multiplier in thousandths, member discount in percent.
@@ -50,7 +52,7 @@ def max_redeemable_points(amount_after_discount):
 def spend_in_window(customer_id, now=None):
     now = now or datetime.utcnow()
     total = db.session.query(func.coalesce(func.sum(LoyaltyEntry.spend), 0)).filter(
-        LoyaltyEntry.customer_id == customer_id,
+        LoyaltyEntry.customer_id.in_(profile_ids(customer_id)),
         LoyaltyEntry.kind.in_(('earn', 'reverse_earn')),
         LoyaltyEntry.created_at >= now - RANK_WINDOW,
     ).scalar()
@@ -60,7 +62,7 @@ def spend_in_window(customer_id, now=None):
 def point_balance(customer_id, now=None):
     now = now or datetime.utcnow()
     total = db.session.query(func.coalesce(func.sum(LoyaltyEntry.remaining), 0)).filter(
-        LoyaltyEntry.customer_id == customer_id,
+        LoyaltyEntry.customer_id.in_(profile_ids(customer_id)),
         LoyaltyEntry.kind.in_(_LOT_KINDS),
         LoyaltyEntry.expires_at > now,
     ).scalar()
@@ -73,13 +75,16 @@ def current_tier(customer_id, now=None):
 
 def refresh_rank(customer, now=None):
     tier = current_tier(customer.id, now)
+    # Every phone in a profile shows the profile's rank.
+    for member in Customer.query.filter(Customer.id.in_(profile_ids(customer.id))).all():
+        member.member_rank = tier['name']
     customer.member_rank = tier['name']
     return tier
 
 
 def _lots(customer_id, now):
     return LoyaltyEntry.query.filter(
-        LoyaltyEntry.customer_id == customer_id,
+        LoyaltyEntry.customer_id.in_(profile_ids(customer_id)),
         LoyaltyEntry.kind.in_(_LOT_KINDS),
         LoyaltyEntry.remaining > 0,
         LoyaltyEntry.expires_at > now,
@@ -147,12 +152,12 @@ def summary(customer, now=None):
     tier = tier_for_spend(spend)
     next_tier = next((t for t in TIERS if t['minSpend'] > spend), None)
     expiring = db.session.query(func.coalesce(func.sum(LoyaltyEntry.remaining), 0)).filter(
-        LoyaltyEntry.customer_id == customer.id,
+        LoyaltyEntry.customer_id.in_(profile_ids(customer.id)),
         LoyaltyEntry.kind.in_(_LOT_KINDS),
         LoyaltyEntry.expires_at > now,
         LoyaltyEntry.expires_at <= now + EXPIRY_WARNING,
     ).scalar()
-    recent = LoyaltyEntry.query.filter_by(customer_id=customer.id).order_by(
+    recent = LoyaltyEntry.query.filter(LoyaltyEntry.customer_id.in_(profile_ids(customer.id))).order_by(
         LoyaltyEntry.created_at.desc(), LoyaltyEntry.id.desc()).limit(10).all()
     return {
         'customerId': customer.id,

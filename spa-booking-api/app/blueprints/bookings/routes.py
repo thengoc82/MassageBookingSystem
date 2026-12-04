@@ -50,6 +50,7 @@ def get_bookings():
     filters = {
         'shop_id': request.args.get('shopId', type=int),
         'phone': phone,
+        'include_linked': True,
         'status': request.args.get('status'),
         'date_from': request.args.get('dateFrom'),
         'date_to': request.args.get('dateTo'),

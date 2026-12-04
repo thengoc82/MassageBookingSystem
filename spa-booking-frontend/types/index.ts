@@ -266,3 +266,20 @@ export interface MembershipPackage {
   bank?: BankDetails;
   bookings?: PackageBooking[];
 }
+
+export interface CustomerProfile {
+  phones: { phoneNumber: string; isOwner: boolean }[];
+  maxPhones: number;
+}
+
+export interface StaffTransferSuggestion {
+  therapistId: number; name: string; gender: string; fromShopId: number; fromShopName: string | null; travelMinutes: number;
+}
+
+export interface StaffTransfer {
+  transferId: number; therapistId: number; therapistName: string; therapistGender: string;
+  fromShopId: number; fromShopName: string | null; toShopId: number; toShopName: string | null;
+  date: string; startTime: string; endTime: string; travelMinutes: number;
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'expired';
+  holdExpiresAt: string | null; requestedBy: string | null; decidedBy: string | null;
+}

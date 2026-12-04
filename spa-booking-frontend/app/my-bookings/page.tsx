@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { api, clearCustomerBookingAccess, getCustomerBookingAccess, saveCustomerBookingAccess } from '@/lib/api';
 import { statusBadgeClass } from '@/lib/bookingStatus';
 import LoyaltyCard from '@/components/LoyaltyCard';
+import LinkedPhones from '@/components/LinkedPhones';
 import { cancelWarning } from '@/lib/cancellation';
 import { normalizePhone, validatePhone, type FieldError } from '@/lib/validation';
 import type { Booking } from '@/types';
@@ -198,6 +199,7 @@ export default function MyBookingsPage() {
         </div>
 
         {searched && getCustomerBookingAccess()?.phone === phoneNumber && <LoyaltyCard phone={phoneNumber} />}
+        {searched && getCustomerBookingAccess()?.phone === phoneNumber && <LinkedPhones phone={phoneNumber} onLinked={() => void handleSearch(1, phoneNumber)} />}
 
         {searched && bookings.length === 0 && (
           <div className="rounded-3xl border border-line bg-ivory p-8 text-center text-ink-soft">

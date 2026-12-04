@@ -547,7 +547,10 @@ class BookingService:
 
         if filters.get('phone'):
             from app.services.booking_access import phone_aliases
-            query = query.filter(Booking.phone_number.in_(phone_aliases(filters['phone'])))
+            from app.services import profile_service
+            query = query.filter(Booking.phone_number.in_(
+                profile_service.profile_phones(filters['phone']) if filters.get('include_linked')
+                else phone_aliases(filters['phone'])))
 
         if filters.get('status'):
             query = query.filter_by(status=filters['status'])

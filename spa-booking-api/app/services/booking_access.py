@@ -141,11 +141,20 @@ def booking_identity():
     return identity
 
 
+def _same_profile(verified_phone, other_phone):
+    """True when the verified phone and the requested one are linked into one customer profile."""
+    from app.services import profile_service
+    try:
+        return bool(verified_phone) and profile_service.same_profile(verified_phone, canonical_phone(other_phone))
+    except ValidationError:
+        return False
+
+
 def require_customer_phone(phone):
     identity = booking_identity()
     if identity.get('type') != 'customer_access' or identity.get('role') != 'customer':
         raise Forbidden()
-    if identity.get('phone') != canonical_phone(phone):
+    if identity.get('phone') != canonical_phone(phone) and not _same_profile(identity.get('phone'), phone):
         raise Forbidden()
     return identity
 
@@ -164,7 +173,8 @@ def require_booking_access(booking, *, write=False):
     if (
         role == 'customer'
         and identity.get('type') == 'customer_access'
-        and identity.get('phone') == canonical_phone(booking.phone_number)
+        and (identity.get('phone') == canonical_phone(booking.phone_number)
+             or _same_profile(identity.get('phone'), booking.phone_number))
     ):
         return identity
     raise ResourceNotFound('Booking')

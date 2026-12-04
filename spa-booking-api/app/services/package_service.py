@@ -442,6 +442,7 @@ def on_booking_cancelled(booking_id):
 
 
 def list_for_phone(phone):
+    from app.services import profile_service
     return MembershipPackage.query.filter(
-        MembershipPackage.phone_number.in_(CustomerService.phone_matches(phone)),
+        MembershipPackage.phone_number.in_(profile_service.profile_phones(phone)),
     ).order_by(MembershipPackage.id.desc()).all()
