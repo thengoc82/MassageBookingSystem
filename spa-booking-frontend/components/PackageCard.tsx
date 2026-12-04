@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useLocale } from '@/contexts/LocaleContext';
 import { api } from '@/lib/api';
@@ -36,7 +36,19 @@ export default function PackageCard({ pkg, onChanged }: { pkg: MembershipPackage
   const money = (amount: number) => formatVnd(amount, locale);
   const active = pkg.status === 'active';
   const isWeekly = pkg.packageType === 'weekly';
-  const tomorrow = localDateStr(new Date(Date.now() + 86400000));
+  const waiting = pkg.status === 'pending' && pkg.paymentMethod === 'qr';
+  useEffect(() => {
+    if (!waiting) return;
+    const id = setInterval(onChanged, 5000);
+    return () => clearInterval(id);
+  }, [waiting, onChanged]);
+  const wasWaiting = useRef(false);
+  const [justActivated, setJustActivated] = useState(false);
+  useEffect(() => {
+    if (wasWaiting.current && active) setJustActivated(true);
+    wasWaiting.current = waiting;
+  }, [waiting, active]);
+  const [tomorrow] = useState(() => localDateStr(new Date(Date.now() + 86400000)));
 
   async function run(action: 'hold' | 'cancel' | 'transfer' | 'tickets' | 'sync' | 'makeup', body: Record<string, unknown>, done: string) {
     setBusy(true); setError(''); setMessage('');
@@ -111,6 +123,7 @@ export default function PackageCard({ pkg, onChanged }: { pkg: MembershipPackage
         <div className="rounded-xl bg-cream px-3 py-2"><dt className="text-xs text-ink-soft">{t('Price')}</dt><dd className="font-semibold text-espresso">{money(pkg.price)}</dd></div>
       </dl>
 
+      {justActivated && active && <p role="status" data-testid="package-success" className="mt-4 rounded-2xl bg-free-soft p-3 text-sm font-semibold text-espresso">{t('Payment received. Your package is now active.')}</p>}
       {pkg.status === 'pending' && <div className="mt-4 rounded-2xl border border-line bg-white p-4 text-sm" data-testid="package-payment">
         <p className="font-semibold text-espresso">{t(pkg.paymentMethod ? METHOD_LABEL[pkg.paymentMethod] : 'Cash at the counter')} · {t('UNPAID')}</p>
         {pkg.paymentMethod === 'qr' ? (

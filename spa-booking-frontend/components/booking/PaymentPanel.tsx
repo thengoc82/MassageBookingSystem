@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocale } from '@/contexts/LocaleContext';
 import { api } from '@/lib/api';
 import { formatVnd } from '@/lib/money';
@@ -62,6 +62,25 @@ export default function PaymentPanel({ bookingId, customerView, onChanged }: Pro
   // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch of the bill; load() sets state after the await
   useEffect(() => { void load(); }, [load]);
 
+  // Refresh an open bank payment until the bank notification confirms it.
+  const [justPaid, setJustPaid] = useState(false);
+  const lastStatus = useRef<string | null>(null);
+  const bank = bill?.status === 'pending' ? bill.payment?.bank : undefined;
+  const waitingForBank = !!bank;
+  useEffect(() => {
+    if (!waitingForBank) return;
+    const id = setInterval(() => { void load(); }, 4000);
+    return () => clearInterval(id);
+  }, [waitingForBank, load]);
+  useEffect(() => {
+    const status = bill?.status ?? null;
+    if (lastStatus.current === 'pending' && status === 'paid') {
+      setJustPaid(true);
+      onChanged?.();
+    }
+    lastStatus.current = status;
+  }, [bill?.status, onChanged]);
+
   async function act(run: () => Promise<{ data?: Bill } | Bill>) {
     setBusy(true);
     setError('');
@@ -107,6 +126,7 @@ export default function PaymentPanel({ bookingId, customerView, onChanged }: Pro
 
   return (
     <div className={cardClass} data-testid="payment-panel">
+      {justPaid && <p role="status" data-testid="payment-success" className="mb-3 rounded-2xl bg-free-soft p-3 text-sm font-semibold text-espresso">{t('Payment received. Thank you!')}</p>}
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-xs font-semibold uppercase tracking-wider text-bronze">
@@ -151,6 +171,19 @@ export default function PaymentPanel({ bookingId, customerView, onChanged }: Pro
           {t('You will pay at the counter after your visit.')}
         </p>
       )}
+      {bank && <div className="mt-5 rounded-2xl border border-line bg-white p-4 print:hidden" data-testid="bank-details">
+        {bank.qrImageUrl && <>
+          <p className="mb-3 text-sm text-ink-soft">{t('Scan this code in your banking app. Keep the transfer note exactly as shown.')}</p>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={bank.qrImageUrl} alt={t('Payment QR code')} className="mx-auto mb-3 h-56 w-56 rounded-xl border border-line object-contain" />
+        </>}
+        <Row label={t('Bank')} value={bank.bankName} />
+        <Row label={t('Account number')} value={bank.accountNumber} />
+        <Row label={t('Account holder')} value={bank.accountHolder} />
+        <Row label={t('Transfer note')} value={bank.transferContent} />
+        <Row label={t('Amount')} value={money(bank.amount)} />
+        <p className="mt-3 text-sm text-ink-soft">{t('Waiting for the payment to arrive. This page updates by itself once the transfer is received.')}</p>
+      </div>}
 
       {isEligibleForCashCollection && (
         <div className="mt-5 flex flex-wrap gap-3 border-t border-line pt-4 print:hidden">

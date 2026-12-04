@@ -738,6 +738,10 @@ def _activate_paid_package(package, *, method, actor, now):
     package.confirmed_by = actor
     package.payment_method = method
 
+    # A real or staff-confirmed payment supersedes any open simulated QR attempt.
+    for attempt in PaymentAttempt.query.filter_by(package_id=package.id, status='PENDING'):
+        attempt.status = 'EXPIRED'
+
     if package.package_type == 'weekly':
         weekly_package_service.confirm_weekly_appointments(package, now)
 

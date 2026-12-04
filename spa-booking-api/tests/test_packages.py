@@ -352,6 +352,32 @@ def test_simulated_qr_package_purchase_activates_schedule_and_awards_loyalty_onc
     assert LoyaltyEntry.query.filter_by(kind='earn').count() == 1
 
 
+def test_sepay_activates_only_a_matching_qr_package(client, app, sample_shop, course, sample_therapists):
+    from app.models.bank_transaction import BankTransaction
+    from app.models.payment_attempt import PaymentAttempt
+
+    qr = _buy(client, sample_shop, course, method='qr').get_json()['data']
+    cash = _buy(client, sample_shop, course, phone='0911111111').get_json()['data']
+    app.config['SEPAY_API_KEY'] = 'sepay-test-key'
+    headers = {'Authorization': 'Apikey sepay-test-key'}
+
+    def notify(transaction_id, package):
+        return client.post('/api/payments/sepay', headers=headers, json={
+            'id': transaction_id, 'transferType': 'in', 'transferAmount': package['price'],
+            'content': f"Payment for {package['code']}",
+        })
+
+    assert notify(501, cash).status_code == 200
+    assert db.session.get(MembershipPackage, cash['packageId']).status == 'pending'
+    assert BankTransaction.query.filter_by(external_id='501').one().result == 'unmatched'
+
+    assert notify(502, qr).status_code == 200
+    db.session.expire_all()
+    assert db.session.get(MembershipPackage, qr['packageId']).status == 'active'
+    assert BankTransaction.query.filter_by(external_id='502').one().result == 'matched'
+    assert PaymentAttempt.query.filter_by(package_id=qr['packageId'], status='PENDING').count() == 0
+
+
 def test_failed_and_expired_qr_package_payment_do_not_activate_and_can_retry(client, sample_shop, course, sample_therapists):
     from app.models.payment_attempt import PaymentAttempt, utc_now
 

@@ -292,3 +292,35 @@ def test_admin_customer_list_shows_rank_and_points(client, sample_shop, course, 
     rows = client.get('/api/admin/customers', headers=_admin()).get_json()['data']
     row = next(r for r in rows if r['phoneNumber'] == PHONE)
     assert row['rewardPoints'] == 50 and row['memberRank'] == 'Bronze' and row['spendLast12Months'] == PRICE
+
+
+def test_sepay_webhook_confirms_only_the_right_incoming_transfer(client, app, sample_shop, course, sample_therapists):
+    from app.models.bank_transaction import BankTransaction
+    booking_id = _book(client, sample_shop, course)
+    _pay(client, booking_id, _customer(), method='qr')
+    code = db.session.get(Booking, booking_id).booking_code
+    body = {'id': 1, 'transferType': 'in', 'transferAmount': PRICE, 'content': f'MBVCB 123 {code[:2]} {code[2:]} thanh toan'}
+
+    app.config['SEPAY_API_KEY'] = None
+    assert client.post('/api/payments/sepay', json=body).status_code == 404
+    app.config['SEPAY_API_KEY'] = 'k3y'
+    assert client.post('/api/payments/sepay', json=body).status_code == 401
+    auth = {'Authorization': 'Apikey k3y'}
+
+    # Wrong amount, money going out, and unknown text all answer success but confirm nothing.
+    for n, bad in enumerate(({**body, 'id': 10, 'transferAmount': PRICE - 1}, {**body, 'id': 11, 'transferType': 'out'},
+                             {**body, 'id': 12, 'content': 'hello'})):
+        assert client.post('/api/payments/sepay', json=bad, headers=auth).get_json() == {'success': True}
+    assert Payment.query.filter_by(reference=code).one().status == 'pending'
+    kept = {r.external_id: r.result for r in BankTransaction.query}
+    assert kept == {'10': 'amount_mismatch', '12': 'unmatched'}  # outgoing money is not recorded
+
+    assert client.post('/api/payments/sepay', json=body, headers=auth).get_json() == {'success': True}
+    assert Payment.query.filter_by(reference=code).one().status == 'paid'
+    assert BankTransaction.query.filter_by(external_id='1').one().result == 'matched'
+    # SePay retries are harmless and not stored twice.
+    assert client.post('/api/payments/sepay', json=body, headers=auth).status_code == 200
+    assert BankTransaction.query.filter_by(external_id='1').count() == 1
+
+    listing = client.get('/api/admin/bank-transactions?result=unmatched', headers=_admin()).get_json()['data']
+    assert [row['content'] for row in listing] == ['hello']
