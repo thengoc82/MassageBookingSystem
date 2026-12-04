@@ -5,6 +5,7 @@ bank webhook) confirms the money arrived. Points are redeemed at payment; earnin
 both payment and service completion.
 """
 from datetime import datetime
+import json
 from urllib.parse import quote as url_quote
 from uuid import UUID
 
@@ -18,8 +19,35 @@ from app.models.payment import LoyaltyEntry, Payment
 from app.services import loyalty_service, pricing_service
 from app.utils.errors import APIError, BusinessRuleViolation, ResourceNotFound, ValidationError
 
-METHODS = ('cash', 'qr', 'bank_transfer')
-PAYABLE_STATUSES = ('Booked', 'CheckedIn', 'CheckedOut', 'CHECKED_IN', 'IN_SERVICE', 'COMPLETED')
+METHODS = ('cash', 'qr')
+PAYABLE_STATUSES = ('CONFIRMED', 'Booked', 'CheckedIn', 'CheckedOut', 'CHECKED_IN', 'IN_SERVICE', 'COMPLETED')
+
+
+def normalize_method(value):
+    if value in ('cash', 'PAY_AT_COUNTER'):
+        return 'cash'
+    if value in ('qr', 'QR'):
+        return 'qr'
+    raise ValidationError('method must be cash or qr')
+
+
+def api_payment_method(method):
+    if method in ('cash', 'PAY_AT_COUNTER'):
+        return 'PAY_AT_COUNTER'
+    if method in ('qr', 'QR'):
+        return 'QR'
+    return None
+
+
+def canonical_payment_method(booking):
+    if getattr(booking, 'payment_method', None) in ('QR', 'PAY_AT_COUNTER'):
+        return booking.payment_method
+    open_payment = _open_payment(booking)
+    if open_payment:
+        return api_payment_method(open_payment.method)
+    if booking.payment_attempts:
+        return 'QR'
+    return None
 
 
 def _lock_write():
@@ -118,9 +146,7 @@ def _load_booking_locked(booking_id):
 def create(booking_id, data, actor, confirm_now=False):
     if not isinstance(data, dict) or set(data) - {'method', 'pointsToUse', 'idempotencyKey', 'confirm'}:
         raise ValidationError('Payment contains unsupported fields')
-    method = data.get('method')
-    if method not in METHODS:
-        raise ValidationError('method must be cash, qr or bank_transfer')
+    method = normalize_method(data.get('method'))
     points = _parse_points(data.get('pointsToUse'))
     key = _parse_key(data.get('idempotencyKey'))
     try:
@@ -135,7 +161,9 @@ def create(booking_id, data, actor, confirm_now=False):
         if booking.status not in PAYABLE_STATUSES:
             raise BusinessRuleViolation('PAYMENT_NOT_ALLOWED', 'A cancelled booking cannot be paid')
         open_payment = _open_payment(booking)
-        if open_payment and open_payment.status == 'paid':
+        if (open_payment and open_payment.status == 'paid') or any(
+            a.status == 'PAID' for a in booking.payment_attempts
+        ):
             raise APIError('ALREADY_PAID', 'This booking is already paid', 409)
         figures = quote(booking, points)
         if open_payment:
@@ -143,6 +171,8 @@ def create(booking_id, data, actor, confirm_now=False):
             db.session.flush()
         if booking.total_amount is None:
             booking.total_amount = figures['subtotal']
+        if not booking.payment_method:
+            booking.payment_method = api_payment_method(method)
         payment = Payment(
             booking_id=booking.id, customer_id=booking.customer_id, method=method, status='pending',
             subtotal=figures['subtotal'], tier_name=figures['tier'], tier_discount=figures['tierDiscount'],
@@ -153,6 +183,55 @@ def create(booking_id, data, actor, confirm_now=False):
         db.session.flush()
         if confirm_now:
             _mark_paid(payment, booking, actor)
+        db.session.commit()
+        return payment
+    except OperationalError as error:
+        _conflict(error)
+    except IntegrityError as error:
+        db.session.rollback()
+        raise APIError('PAYMENT_CONFLICT', 'Another payment for this booking was just created', 409) from error
+    except Exception:
+        db.session.rollback()
+        raise
+
+
+def collect_cash(booking_id, actor, idempotency_key=None):
+    """Record cash received at the counter by staff without changing booking.status."""
+    key = _parse_key(idempotency_key)
+    try:
+        booking = _load_booking_locked(booking_id)
+        if key:
+            existing = Payment.query.filter_by(idempotency_key=key).first()
+            if existing:
+                if existing.booking_id != booking.id:
+                    raise APIError('IDEMPOTENCY_CONFLICT', 'This request ID was used for a different booking', 409)
+                db.session.commit()
+                return existing
+        if booking.status not in PAYABLE_STATUSES:
+            raise BusinessRuleViolation('PAYMENT_NOT_ALLOWED', 'This booking is not eligible for payment collection')
+        open_payment = _open_payment(booking)
+        if (open_payment and open_payment.status == 'paid') or any(
+            a.status == 'PAID' for a in booking.payment_attempts
+        ):
+            raise APIError('ALREADY_PAID', 'This booking is already paid', 409)
+        if getattr(booking, 'payment_method', None) == 'QR':
+            raise BusinessRuleViolation('PAYMENT_METHOD_MISMATCH', 'QR bookings cannot be collected as cash')
+        figures = quote(booking, 0)
+        if open_payment:
+            open_payment.status = 'cancelled'
+            db.session.flush()
+        if booking.total_amount is None:
+            booking.total_amount = figures['subtotal']
+        booking.payment_method = 'PAY_AT_COUNTER'
+        payment = Payment(
+            booking_id=booking.id, customer_id=booking.customer_id, method='cash', status='pending',
+            subtotal=figures['subtotal'], tier_name=figures['tier'], tier_discount=figures['tierDiscount'],
+            points_used=0, points_discount=0, amount=figures['amount'],
+            reference=booking.booking_code, idempotency_key=key,
+        )
+        db.session.add(payment)
+        db.session.flush()
+        _mark_paid(payment, booking, str(actor))
         db.session.commit()
         return payment
     except OperationalError as error:
@@ -209,7 +288,7 @@ def confirm_by_reference(reference, amount, actor='webhook'):
         raise ValidationError('reference and an integer amount are required')
     payment = Payment.query.filter(
         Payment.reference == reference.strip().upper(), Payment.status == 'pending',
-        Payment.method.in_(('qr', 'bank_transfer')),
+        Payment.method == 'qr',
     ).first()
     if payment is None:
         paid = Payment.query.filter_by(reference=reference.strip().upper(), status='paid').first()
@@ -265,28 +344,42 @@ def serialize_payment(payment):
     result = {
         'paymentId': payment.id,
         'method': payment.method,
+        'paymentMethod': api_payment_method(payment.method),
         'status': payment.status,
         'amount': payment.amount,
         'reference': payment.reference,
         'billNumber': payment.bill_number,
+        'confirmedBy': payment.confirmed_by,
         'paidAt': payment.paid_at.isoformat() if payment.paid_at else None,
         'refundedAt': payment.refunded_at.isoformat() if payment.refunded_at else None,
     }
-    if payment.status == 'pending' and payment.method in ('qr', 'bank_transfer'):
+    if payment.status == 'pending' and payment.method == 'qr':
         result['bank'] = {
             'bankName': cfg['PAYMENT_BANK_NAME'],
             'accountNumber': cfg['PAYMENT_BANK_ACCOUNT'],
             'accountHolder': cfg['PAYMENT_BANK_HOLDER'],
             'transferContent': payment.reference,
             'amount': payment.amount,
+            'qrImageUrl': _qr_url(payment),
         }
-        if payment.method == 'qr':
-            result['bank']['qrImageUrl'] = _qr_url(payment)
     return result
 
 
+def _customer_name(booking):
+    if booking.preferences_json:
+        try:
+            prefs = json.loads(booking.preferences_json)
+            if isinstance(prefs, dict) and prefs.get('customerName'):
+                return str(prefs['customerName'])
+        except (TypeError, json.JSONDecodeError):
+            pass
+    if booking.customer and getattr(booking.customer, 'name', None):
+        return booking.customer.name
+    return booking.phone_number
+
+
 def payment_status(booking):
-    """unpaid / pending / paid / refunded, from the booking's payments."""
+    """unpaid / pending / paid / refunded, from the booking's payments or payment_attempts."""
     if booking.package_id is not None:
         return 'package'
     payments = booking.payments
@@ -295,6 +388,15 @@ def payment_status(booking):
         return open_payment.status
     if any(p.status == 'refunded' for p in payments):
         return 'refunded'
+    attempts = getattr(booking, 'payment_attempts', None) or []
+    if attempts:
+        latest = max(attempts, key=lambda a: a.attempt_number)
+        if latest.status == 'PAID':
+            return 'paid'
+        if latest.status == 'PENDING':
+            return 'pending'
+        if latest.status in ('REFUNDED', 'REFUND_PENDING'):
+            return 'refunded'
     return 'unpaid'
 
 
@@ -303,6 +405,10 @@ def bill(booking):
     payments = booking.payments
     payment = (_open_payment(booking)
                or next((p for p in reversed(payments) if p.status == 'refunded'), None))
+    paid_attempt = None
+    if payment is None:
+        attempts = getattr(booking, 'payment_attempts', None) or []
+        paid_attempt = next((a for a in reversed(attempts) if a.status == 'PAID'), None)
     lines = pricing_service.lines_for_booking(booking)
     if payment is not None:
         money = {
@@ -325,10 +431,20 @@ def bill(booking):
         if entry is not None:
             earned = {'rewardPoints': entry.reward_points,
                       'tierPoints': entry.spend // loyalty_service.VND_PER_TIER_POINT}
+    elif paid_attempt is not None:
+        entry = LoyaltyEntry.query.filter_by(payment_attempt_id=paid_attempt.id, kind='earn').first()
+        if entry is not None:
+            earned = {'rewardPoints': entry.reward_points,
+                      'tierPoints': entry.spend // loyalty_service.VND_PER_TIER_POINT}
+    method = payment.method if payment else ('qr' if paid_attempt else None)
+    paid_at = (
+        payment.paid_at.isoformat() if payment and payment.paid_at
+        else (paid_attempt.processed_at.isoformat() if paid_attempt and paid_attempt.processed_at else None)
+    )
     return {
         'status': status,
         'provisional': status not in ('paid', 'package'),
-        'billNumber': payment.bill_number if payment else None,
+        'billNumber': payment.bill_number if payment else (paid_attempt.transaction_ref if paid_attempt else None),
         'booking': {
             'bookingId': booking.id,
             'bookingCode': booking.booking_code,
@@ -338,13 +454,15 @@ def bill(booking):
             'endTime': booking.end_time.strftime('%H:%M'),
             'numberOfPeople': booking.number_of_people,
             'phoneNumber': booking.phone_number,
+            'customerName': _customer_name(booking),
             'shopName': booking.shop.name if booking.shop else None,
             'shopAddress': booking.shop.address if booking.shop else None,
         },
         'lines': lines,
         **money,
-        'method': payment.method if payment else None,
-        'paidAt': payment.paid_at.isoformat() if payment and payment.paid_at else None,
+        'method': method,
+        'paymentMethod': canonical_payment_method(booking),
+        'paidAt': paid_at,
         'earned': earned,
         'payment': serialize_payment(payment) if payment else None,
     }

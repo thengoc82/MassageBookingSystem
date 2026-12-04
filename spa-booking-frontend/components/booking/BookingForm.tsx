@@ -61,6 +61,8 @@ interface CreatedBooking {
   bookingId?: number;
   bookingCode?: string;
   status?: string;
+  paymentMethod?: 'QR' | 'PAY_AT_COUNTER' | null;
+  paymentStatus?: string | null;
   totalAmount?: number;
   currency?: string;
   therapistName?: string;
@@ -149,7 +151,11 @@ function BookingFormContent({ context, onConfirmed, onRetarget, initialDraft, on
   const [bookingTime, setBookingTime] = useState(context?.startTime || '');
   const [alternatives, setAlternatives] = useState<Alternative[]>([]);
   const [recoveryState, setRecoveryState] = useState<'none' | 'loading' | 'ready' | 'empty' | 'error'>('none');
-  const [confirmation, setConfirmation] = useState<{ id?: number; code: string; therapist?: string; beds?: string; guests: Assignment[] } | null>(null);
+  const [confirmation, setConfirmation] = useState<{
+    id?: number; code: string; therapist?: string; beds?: string; guests: Assignment[];
+    paymentMethod?: 'QR' | 'PAY_AT_COUNTER' | null; paymentStatus?: string | null;
+  } | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<'QR' | 'PAY_AT_COUNTER'>('QR');
   const [pendingPaymentBookingId, setPendingPaymentBookingId] = useState<number | null>(null);
   const contextStaffIds = context?.numberOfPeople === 1
     ? (context.therapistId ? [context.therapistId] : [])
@@ -421,6 +427,7 @@ function BookingFormContent({ context, onConfirmed, onRetarget, initialDraft, on
         services,
         addOns,
         selectedCourses: chosen.map(item => ({ courseId: item.course.courseId, duration: item.duration, price: item.price })),
+        paymentMethod,
         notes: notes.trim() || undefined,
         ...(pickedStaff.length ? {
           therapistPreferenceType: 'specific',
@@ -439,8 +446,12 @@ function BookingFormContent({ context, onConfirmed, onRetarget, initialDraft, on
         return;
       }
       const bedNames = [...new Set((data.therapistAssignments || []).map(item => item.bedName).filter((name): name is string => !!name))].join(', ');
-      setConfirmation({ id: data.bookingId, code: data.bookingCode || '', therapist: data.therapistName, beds: bedNames || undefined,
-        guests: [...(data.therapistAssignments || [])].sort((a, b) => a.personIndex - b.personIndex) });
+      setConfirmation({
+        id: data.bookingId, code: data.bookingCode || '', therapist: data.therapistName, beds: bedNames || undefined,
+        guests: [...(data.therapistAssignments || [])].sort((a, b) => a.personIndex - b.personIndex),
+        paymentMethod: data.paymentMethod ?? paymentMethod,
+        paymentStatus: data.paymentStatus ?? 'unpaid',
+      });
       onConfirmed?.(bookingTime);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Booking failed. Please try again.';
@@ -497,9 +508,16 @@ function BookingFormContent({ context, onConfirmed, onRetarget, initialDraft, on
             {confirmation.therapist && <p className="mt-3 text-sm text-ink-soft">{t("Therapist:")} {confirmation.therapist}</p>}
             {confirmation.beds && <p className="mt-1 text-sm text-ink-soft">{t("Bed:")} {confirmation.beds}</p>}
           </>}
+        {confirmation.paymentMethod && (
+          <p className="mt-3 text-sm text-ink-soft">
+            {t('Payment method')}: <strong className="text-espresso">{t(confirmation.paymentMethod === 'PAY_AT_COUNTER' ? 'Pay at counter' : 'Scan QR code')}</strong>
+            {' · '}
+            <span className="font-medium text-espresso">{t(confirmation.paymentStatus === 'paid' ? 'Paid' : 'Unpaid')}</span>
+          </p>
+        )}
         <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
           {confirmation.id && <Link href={`/bookings/${confirmation.id}?customer=1`} data-testid="view-bill"
-            className="inline-flex w-full items-center justify-center rounded-full bg-bronze px-5 py-3 font-semibold text-white hover:bg-bronze-deep sm:w-auto sm:min-w-40">{t("View bill and pay")}</Link>}
+            className="inline-flex w-full items-center justify-center rounded-full bg-bronze px-5 py-3 font-semibold text-white hover:bg-bronze-deep sm:w-auto sm:min-w-40">{t("View booking")}</Link>}
           <Link href="/" className="inline-flex w-full items-center justify-center rounded-full border border-bronze px-5 py-3 font-semibold text-bronze-deep hover:bg-bronze-soft sm:w-auto sm:min-w-40">{t("Close")}</Link>
         </div>
       </div>
@@ -715,6 +733,25 @@ function BookingFormContent({ context, onConfirmed, onRetarget, initialDraft, on
           {!loading && contextValid && !shop?.shopName && !loadError && <p role="alert" className="mt-4 text-sm text-booked-deep">{t("Shop information is unavailable.")}</p>}
           {!loading && shop?.status === 'Closed' && <p role="alert" className="mt-4 text-sm text-booked-deep">{t("This shop is closed. Choose another shop.")}</p>}
           {!phoneValid && <p className="mt-4 text-sm text-ink-soft">{t("Enter a valid phone number to confirm.")}</p>}
+          <fieldset className="mt-5 border-t border-line pt-4">
+            <legend className="mb-2 text-sm font-semibold text-espresso">{t('Payment method')}</legend>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-sm transition-colors ${paymentMethod === 'QR' ? 'border-bronze bg-bronze-soft' : 'border-line bg-white'}`}>
+                <input type="radio" name="checkout-payment-method" value="QR" checked={paymentMethod === 'QR'} onChange={() => setPaymentMethod('QR')} className="mt-1" />
+                <div>
+                  <span className="block font-semibold text-espresso">{t('Scan QR code')}</span>
+                  <span className="block text-xs text-ink-soft">{t('Complete simulated QR payment during checkout')}</span>
+                </div>
+              </label>
+              <label className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-sm transition-colors ${paymentMethod === 'PAY_AT_COUNTER' ? 'border-bronze bg-bronze-soft' : 'border-line bg-white'}`}>
+                <input type="radio" name="checkout-payment-method" value="PAY_AT_COUNTER" checked={paymentMethod === 'PAY_AT_COUNTER'} onChange={() => setPaymentMethod('PAY_AT_COUNTER')} className="mt-1" />
+                <div>
+                  <span className="block font-semibold text-espresso">{t('Pay at counter')}</span>
+                  <span className="block text-xs text-ink-soft">{t('Confirm now and pay cash at the spa')}</span>
+                </div>
+              </label>
+            </div>
+          </fieldset>
           {error && errorKind === 'error' && <p role="alert" className="mt-4 rounded-lg bg-booked-soft p-3 text-sm text-booked-deep">{t(error)}</p>}
           <button type="submit" disabled={!ready || submitting}
             className="mt-5 w-full rounded-xl bg-espresso px-5 py-3 font-semibold text-white transition-colors hover:bg-espresso-2 disabled:cursor-not-allowed disabled:bg-line disabled:text-ink-soft sm:w-auto">

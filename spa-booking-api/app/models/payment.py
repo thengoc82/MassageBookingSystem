@@ -31,7 +31,7 @@ class Payment(db.Model):
     booking = db.relationship('Booking', back_populates='payments')
 
     __table_args__ = (
-        db.CheckConstraint("method IN ('cash', 'qr', 'bank_transfer')", name='check_payment_method'),
+        db.CheckConstraint("method IN ('cash', 'qr')", name='check_payment_method'),
         db.CheckConstraint("status IN ('pending', 'paid', 'refunded', 'cancelled')", name='check_payment_status'),
         db.CheckConstraint('subtotal >= 0 AND amount >= 0 AND points_used >= 0', name='check_payment_amounts'),
         db.Index(

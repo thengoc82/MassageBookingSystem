@@ -12,7 +12,6 @@ const field = 'w-full rounded-xl border border-line bg-white px-3 py-2.5 text-es
 const METHODS = [
   { value: 'cash', label: 'Cash at the counter' },
   { value: 'qr', label: 'Scan QR code' },
-  { value: 'bank_transfer', label: 'Bank transfer' },
 ] as const;
 
 type Shop = { shopId?: number; id?: number; name: string };
@@ -30,7 +29,7 @@ export default function PackagesPage() {
   const [courseId, setCourseId] = useState<number | ''>('');
   const [slotTime, setSlotTime] = useState('10:00');
   const [startDate, setStartDate] = useState(() => localDateStr(new Date(Date.now() + 86400000)));
-  const [method, setMethod] = useState<'cash' | 'qr' | 'bank_transfer'>('cash');
+  const [method, setMethod] = useState<'cash' | 'qr'>('cash');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const money = (amount: number) => formatVnd(amount, locale);

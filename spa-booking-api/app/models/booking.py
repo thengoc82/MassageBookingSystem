@@ -23,6 +23,7 @@ class Booking(db.Model):
     status = db.Column(db.String(20), nullable=False, default='PENDING_PAYMENT')
     total_amount = db.Column(db.Integer, nullable=True)
     currency = db.Column(db.String(10), nullable=False, default='VND')
+    payment_method = db.Column(db.String(30), nullable=True)
     internal_notes = db.Column(db.Text, nullable=True)
     cancelled_at = db.Column(db.DateTime, nullable=True)
     late_cancel = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())

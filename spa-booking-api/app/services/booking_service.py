@@ -105,6 +105,15 @@ class BookingService:
         duration = data.get('duration')
         number_of_people = data.get('numberOfPeople', 1)
         legacy_booking = 'services' not in data
+        raw_payment_method = data.get('paymentMethod')
+        if raw_payment_method is None:
+            payment_method = None if legacy_booking else 'QR'
+        elif raw_payment_method in ('QR', 'qr'):
+            payment_method = 'QR'
+        elif raw_payment_method in ('PAY_AT_COUNTER', 'cash'):
+            payment_method = 'PAY_AT_COUNTER'
+        else:
+            raise ValidationError('Unsupported payment method')
 
         if not all([shop_id, booking_date_str, start_time_str, duration]):
             raise ValidationError('shopId, bookingDate, startTime, and duration are required')
@@ -242,9 +251,10 @@ class BookingService:
                 end_time=end_time,
                 number_of_people=number_of_people,
                 therapist_id=assigned_therapist.id if assigned_therapist else None,
-                status='Booked' if legacy_booking else 'PENDING_PAYMENT',
+                status='Booked' if legacy_booking else ('CONFIRMED' if payment_method == 'PAY_AT_COUNTER' else 'PENDING_PAYMENT'),
                 total_amount=total_amount,
                 currency='VND',
+                payment_method=payment_method,
             )
 
             db.session.add(booking)
@@ -275,7 +285,7 @@ class BookingService:
                 )
                 db.session.add(booking_addon)
 
-            core_keys = {'phoneNumber', 'shopId', 'bookingDate', 'startTime', 'duration', 'numberOfPeople', 'courseId', 'services', 'addOns', 'therapistPreferenceType', 'therapistPreferenceValue', 'idempotencyKey'}
+            core_keys = {'phoneNumber', 'shopId', 'bookingDate', 'startTime', 'duration', 'numberOfPeople', 'courseId', 'services', 'addOns', 'therapistPreferenceType', 'therapistPreferenceValue', 'idempotencyKey', 'paymentMethod'}
             preferences = {k: v for k, v in data.items() if k not in core_keys and v is not None}
             if preferences:
                 booking.preferences_json = json.dumps(preferences, ensure_ascii=False)
@@ -284,7 +294,9 @@ class BookingService:
             db.session.flush()
             booking.total_amount = pricing_service.total_for_booking(booking)
 
-            if not legacy_booking:
+            hold = None
+            payment = None
+            if not legacy_booking and payment_method == 'QR':
                 hold = HoldService.create_hold(
                     booking,
                     [therapist.id for _, therapist in assigned_therapists],
@@ -297,6 +309,8 @@ class BookingService:
                     'bookingId': booking.id,
                     'bookingCode': booking.booking_code,
                     'status': booking.status,
+                    'paymentMethod': booking.payment_method,
+                    'paymentStatus': PaymentService.payment_status(booking),
                     'totalAmount': booking.total_amount,
                     'currency': booking.currency,
                     'therapistId': assigned_therapist.id,
@@ -308,10 +322,10 @@ class BookingService:
                         'bedId': bed.id if bed else None,
                         'bedName': bed.name if bed else None,
                     } for (person_idx, therapist), bed in zip(assigned_therapists, beds)],
-                    'hold': hold.to_dict(),
-                    'payment': payment.to_dict(),
+                    'hold': hold.to_dict() if hold else None,
+                    'payment': payment.to_dict() if payment else None,
                     'paymentToken': create_payment_token(booking),
-                    'invoiceUrl': f'/bookings/{booking.id}/pay',
+                    'invoiceUrl': f'/bookings/{booking.id}/pay' if payment_method == 'QR' else None,
                 }, ensure_ascii=False)
 
             pos_result = BookingService._call_pos_api(booking)
@@ -826,10 +840,13 @@ class BookingService:
             old_total = booking.total_amount
             if old_total is not None and new_total != old_total:
                 for payment in booking.payments:
-                    if payment.status == 'paid':
+                    if payment.status == 'paid' and payment.confirmed_by != 'simulated_qr':
                         raise BusinessRuleViolation(
                             'PAID_BOOKING_LOCKED',
                             'This booking is already paid, so its services cannot change the price')
+                    if payment.status == 'paid' and payment.confirmed_by == 'simulated_qr':
+                        payment.subtotal = new_total
+                        payment.amount = new_total
                     if payment.status == 'pending':
                         payment.status = 'cancelled'  # its price snapshot is out of date
             booking.total_amount = new_total
@@ -1005,6 +1022,7 @@ class BookingService:
             'shopId': booking.shop_id,
             'shopName': booking.shop.name if booking.shop else None,
             'phoneNumber': booking.phone_number,
+            'customerName': PaymentService._customer_name(booking),
             'bookingDate': booking.booking_date.strftime('%Y-%m-%d'),
             'startTime': booking.start_time.strftime('%H:%M'),
             'endTime': booking.end_time.strftime('%H:%M'),
@@ -1012,16 +1030,12 @@ class BookingService:
             'status': booking.status,
             'totalAmount': booking.total_amount,
             'currency': booking.currency,
-            'paymentStatus': {
-                'PENDING': 'pending', 'PAID': 'paid', 'REFUND_PENDING': 'refunded',
-                'REFUNDED': 'refunded',
-            }.get(latest_payment.status, 'unpaid') if latest_payment else None,
+            'paymentMethod': PaymentService.canonical_payment_method(booking),
+            'paymentStatus': PaymentService.payment_status(booking),
         }
         if booking.status == 'Cancelled':
             result['lateCancel'] = bool(booking.late_cancel)
         result['totalAmount'] = booking.total_amount
-        if latest_payment is None:
-            result['paymentStatus'] = PaymentService.payment_status(booking)
         result['packageId'] = booking.package_id
         result['packageKind'] = booking.package_kind
 

@@ -158,7 +158,6 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
             <button type="button" onClick={() => void cancelBooking()} disabled={cancelling} className="rounded-full border border-booked px-5 py-2 text-sm font-semibold text-booked-deep transition-colors hover:bg-booked-soft disabled:opacity-50">{t(cancelling ? 'Cancelling...' : 'Cancel booking')}</button>
           </div>}
           {customerView && booking.status === 'PENDING_PAYMENT' && <div className="flex flex-wrap gap-3 border-t border-line pt-4">
-            <a href={`/bookings/${booking.bookingId}/pay`} className="rounded-full bg-espresso px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-espresso-2">{t("Proceed to Simulated Payment")}</a>
             <button type="button" onClick={() => void cancelBooking()} disabled={cancelling} className="rounded-full border border-booked px-5 py-2 text-sm font-semibold text-booked-deep transition-colors hover:bg-booked-soft disabled:opacity-50">{t(cancelling ? 'Cancelling...' : 'Cancel booking')}</button>
           </div>}
         </div>

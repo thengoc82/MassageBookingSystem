@@ -270,6 +270,11 @@ export const api = {
     noShowBooking: (id: number) => authFetch(`${API_BASE_URL}/admin/bookings/${id}/no-show`, { method: 'PATCH' }),
     getPaymentAnalytics: (shopId?: number) => authFetch(`${API_BASE_URL}/admin/payments/analytics${shopId ? `?shopId=${shopId}` : ''}`),
     confirmPayment: (id: number) => authFetch(`${API_BASE_URL}/admin/payments/${id}/confirm`, { method: 'PATCH' }),
+    collectCashPayment: (bookingId: number, idempotencyKey?: string) => authFetch(`${API_BASE_URL}/admin/bookings/${bookingId}/collect-cash`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(idempotencyKey ? { idempotencyKey } : {}),
+    }),
     suggestStaffTransfers: (shopId: number, params: Record<string, string>) =>
       authFetch(`${API_BASE_URL}/admin/shops/${shopId}/staff-transfer-suggestions?${new URLSearchParams(params).toString()}`),
     getStaffTransfers: (status?: string) => authFetch(`${API_BASE_URL}/admin/staff-transfers${status ? `?status=${status}` : ''}`),

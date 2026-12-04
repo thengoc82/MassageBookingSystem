@@ -278,3 +278,158 @@ def test_attendance_noshow_and_simulated_payment_analytics(
     assert summary['completedServiceRevenue'] == 6000
     assert summary['paidNoShowCount'] == 1
     assert summary['paidNoShowAmount'] == 6000
+
+
+def test_qr_payment_syncs_bill_and_booking_details_and_rejects_cash_collection(
+        client, sample_shop, sample_courses, sample_therapists):
+    resp = _create(client, sample_shop, sample_courses[0], phone='0901234567', extra={'paymentMethod': 'QR'})
+    assert resp.status_code == 201
+    created = resp.get_json()['data']
+    booking_id = created['bookingId']
+    assert created['status'] == 'PENDING_PAYMENT'
+    assert created['paymentMethod'] == 'QR'
+
+    paid = client.post(
+        f'/api/bookings/{booking_id}/payment/simulate',
+        json={'outcome': 'success'},
+        headers={'X-Payment-Token': created['paymentToken']},
+    )
+    assert paid.status_code == 200
+    assert paid.get_json()['data']['booking']['status'] == 'CONFIRMED'
+    assert paid.get_json()['data']['payment']['status'] == 'PAID'
+
+    customer_token = create_access_token(identity={'role': 'customer', 'type': 'customer_access', 'phone': '0901234567'})
+    customer_headers = {'Authorization': f'Bearer {customer_token}'}
+
+    bill = client.get(f'/api/bookings/{booking_id}/bill', headers=customer_headers).get_json()['data']
+    assert bill['status'] == 'paid'
+    assert bill['provisional'] is False
+    assert bill['paymentMethod'] == 'QR'
+
+    detail = client.get(f'/api/bookings/{booking_id}', headers=customer_headers).get_json()['data']
+    assert detail['status'] == 'CONFIRMED'
+    assert detail['paymentStatus'] == 'paid'
+    assert detail['paymentMethod'] == 'QR'
+
+    admin = {'Authorization': f"Bearer {create_access_token(identity={'role': 'admin', 'type': 'admin', 'user_id': 7, 'username': 'cashier'})}"}
+    cash_attempt = client.post(f'/api/admin/bookings/{booking_id}/collect-cash', json={}, headers=admin)
+    assert cash_attempt.status_code == 409
+    assert cash_attempt.get_json()['error']['code'] == 'ALREADY_PAID'
+
+
+def test_pay_at_counter_booking_and_admin_cash_collection(
+        client, sample_shop, sample_courses, sample_therapists):
+    resp = _create(
+        client, sample_shop, sample_courses[0],
+        phone='0905556666',
+        extra={'paymentMethod': 'PAY_AT_COUNTER', 'customerName': 'Nguyen Van A'},
+    )
+    assert resp.status_code == 201, resp.get_json()
+    created = resp.get_json()['data']
+    booking_id = created['bookingId']
+    assert created['status'] == 'CONFIRMED'
+    assert created['paymentMethod'] == 'PAY_AT_COUNTER'
+    assert created['paymentStatus'] == 'unpaid'
+    assert created['hold'] is None
+    assert created['payment'] is None
+
+    customer_token = create_access_token(identity={'role': 'customer', 'type': 'customer_access', 'phone': '0905556666'})
+    customer_headers = {'Authorization': f'Bearer {customer_token}'}
+    bill_before = client.get(f'/api/bookings/{booking_id}/bill', headers=customer_headers).get_json()['data']
+    assert bill_before['status'] == 'unpaid'
+    assert bill_before['paymentMethod'] == 'PAY_AT_COUNTER'
+    assert bill_before['booking']['customerName'] == 'Nguyen Van A'
+
+    admin = {'Authorization': f"Bearer {create_access_token(identity={'role': 'admin', 'type': 'admin', 'user_id': 99, 'username': 'reception'})}"}
+    idem = str(uuid4())
+    collected = client.post(
+        f'/api/admin/bookings/{booking_id}/collect-cash',
+        json={'idempotencyKey': idem},
+        headers=admin,
+    )
+    assert collected.status_code == 201, collected.get_json()
+    bill_after = collected.get_json()['data']
+    assert bill_after['status'] == 'paid'
+    assert bill_after['paymentMethod'] == 'PAY_AT_COUNTER'
+    assert bill_after['booking']['status'] == 'CONFIRMED'
+    assert bill_after['paidAt'] is not None
+    assert '99' in bill_after['payment']['confirmedBy']
+
+    # Repeating with same idempotencyKey is idempotent; without key returns 409 ALREADY_PAID.
+    replay = client.post(
+        f'/api/admin/bookings/{booking_id}/collect-cash',
+        json={'idempotencyKey': idem},
+        headers=admin,
+    )
+    assert replay.status_code == 201
+    dup = client.post(f'/api/admin/bookings/{booking_id}/collect-cash', json={}, headers=admin)
+    assert dup.status_code == 409
+    assert dup.get_json()['error']['code'] == 'ALREADY_PAID'
+
+
+def test_bank_transfer_rejected_at_booking_create(client, sample_shop, sample_courses, sample_therapists):
+    resp = _create(client, sample_shop, sample_courses[0], extra={'paymentMethod': 'bank_transfer'})
+    assert resp.status_code == 400
+
+
+def test_kanban_lifecycle_and_loyalty_for_cash_and_qr(
+        client, sample_shop, sample_courses, sample_therapists):
+    from app.models import Customer, LoyaltyEntry, Payment
+    from app.services import loyalty_service
+
+    course = sample_courses[0]
+    course.price = 500_000
+    course.set_durations([{'duration': 60, 'price': 500_000}])
+    db.session.commit()
+
+    admin = {'Authorization': f"Bearer {create_access_token(identity={'role': 'admin', 'type': 'admin', 'user_id': 10, 'username': 'reception'})}"}
+
+    # 1. PAY_AT_COUNTER: Reserved -> Check-in -> Complete service -> Unpaid -> Collect cash -> Loyalty awarded once.
+    r1 = _create(client, sample_shop, course, start='10:00', phone='0907778888', extra={'paymentMethod': 'PAY_AT_COUNTER', 'customerName': 'Tran Thi B'})
+    assert r1.status_code == 201
+    b1_id = r1.get_json()['data']['bookingId']
+
+    assert client.patch(f'/api/admin/bookings/{b1_id}/checkin', headers=admin).status_code == 200
+    assert client.patch(f'/api/admin/bookings/{b1_id}/checkout', headers=admin).status_code == 200
+
+    cust1 = Customer.query.filter_by(phone_number='0907778888').one()
+    assert loyalty_service.point_balance(cust1.id) == 0  # unpaid completed booking must NOT earn points yet
+
+    board = client.get('/api/admin/bookings', headers=admin).get_json()['data']
+    row1 = next(b for b in board if b['bookingId'] == b1_id)
+    assert row1['status'] == 'COMPLETED'
+    assert row1['paymentStatus'] == 'unpaid'
+    assert row1['paymentMethod'] == 'PAY_AT_COUNTER'
+    assert row1['shopName'] == sample_shop.name
+    assert row1['services'][0]['courseName'] == course.name
+    assert row1['amountDue'] == 500_000
+
+    idem = str(uuid4())
+    paid1 = client.post(f'/api/admin/bookings/{b1_id}/collect-cash', json={'idempotencyKey': idem}, headers=admin)
+    assert paid1.status_code == 201
+    assert loyalty_service.point_balance(cust1.id) == 50
+    assert LoyaltyEntry.query.filter_by(customer_id=cust1.id, kind='earn').count() == 1
+    assert Payment.query.filter_by(booking_id=b1_id, status='paid').count() == 1
+
+    # Repeated request (same key or no key) does not duplicate payment or points.
+    assert client.post(f'/api/admin/bookings/{b1_id}/collect-cash', json={'idempotencyKey': idem}, headers=admin).status_code == 201
+    assert client.post(f'/api/admin/bookings/{b1_id}/collect-cash', json={}, headers=admin).status_code == 409
+    assert LoyaltyEntry.query.filter_by(customer_id=cust1.id, kind='earn').count() == 1
+    assert Payment.query.filter_by(booking_id=b1_id, status='paid').count() == 1
+
+    # 2. QR payment before service completion -> Loyalty awarded ONLY after service completion.
+    r2 = _create(client, sample_shop, course, start='12:00', phone='0908889999', extra={'paymentMethod': 'QR'})
+    assert r2.status_code == 201
+    b2 = r2.get_json()['data']
+    assert client.post(
+        f"/api/bookings/{b2['bookingId']}/payment/simulate",
+        json={'outcome': 'success'},
+        headers={'X-Payment-Token': b2['paymentToken']},
+    ).status_code == 200
+    cust2 = Customer.query.filter_by(phone_number='0908889999').one()
+    assert loyalty_service.point_balance(cust2.id) == 0
+
+    assert client.patch(f"/api/admin/bookings/{b2['bookingId']}/checkin", headers=admin).status_code == 200
+    assert client.patch(f"/api/admin/bookings/{b2['bookingId']}/checkout", headers=admin).status_code == 200
+    assert loyalty_service.point_balance(cust2.id) == 50
+    assert LoyaltyEntry.query.filter_by(customer_id=cust2.id, kind='earn').count() == 1

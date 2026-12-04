@@ -28,7 +28,7 @@ export default function AdminPackageForm({ onCreated }: { onCreated: () => void 
   const [courseId, setCourseId] = useState<number | ''>('');
   const [slotTime, setSlotTime] = useState('10:00');
   const [startDate, setStartDate] = useState(() => localDateStr(new Date(Date.now() + 86400000)));
-  const [method, setMethod] = useState<'cash' | 'qr' | 'bank_transfer'>('cash');
+  const [method, setMethod] = useState<'cash' | 'qr'>('cash');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -111,7 +111,6 @@ export default function AdminPackageForm({ onCreated }: { onCreated: () => void 
           <select className={field} value={method} onChange={e => setMethod(e.target.value as typeof method)}>
             <option value="cash">{t('Cash at the counter')}</option>
             <option value="qr">{t('Scan QR code')}</option>
-            <option value="bank_transfer">{t('Bank transfer')}</option>
           </select>
         </label>
       </div>

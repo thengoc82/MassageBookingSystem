@@ -141,10 +141,10 @@ def test_online_payment_waits_for_staff_confirmation(client, sample_shop, course
     assert client.patch(f'/api/admin/payments/{payment_id}/confirm', headers=_customer()).status_code == 403
 
 
-def test_bank_transfer_shows_account_without_a_qr(client, sample_shop, course, sample_therapists):
+def test_bank_transfer_is_rejected(client, sample_shop, course, sample_therapists):
     booking_id = _book(client, sample_shop, course)
-    bank = _pay(client, booking_id, _customer(), method='bank_transfer').get_json()['data']['payment']['bank']
-    assert bank['accountNumber'] and 'qrImageUrl' not in bank
+    resp = _pay(client, booking_id, _customer(), method='bank_transfer')
+    assert resp.status_code == 400
 
 
 def test_paying_again_replaces_a_pending_payment_but_not_a_paid_one(client, sample_shop, course, sample_therapists):

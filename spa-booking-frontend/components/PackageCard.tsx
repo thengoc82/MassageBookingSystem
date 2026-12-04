@@ -10,7 +10,7 @@ import type { MembershipPackage } from '@/types';
 const STATUS_LABEL = {
   pending: 'Awaiting payment', active: 'Active', cancelled: 'Cancelled', completed: 'Completed',
 } as const;
-const METHOD_LABEL = { cash: 'Cash at the counter', qr: 'Scan QR code', bank_transfer: 'Bank transfer' } as const;
+const METHOD_LABEL: Record<string, string> = { cash: 'Cash at the counter', qr: 'Scan QR code' };
 const field = 'rounded-xl border border-line bg-white px-3 py-2 text-espresso';
 const button = 'rounded-full border border-bronze px-4 py-2 text-sm font-semibold text-bronze-deep hover:bg-bronze-soft disabled:opacity-50';
 

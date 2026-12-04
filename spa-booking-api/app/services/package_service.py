@@ -35,7 +35,7 @@ FREE_CANCEL_WINDOW = timedelta(hours=2)
 MAX_HOLD_DAYS = 60
 MAX_TRANSFERS = 1
 MATERIALIZE_AHEAD_DAYS = 14
-METHODS = ('cash', 'qr', 'bank_transfer')
+METHODS = ('cash', 'qr')
 # plan length in days -> member discount percent and bonus tickets
 PLANS = {
     30: {'discountPercent': 20, 'bonusTickets': 1},
@@ -237,7 +237,7 @@ def serialize(package, detailed=False):
     }
     if package.status in ('pending', 'active'):
         result['refundIfCancelledNow'] = refund_due(package)
-    if package.status == 'pending' and package.payment_method in ('qr', 'bank_transfer'):
+    if package.status == 'pending' and package.payment_method == 'qr':
         result['bank'] = {
             'bankName': cfg['PAYMENT_BANK_NAME'], 'accountNumber': cfg['PAYMENT_BANK_ACCOUNT'],
             'accountHolder': cfg['PAYMENT_BANK_HOLDER'], 'transferContent': package.code, 'amount': package.price,

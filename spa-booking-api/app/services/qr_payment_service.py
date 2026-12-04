@@ -372,6 +372,34 @@ class PaymentService:
             hold.status = 'CONVERTED'
             hold.converted_at = now
             booking.status = 'CONFIRMED'
+            booking.payment_method = 'QR'
+
+            from app.models.payment import Payment
+            from app.services import loyalty_service, payment_service as UnifiedPaymentService
+            open_payment = next((p for p in booking.payments if p.status in ('pending', 'paid')), None)
+            if open_payment is not None and open_payment.status == 'pending':
+                open_payment.status = 'cancelled'
+                db.session.flush()
+                open_payment = None
+            if open_payment is None:
+                tier = loyalty_service.current_tier(booking.customer_id, now)
+                synced_payment = Payment(
+                    booking_id=booking.id,
+                    customer_id=booking.customer_id,
+                    method='qr',
+                    status='paid',
+                    subtotal=expected_amount,
+                    tier_name=tier['name'],
+                    tier_discount=0,
+                    points_used=0,
+                    points_discount=0,
+                    amount=expected_amount,
+                    reference=booking.booking_code,
+                    bill_number=UnifiedPaymentService._next_bill_number(now),
+                    confirmed_by='simulated_qr',
+                    paid_at=now,
+                )
+                db.session.add(synced_payment)
 
             from app.services.booking_service import BookingService
             BookingService._call_pos_api(booking)

@@ -169,7 +169,9 @@ export interface Booking {
   status: BookingStatus;
   totalAmount?: number | null;
   currency?: string;
+  paymentMethod?: 'QR' | 'PAY_AT_COUNTER' | null;
   paymentStatus?: PaymentStatus | null;
+  customerName?: string | null;
   itemizedCourses?: ItemizedCourse[];
   hold?: AppointmentHold | null;
   payment?: PaymentAttempt | null;
@@ -183,7 +185,7 @@ export interface Booking {
 }
 
 export type PaymentStatus = 'unpaid' | 'pending' | 'paid' | 'refunded' | 'package';
-export type PaymentMethod = 'cash' | 'qr' | 'bank_transfer';
+export type PaymentMethod = 'cash' | 'qr' | 'PAY_AT_COUNTER' | 'QR';
 
 export interface BillLine {
   personIndex: number;
@@ -210,6 +212,7 @@ export interface Bill {
   booking: {
     bookingId: number; bookingCode: string; status: Booking['status']; bookingDate: string;
     startTime: string; endTime: string; numberOfPeople: number; phoneNumber: string;
+    customerName?: string | null;
     shopName: string | null; shopAddress: string | null;
   };
   lines: BillLine[];
@@ -220,11 +223,13 @@ export interface Bill {
   pointsDiscount: number;
   amount: number;
   method: PaymentMethod | null;
+  paymentMethod?: 'QR' | 'PAY_AT_COUNTER' | null;
   paidAt: string | null;
   earned: { rewardPoints: number; tierPoints: number } | null;
   payment: {
-    paymentId: number; method: PaymentMethod; status: string; amount: number; reference: string;
-    billNumber: string | null; paidAt: string | null; refundedAt: string | null; bank?: BankDetails;
+    paymentId: number; method: PaymentMethod; paymentMethod?: 'QR' | 'PAY_AT_COUNTER' | null;
+    status: string; amount: number; reference: string;
+    billNumber: string | null; confirmedBy?: string | null; paidAt: string | null; refundedAt: string | null; bank?: BankDetails;
   } | null;
 }
 

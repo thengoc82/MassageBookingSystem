@@ -50,6 +50,8 @@ def create_booking():
         'bookingId': booking.id,
         'bookingCode': booking.booking_code,
         'status': booking.status,
+        'paymentMethod': PaymentService.canonical_payment_method(booking),
+        'paymentStatus': PaymentService.payment_status(booking),
         'totalAmount': booking.total_amount,
         'currency': booking.currency,
         'therapistId': booking.therapist_id,
@@ -58,7 +60,7 @@ def create_booking():
         'hold': latest_hold.to_dict() if latest_hold else None,
         'payment': latest_payment.to_dict() if latest_payment else None,
         'paymentToken': create_payment_token(booking),
-        'invoiceUrl': f'/bookings/{booking.id}/pay',
+        'invoiceUrl': f'/bookings/{booking.id}/pay' if booking.status == 'PENDING_PAYMENT' else None,
     }, message='Booking created successfully', status_code=201)
 
 @bookings_bp.route('', methods=['GET'])
