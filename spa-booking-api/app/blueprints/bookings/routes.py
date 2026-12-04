@@ -1,7 +1,9 @@
 from app.blueprints.bookings import bookings_bp
+from app.extensions import db
+from app.services import payment_service as PaymentService
+from app.services.qr_payment_service import PaymentService as QrPaymentService
 from app.services.booking_service import BookingService
 from app.services.hold_service import CONFIRMED_BOOKING_STATUSES
-from app.services.payment_service import PaymentService
 from app.services.slot_service import SlotService
 from app.services.booking_access import (
     booking_identity,
@@ -13,7 +15,7 @@ from app.services.booking_access import (
 from app.models.booking import Booking, BookingWriteOperation
 from app.utils import success_response
 from app.utils.decorators import role_required
-from app.utils.errors import ResourceNotFound, ValidationError
+from app.utils.errors import Forbidden, ResourceNotFound, ValidationError
 from flask import request
 import json
 from datetime import datetime
@@ -68,6 +70,7 @@ def get_bookings():
     filters = {
         'shop_id': request.args.get('shopId', type=int),
         'phone': phone,
+        'include_linked': True,
         'status': request.args.get('status'),
         'date_from': request.args.get('dateFrom'),
         'date_to': request.args.get('dateTo'),
@@ -193,7 +196,7 @@ def get_booking_payment(booking_id):
     if not booking:
         raise ResourceNotFound('Booking')
     require_payment_access(booking)
-    return success_response(PaymentService.get_invoice_and_payment(booking_id))
+    return success_response(QrPaymentService.get_invoice_and_payment(booking_id))
 
 
 @bookings_bp.route('/<int:booking_id>/payment/attempts', methods=['POST'])
@@ -203,7 +206,7 @@ def create_payment_attempt(booking_id):
         raise ResourceNotFound('Booking')
     require_payment_access(booking)
     data = request.get_json(silent=True) or {}
-    payload = PaymentService.create_retry_attempt(
+    payload = QrPaymentService.create_retry_attempt(
         booking_id,
         idempotency_key=data.get('idempotencyKey'),
     )
@@ -217,7 +220,7 @@ def simulate_booking_payment(booking_id):
         raise ResourceNotFound('Booking')
     require_payment_access(booking)
     data = request.get_json(silent=True) or {}
-    payload = PaymentService.process_simulated_payment(
+    payload = QrPaymentService.process_simulated_payment(
         booking_id,
         outcome=data.get('outcome', 'success'),
         amount=data.get('amount'),
@@ -226,6 +229,39 @@ def simulate_booking_payment(booking_id):
         failure_reason=data.get('failureReason'),
     )
     return success_response(payload, message='Simulated payment processed')
+@bookings_bp.route('/<int:booking_id>/bill', methods=['GET'])
+def get_bill(booking_id):
+    booking = _authorized_booking(booking_id, write=True)
+    return success_response(PaymentService.bill(booking))
+
+
+@bookings_bp.route('/<int:booking_id>/payment-quote', methods=['GET'])
+def get_payment_quote(booking_id):
+    booking = _authorized_booking(booking_id, write=True)
+    points = request.args.get('points', default=0, type=int)
+    if points < 0:
+        raise ValidationError('points must be a non-negative integer')
+    return success_response(PaymentService.quote(booking, points))
+
+
+@bookings_bp.route('/<int:booking_id>/payments', methods=['POST'])
+def create_payment(booking_id):
+    identity = booking_identity()
+    booking = _authorized_booking(booking_id, write=True)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        raise ValidationError('A JSON payment is required')
+    confirm_now = bool(data.pop('confirm', False))
+    is_admin = identity.get('role') == 'admin'
+    if confirm_now and not is_admin:
+        raise Forbidden('Only staff can confirm a payment')
+    actor = (identity.get('username') or 'admin') if is_admin else 'customer'
+    PaymentService.create(booking.id, data, actor, confirm_now=confirm_now)
+    db.session.refresh(booking)
+    return success_response(
+        PaymentService.bill(booking),
+        message='Payment recorded' if confirm_now else 'Payment started', status_code=201,
+    )
 
 
 def _authorized_booking(booking_id, *, write=False):

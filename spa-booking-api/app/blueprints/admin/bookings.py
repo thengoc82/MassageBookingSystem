@@ -1,6 +1,6 @@
 from app.blueprints.admin import admin_bp
 from app.services.booking_service import BookingService
-from app.services.payment_service import PaymentService
+from app.services.qr_payment_service import PaymentService
 from app.models.booking import Booking
 from app.utils import success_response
 from app.utils.decorators import role_required

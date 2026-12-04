@@ -35,12 +35,21 @@ class Config:
     STRIPE_SECRET_KEY = os.getenv('STRIPE_SECRET_KEY')
     STRIPE_WEBHOOK_SECRET = os.getenv('STRIPE_WEBHOOK_SECRET')
 
+    # Bank account shown on the QR / bank-transfer screen. Replace the demo values in the environment.
+    PAYMENT_BANK_BIN = os.getenv('PAYMENT_BANK_BIN', '970436')
+    PAYMENT_BANK_NAME = os.getenv('PAYMENT_BANK_NAME', 'Vietcombank')
+    PAYMENT_BANK_ACCOUNT = os.getenv('PAYMENT_BANK_ACCOUNT', '0123456789')
+    PAYMENT_BANK_HOLDER = os.getenv('PAYMENT_BANK_HOLDER', 'CONG TY AN NHIEN SPA')
+    # Simulated bank webhook. Disabled unless a secret is set; development sets a demo one.
+    PAYMENT_WEBHOOK_SECRET = os.getenv('PAYMENT_WEBHOOK_SECRET')
+
     POS_API_BASE_URL = os.getenv('POS_API_BASE_URL')
     POS_API_KEY = os.getenv('POS_API_KEY')
     APPOINTMENT_HOLD_MINUTES = int(os.getenv('APPOINTMENT_HOLD_MINUTES', 10))
 
 class DevelopmentConfig(Config):
     DEBUG = True
+    PAYMENT_WEBHOOK_SECRET = os.getenv('PAYMENT_WEBHOOK_SECRET', 'dev-webhook-secret')
     BOOKING_ACCESS_DELIVERY_PROVIDER = 'terminal'
     SQLALCHEMY_DATABASE_URI = os.getenv('DATABASE_URL', 'sqlite:///dev.db')
 

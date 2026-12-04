@@ -562,3 +562,14 @@ test('rejects a duplicated group staff list as incomplete booking details', asyn
   await screen.findByText('Shinjuku Store');
   expect(screen.getByText('Booking details are incomplete. Please select a slot again.')).toBeInTheDocument();
 });
+
+test('the booking code screen can be closed from the corner or the button', async () => {
+  render(<BookingForm context={{ ...context, numberOfPeople: 1 }} />);
+  await screen.findByText('Shinjuku Store');
+  fillBooking();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm Booking' }));
+  expect(await screen.findByText('BK123')).toBeInTheDocument();
+  const closers = screen.getAllByRole('link', { name: 'Close' });
+  expect(closers).toHaveLength(2);
+  closers.forEach(link => expect(link).toHaveAttribute('href', '/'));
+});

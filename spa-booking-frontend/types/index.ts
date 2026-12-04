@@ -110,7 +110,7 @@ export type BookingStatus =
   | 'Cancelled';
 
 export type HoldStatus = 'ACTIVE' | 'CONVERTED' | 'RELEASED' | 'EXPIRED';
-export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'EXPIRED' | 'REFUND_PENDING' | 'REFUNDED';
+export type PaymentAttemptStatus = 'PENDING' | 'PAID' | 'FAILED' | 'EXPIRED' | 'REFUND_PENDING' | 'REFUNDED';
 
 export interface AppointmentHold {
   holdId: number;
@@ -135,7 +135,7 @@ export interface PaymentAttempt {
   transactionRef: string;
   amount: number;
   currency: string;
-  status: PaymentStatus;
+  status: PaymentAttemptStatus;
   attemptNumber: number;
   qrPayload: string;
   failureReason?: string | null;
@@ -179,6 +179,80 @@ export interface Booking {
   services?: BookingServiceDetail[];
   addOns?: BookingServiceDetail[];
   preferences?: Record<string, unknown>;
+  lateCancel?: boolean;
+}
+
+export type PaymentStatus = 'unpaid' | 'pending' | 'paid' | 'refunded' | 'package';
+export type PaymentMethod = 'cash' | 'qr' | 'bank_transfer';
+
+export interface BillLine {
+  personIndex: number;
+  courseId: number;
+  name: string;
+  kind: 'main' | 'addon';
+  duration: number | null;
+  price: number;
+}
+
+export interface BankDetails {
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+  transferContent: string;
+  amount: number;
+  qrImageUrl?: string;
+}
+
+export interface Bill {
+  status: PaymentStatus;
+  provisional: boolean;
+  billNumber: string | null;
+  booking: {
+    bookingId: number; bookingCode: string; status: Booking['status']; bookingDate: string;
+    startTime: string; endTime: string; numberOfPeople: number; phoneNumber: string;
+    shopName: string | null; shopAddress: string | null;
+  };
+  lines: BillLine[];
+  subtotal: number;
+  tier: string | null;
+  tierDiscount: number;
+  pointsUsed: number;
+  pointsDiscount: number;
+  amount: number;
+  method: PaymentMethod | null;
+  paidAt: string | null;
+  earned: { rewardPoints: number; tierPoints: number } | null;
+  payment: {
+    paymentId: number; method: PaymentMethod; status: string; amount: number; reference: string;
+    billNumber: string | null; paidAt: string | null; refundedAt: string | null; bank?: BankDetails;
+  } | null;
+}
+
+export interface PaymentQuote {
+  subtotal: number;
+  tier: string;
+  tierDiscountPercent: number;
+  tierDiscount: number;
+  pointsBalance: number;
+  maxPoints: number;
+  pointsUsed: number;
+  pointsDiscount: number;
+  amount: number;
+  willEarnRewardPoints: number;
+  willEarnTierPoints: number;
+}
+
+export interface LoyaltySummary {
+  customerId: number | null;
+  rank: string;
+  discountPercent: number;
+  earnMultiplier: number;
+  rewardPoints: number;
+  rewardPointValue: number;
+  expiringSoonPoints: number;
+  tierPoints: number;
+  spendLast12Months: number;
+  nextRank: { name: string; spendNeeded: number } | null;
 }
 
 export interface PaymentInvoice {
@@ -219,3 +293,68 @@ export interface BookingFormData {
 }
 
 export type TherapistPreferenceType = 'no_preference' | 'specific' | 'gender';
+
+export interface PackagePlan {
+  days: number;
+  discountPercent: number;
+  bonusTickets: number;
+  baseDayPrice: number;
+  price: number;
+  dayPrice: number;
+  sessionMinutes: number;
+}
+
+export interface PackageBooking {
+  bookingId: number; bookingCode: string; bookingDate: string; startTime: string;
+  status: Booking['status']; kind: 'daily' | 'ticket' | null; lateCancel: boolean;
+}
+
+export interface MembershipPackage {
+  packageId: number;
+  code: string;
+  phoneNumber: string;
+  shopId: number;
+  courseId: number;
+  courseName: string | null;
+  planDays: number;
+  slotTime: string;
+  therapistId: number | null;
+  therapistGender: string | null;
+  startDate: string;
+  endDate: string;
+  discountPercent: number;
+  price: number;
+  dayPrice: number;
+  status: 'pending' | 'active' | 'cancelled' | 'completed';
+  paid: boolean;
+  paymentMethod: PaymentMethod | null;
+  bonusTicketsTotal: number;
+  bonusTicketsLeft: number;
+  holdDaysUsed: number;
+  holdDaysLeft: number;
+  canTransfer: boolean;
+  usedDays: number;
+  remainingDays: number;
+  refundAmount: number | null;
+  refundIfCancelledNow?: number;
+  skippedDates: string[];
+  bank?: BankDetails;
+  bookings?: PackageBooking[];
+}
+
+export interface CustomerProfile {
+  phones: { phoneNumber: string; isOwner: boolean }[];
+  maxPhones: number;
+}
+
+export interface StaffTransferSuggestion {
+  therapistId: number; name: string; gender: string; fromShopId: number; fromShopName: string | null; travelMinutes: number;
+}
+
+export interface StaffTransfer {
+  transferId: number; therapistId: number; therapistName: string; therapistGender: string;
+  fromShopId: number; fromShopName: string | null; toShopId: number; toShopName: string | null;
+  date: string; startTime: string; endTime: string; travelMinutes: number;
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'expired';
+  holdExpiresAt: string | null; requestedBy: string | null; decidedBy: string | null;
+}

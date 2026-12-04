@@ -6,7 +6,7 @@ import RequireAuth from '@/components/RequireAuth';
 import AdminSidebar from '@/components/AdminSidebar';
 import { api } from '@/lib/api';
 
-type Customer = { customerId: number; phoneNumber: string; memberRank: string; visitCount: number; isBlocked: boolean };
+type Customer = { customerId: number; phoneNumber: string; memberRank: string; rewardPoints?: number; visitCount: number; isBlocked: boolean };
 type Restriction = {
   restrictionId: number; phoneNumber: string; reason: string; blockedAt: string | null;
   blockedBy: string; isActive: boolean;
@@ -174,7 +174,7 @@ function AdminCustomers() {
             {customers.map(customer => <div key={customer.customerId} className="bg-ivory rounded-lg shadow border border-line p-4 flex justify-between items-center">
               <div>
                 <div className="font-semibold text-espresso">{customer.phoneNumber}</div>
-                <div className="text-xs text-ink-soft">{t("Rank:")} {t(customer.memberRank)} {t("· Visits:")} {customer.visitCount}</div>
+                <div className="text-xs text-ink-soft">{t("Rank:")} {t(customer.memberRank)} · {t("Reward Points")}: {customer.rewardPoints ?? 0} {t("· Visits:")} {customer.visitCount}</div>
               </div>
               <span className={`px-3 py-1 rounded-full text-xs ${customer.isBlocked ? 'bg-booked-soft text-booked-deep' : 'bg-free-soft text-free'}`}>
                 {customer.isBlocked ? 'Blocked' : 'Active'}

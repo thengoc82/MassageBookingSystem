@@ -47,6 +47,8 @@
 
 html {
   scroll-behavior: smooth;
+  /* 18px by default; the A-/A+ control in the header changes --font-scale. */
+  font-size: calc(100% * var(--font-scale, 1.125));
 }
 
 body {

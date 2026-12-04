@@ -2,8 +2,9 @@
 import { useLocale } from "@/contexts/LocaleContext";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { X, Loader2 } from "lucide-react";
+import { X, Loader2, Mic, MicOff, Volume2, VolumeX } from "lucide-react";
 import { useChat } from "@/lib/hooks/useChat";
+import { useSpeechInput, useSpeechOutput } from "@/lib/hooks/useVoice";
 import type { ChatChoiceOption } from "@/lib/hooks/useChat";
 import { useAuth } from "@/contexts/AuthContext";
 import ChatMessage from "./ChatMessage";
@@ -48,6 +49,18 @@ export default function ChatWindow({ onClose }: Props) {
     pendingPayment,
     syncPaymentStatus,
   } = useChat(user?.id ?? null);
+
+  const voiceIn = useSpeechInput(locale, setInput);
+  const voiceOut = useSpeechOutput(locale);
+  const lastSpoken = useRef<string | null>(messages[messages.length - 1]?.id ?? null);
+
+  // Read new assistant replies aloud (never the history that was already there when the window opened).
+  useEffect(() => {
+    const last = messages[messages.length - 1];
+    if (!last || last.id === lastSpoken.current) return;
+    lastSpoken.current = last.id;
+    if (voiceOut.enabled && last.role === "assistant") voiceOut.speak(last.content);
+  }, [messages, voiceOut]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
@@ -206,8 +219,17 @@ export default function ChatWindow({ onClose }: Props) {
         </span>
         <div className="flex-1 leading-tight">
           <h2 className="font-display text-lg font-bold">{t("Booking Assistant")}</h2>
-          <p className="text-[13px] text-bronze-soft">{t("Usually answers within a few seconds")}</p>
+          <p className="text-[0.8125rem] text-bronze-soft">{t("Usually answers within a few seconds")}</p>
         </div>
+        {voiceOut.supported && <button
+          type="button"
+          onClick={voiceOut.toggle}
+          aria-pressed={voiceOut.enabled}
+          aria-label={t(voiceOut.enabled ? "Stop reading replies aloud" : "Read replies aloud")}
+          className="flex h-11 w-11 items-center justify-center rounded-[10px] transition-colors hover:bg-espresso-2"
+        >
+          {voiceOut.enabled ? <Volume2 size={20} aria-hidden="true" /> : <VolumeX size={20} aria-hidden="true" />}
+        </button>}
         <button
           type="button"
           onClick={onClose}
@@ -228,7 +250,7 @@ export default function ChatWindow({ onClose }: Props) {
       >
         {messages.length === 0 && (
           <div className="flex items-start">
-            <div className="max-w-[88%] rounded-2xl rounded-bl-sm bg-white px-3.5 py-2.5 text-[15px] leading-relaxed text-espresso ring-1 ring-line">
+            <div className="max-w-[88%] rounded-2xl rounded-bl-sm bg-white px-3.5 py-2.5 text-[0.9375rem] leading-relaxed text-espresso ring-1 ring-line">
               {t("Hi, I can help you book a massage, look up a booking, or answer a question. What would you like to do?")}</div>
           </div>
         )}
@@ -240,7 +262,7 @@ export default function ChatWindow({ onClose }: Props) {
         {bookingProgress?.active && bookingProgress.stage !== "complete" && (
           <div ref={summaryRef} aria-label={t("Booking progress")} className="rounded-xl bg-white p-2.5 text-sm text-espresso ring-1 ring-line">
             <div className="flex items-center gap-2">
-              <span aria-current="step" className="shrink-0 rounded-full bg-espresso px-2.5 py-1 text-xs font-semibold text-white">
+              <span data-testid="progress-step" aria-current="step" className="shrink-0 rounded-full bg-espresso px-2.5 py-1 text-xs font-semibold text-white">
                 {t(bookingProgress.stage === "confirmation" ? "confirm details" : bookingProgress.stage || "details")}
               </span>
               <p className="min-w-0 flex-1 truncate text-xs font-medium text-espresso" title={nextAction}>
@@ -266,8 +288,9 @@ export default function ChatWindow({ onClose }: Props) {
               })}
             </ol>
             {Object.keys(bookingProgress.details).length > 0 && <>
-              <p className="mt-3 font-semibold">{t(awaitingTime ? "Retained booking details" : "Current booking")}</p>
-              {awaitingTime && <p className="mt-1 text-xs text-ink-soft">{t("Choose a time to check availability.")}</p>}
+              {awaitingTime && <p className="mt-2 text-xs text-ink-soft">{t("Choose a time to check availability.")}</p>}
+              <details className="mt-3" open={awaitingTime || bookingProgress.requires_confirmation || undefined}>
+              <summary className="cursor-pointer font-semibold">{t(awaitingTime ? "Retained booking details" : "Current booking")}</summary>
               <dl className="mt-3 divide-y divide-line rounded-lg bg-cream px-3">
               {Object.entries(bookingProgress.details).map(([key, value]) => {
                 const label = key === "total_price" ? t("Total price") :
@@ -304,6 +327,7 @@ export default function ChatWindow({ onClose }: Props) {
                 </div>;
               })}
               </dl>
+              </details>
             </>}
             </div>}
           </div>
@@ -495,10 +519,20 @@ export default function ChatWindow({ onClose }: Props) {
             rows={1}
             disabled={isLoading}
             placeholder={
-              isLoading ? t("Waiting for response…") : t("Type a message…")
+              isLoading ? t("Waiting for response…") : voiceIn.listening ? t("Listening…") : t("Type a message…")
             }
-            className="min-h-11 flex-1 resize-none rounded-[10px] border border-line bg-white px-3.5 py-2.5 text-[15px] disabled:cursor-not-allowed disabled:bg-cream"
+            className="min-h-11 flex-1 resize-none rounded-[10px] border border-line bg-white px-3.5 py-2.5 text-[0.9375rem] disabled:cursor-not-allowed disabled:bg-cream"
           />
+          {voiceIn.supported && <button
+            type="button"
+            onClick={voiceIn.listening ? voiceIn.stop : voiceIn.start}
+            disabled={isLoading}
+            aria-pressed={voiceIn.listening}
+            aria-label={t(voiceIn.listening ? "Stop listening" : "Speak your message")}
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border transition-colors disabled:opacity-50 ${voiceIn.listening ? "border-booked bg-booked-soft text-booked-deep" : "border-line bg-white text-espresso hover:bg-bronze-soft"}`}
+          >
+            {voiceIn.listening ? <MicOff size={20} aria-hidden="true" /> : <Mic size={20} aria-hidden="true" />}
+          </button>}
           <button
             type="submit"
             disabled={!input.trim() || isLoading}

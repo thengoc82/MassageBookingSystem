@@ -5,7 +5,10 @@ from app.models.course import Course
 from app.models.customer import Customer
 from app.models.customer_restriction import CustomerRestriction
 from app.models.payment_attempt import PaymentAttempt
+from app.models.package import MembershipPackage
+from app.models.payment import LoyaltyEntry, Payment
 from app.models.shop import Shop
+from app.models.staff_transfer import StaffTransfer
 from app.models.therapist import Therapist
 from app.models.therapist_shift import TherapistShift
 from app.models.user import User
@@ -26,5 +29,9 @@ __all__ = [
     'AppointmentHold',
     'PaymentAttempt',
     'Bed',
-    'CustomerRestriction'
+    'CustomerRestriction',
+    'Payment',
+    'LoyaltyEntry',
+    'MembershipPackage',
+    'StaffTransfer',
 ]

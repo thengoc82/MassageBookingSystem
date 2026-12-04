@@ -49,6 +49,7 @@ A block preventing a Customer from making new Bookings. Placed by Admin with a r
 ## Entity Attributes
 
 ### Customer
+- A phone can be linked into another phone's profile (max 5 phones) by proving both: a verified token for one and the one-time code sent to the other. Linked phones share Reward Points, spend, rank, and can see and pay each other's bookings and packages. Bookings keep their own phone. No chains; blocked phones cannot be linked.
 
 | Attribute     | Description              |
 |---------------|--------------------------|
@@ -143,6 +144,12 @@ Each per-guest `BookingTherapist` row carries the `bedId` the guest occupies.
 | therapistGender   | Preferred gender (optional, 1-person only)    |
 | status            | Booked / CheckedIn / CheckedOut / Cancelled   |
 | internalNotes     | Admin notes                                   |
+| cancelledAt       | When the booking was cancelled (optional)     |
+| lateCancel        | True when cancelled less than 2 hours before the start |
+| totalAmount       | Price snapshot (VND) taken when the booking is created or its services change |
+| paymentStatus     | unpaid / pending / paid / refunded (derived from Payment rows), or package when prepaid by a package |
+| packageId         | Membership package covering this visit (optional) |
+| packageKind       | daily (fixed slot) or ticket (bonus ticket) |
 
 ### Customer Restriction
 
@@ -237,6 +244,28 @@ Customer booking dates and start times use the Asia/Ho_Chi_Minh clock. Elapsed s
 - Blocked customers (NG List) cannot create bookings.
 - Admins may add a reasoned restriction for an existing Customer, edit its reason, or deactivate it. A new block after removal creates a new record. The same phone in local and `+84`/`84` forms shares eligibility; existing noncanonical phones retain exact matching. Restriction reasons and history are admin-only. Removing the last active restriction permits new valid Bookings but does not alter existing Bookings.
 
+### Payment and Bill
+- A Booking has a **Bill** from the moment it is created: provisional ("Unpaid") until paid, then the official receipt with a bill number. Payment happens after the service, with no deposit; a customer may also pay online early through the booking code.
+- Methods: `cash`, `qr` (VietQR image) and `bank_transfer`. Cash, QR and transfer stay `pending` until an **admin** confirms the money arrived (or the webhook `POST /api/payments/webhook` with `X-Webhook-Secret` reports `{reference, amount}`; the reference is the booking code). Only one pending-or-paid Payment exists per Booking.
+- If the price changes while a payment is pending, it is cancelled. A paid Booking cannot change price (`PAID_BOOKING_LOCKED`).
+- Cancelling a paid Booking refunds it in full and reverses its loyalty points; a late cancel carries no fee, it is only recorded.
+
+### Loyalty (Reward Points and rank)
+- Two measures: **Reward Points** (spendable, 100 points = 10,000 VND, expire 12 months after earning, used oldest first) and **Tier spend** (money really paid in the rolling last 12 months).
+- Ranks by tier spend: Bronze (default), Silver 10M, Gold 30M, Platinum 60M VND. Member discount 0/5/10/15%; earn multiplier 1/1.2/1.5/2 (10,000 VND = 1 base point, rounded down).
+- Order of calculation: member discount, then Reward Points (at most 30% of the discounted bill), then earn on the amount actually paid. Refunds reverse earned points and restore redeemed ones.
+
+### Membership Package
+- Plans: 30 / 90 / 180 / 365 days of one 60-minute full-body massage per day at a fixed time, base 300,000 VND per day, discount 20 / 25 / 30 / 35%, bonus tickets 1 / 5 / 15 / 40. Prepaid; starts when an admin confirms payment. No Reward Points, no member discount on top.
+- Each covered day is a Booking (`packageKind = daily`) created 14 days ahead; unbookable days are reported, not failed. Package bookings cost 0.
+- A day cancelled at least 2 hours ahead moves to the end of the term; a late cancel or no-show uses the day.
+- Cancel: refund = price − used days × per-day price (100% if unused); bonus tickets are gifts, never deducted, lost on cancel. Hold: up to 60 days total. Transfer: once. Bonus tickets: one flexible 60-minute visit each, expire with the package.
+
+### Cross-branch Staff Transfer
+- When a branch has beds but no free therapist, admins can borrow one from another branch for one service window. Candidates are active, qualified, on shift for the service plus 45 minutes of travel each side, and free of bookings and other transfers in that padded window.
+- A request holds the therapist for 30 minutes (home branch stops offering them); the manager approves or rejects; an unanswered hold lapses. Once approved the destination offers the visitor for the lent window.
+- An approved transfer in use by a booking cannot be cancelled.
+
 ### Therapist Assignment
 - **1-person booking:** Can request a therapist via `therapistPreferenceType` + `therapistPreferenceValue`
   (`specific` + therapist id, `gender` + `Male`/`Female`, or `no_preference`). The service rechecks
@@ -255,9 +284,12 @@ Each person in a Booking receives the same sequence of 1 or more selected main C
 Public service discovery lists active Courses at open Shops only when they have at least one catalog option accepted by booking creation (`duration` is a positive integer and `price` is a nonnegative integer). A Course may have several duration and price options, including different prices for the same duration; clients retain the chosen pair. An optional, authored Course description is returned by the Flask catalog and used on service detail cards. Slot availability depends on the selected date, total duration, guest count, and therapist shifts and bookings. It remains provisional until booking creation succeeds. The catalog has no stored booking total.
 
 ### Booking Modification
+- A booking request with `services` uses the simulated QR checkout: creation reserves a short-lived hold in `PENDING_PAYMENT`, and successful simulated payment changes it to `CONFIRMED`. A legacy request using only `courseId` creates a `Booked` visit, which can use the staff-confirmed payment and loyalty flow. A legacy visit may also enter simulated checkout explicitly; that creates its hold and payment attempt before confirmation.
+- The payment tables serve different flows: `PaymentAttempt` records simulated QR attempts and holds; `Payment` records staff-confirmed cash, bank transfer, or QR payments, bills, and Reward Points. Booking summaries expose either flow through a normalized payment status.
 - Only `Booked` status bookings can be modified.
 - The customer booking detail offers edits only after phone-code verification. Customers may change the date, start time, duration through a valid course selection, main courses, add-ons, and a one-guest therapist preference. Shop, guest count, phone, status, and saved notes are read-only in this flow.
 - Every PATCH rechecks shop hours, active course options, shifts, and therapist availability in the local booking transaction, excluding the booking being edited. The public slot list includes the existing booking as occupied, so it is guidance rather than a final edit decision. No external POS modification adapter exists.
+- Cancelling a `Booked` booking is always allowed. Cancelling at least 2 hours before the start is free; inside 2 hours (or after the start) it is a **late cancellation**: it still cancels, and `lateCancel` is recorded. Three late cancellations by the same phone within 90 days create a system Customer Restriction (reason names the count, `blockedBy = system`); an admin lifts it as usual.
 - Customer cancellation is available only while the booking is `Booked`. A concurrent check-in or cancellation can reject an edit or cancellation; the customer view refreshes the saved status.
 
 ### General Constraints
@@ -267,6 +299,8 @@ Public service discovery lists active Courses at open Shops only when they have 
 - Shop must be open at the selected time.
 - Booking date cannot be in the past; duration and guest count must be positive. The entire booking must fit inside one day's shop hours.
 - Each person in a booking gets the selected main courses + 0..N add-ons.
+- **No double-booking of resources or people.** A bed or a therapist never holds two overlapping active bookings (ADR 0007). The same phone (any `0`/`+84`/`84` spelling, any branch) may not hold two overlapping single-guest bookings (`CUSTOMER_OVERLAP`); a group booking (more than one guest, one bed each) may overlap another booking on that phone. Creation and edits both enforce this inside the per-shop lock.
+- Staff portraits live in `public/images/staff/`; a Therapist without `photoUrl` shows an initials avatar. The interface text size is a per-browser preference (A-/A+ in the header, default 18px) and never a server setting.
 
 ---
 

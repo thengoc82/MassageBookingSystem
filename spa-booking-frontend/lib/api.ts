@@ -176,11 +176,56 @@ export const api = {
         body: JSON.stringify(data),
       }).then(handleResponse),
 
+    getBill: (id: number, customer = false) => fetch(`${API_BASE_URL}/bookings/${id}/bill`, {
+      headers: customer ? customerBookingHeaders() : bookingHeaders()
+    }).then(handleResponse),
+
+    getPaymentQuote: (id: number, points: number, customer = false) => fetch(`${API_BASE_URL}/bookings/${id}/payment-quote?points=${points}`, {
+      headers: customer ? customerBookingHeaders() : bookingHeaders()
+    }).then(handleResponse),
+
+    createPayment: (id: number, data: { method: string; pointsToUse?: number; confirm?: boolean; idempotencyKey?: string }, customer = false) => fetch(`${API_BASE_URL}/bookings/${id}/payments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(customer ? customerBookingHeaders() : bookingHeaders()) },
+      body: JSON.stringify(data)
+    }).then(handleResponse),
+
     checkEligibility: (phoneNumber: string) => fetch(`${API_BASE_URL}/booking-eligibility-checks`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ phoneNumber })
     }).then(handleResponse)
+  },
+
+  loyalty: {
+    get: (phone: string) => fetch(`${API_BASE_URL}/loyalty?phone=${encodeURIComponent(phone)}`, {
+      headers: customerBookingHeaders()
+    }).then(handleResponse),
+  },
+
+  profile: {
+    get: (phone: string) => fetch(`${API_BASE_URL}/profile?phone=${encodeURIComponent(phone)}`, {
+      headers: customerBookingHeaders()
+    }).then(handleResponse),
+    link: (phoneNumber: string, code: string) => fetch(`${API_BASE_URL}/profile/links`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...customerBookingHeaders() },
+      body: JSON.stringify({ phoneNumber, code })
+    }).then(handleResponse),
+  },
+
+  packages: {
+    plans: () => fetch(`${API_BASE_URL}/packages/plans`).then(handleResponse),
+    list: (phone: string) => fetch(`${API_BASE_URL}/packages?phone=${encodeURIComponent(phone)}`, {
+      headers: customerBookingHeaders()
+    }).then(handleResponse),
+    get: (id: number) => fetch(`${API_BASE_URL}/packages/${id}`, { headers: customerBookingHeaders() }).then(handleResponse),
+    create: (data: Record<string, unknown>) => fetch(`${API_BASE_URL}/packages`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...customerBookingHeaders() }, body: JSON.stringify(data)
+    }).then(handleResponse),
+    action: (id: number, action: 'hold' | 'cancel' | 'transfer' | 'tickets' | 'sync', data: Record<string, unknown> = {}) =>
+      fetch(`${API_BASE_URL}/packages/${id}/${action}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...customerBookingHeaders() }, body: JSON.stringify(data)
+      }).then(handleResponse),
   },
 
   auth: {
@@ -206,6 +251,21 @@ export const api = {
     checkoutBooking: (id: number) => authFetch(`${API_BASE_URL}/admin/bookings/${id}/checkout`, { method: 'PATCH' }),
     noShowBooking: (id: number) => authFetch(`${API_BASE_URL}/admin/bookings/${id}/no-show`, { method: 'PATCH' }),
     getPaymentAnalytics: (shopId?: number) => authFetch(`${API_BASE_URL}/admin/payments/analytics${shopId ? `?shopId=${shopId}` : ''}`),
+    confirmPayment: (id: number) => authFetch(`${API_BASE_URL}/admin/payments/${id}/confirm`, { method: 'PATCH' }),
+    suggestStaffTransfers: (shopId: number, params: Record<string, string>) =>
+      authFetch(`${API_BASE_URL}/admin/shops/${shopId}/staff-transfer-suggestions?${new URLSearchParams(params).toString()}`),
+    getStaffTransfers: (status?: string) => authFetch(`${API_BASE_URL}/admin/staff-transfers${status ? `?status=${status}` : ''}`),
+    requestStaffTransfer: (data: Record<string, unknown>) => authFetch(`${API_BASE_URL}/admin/staff-transfers`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
+    decideStaffTransfer: (id: number, action: 'approve' | 'reject' | 'cancel') =>
+      authFetch(`${API_BASE_URL}/admin/staff-transfers/${id}/${action}`, { method: 'PATCH' }),
+    getPackages: (status?: string) => authFetch(`${API_BASE_URL}/admin/packages${status ? `?status=${status}` : ''}`),
+    createPackage: (data: Record<string, unknown>) => authFetch(`${API_BASE_URL}/packages`, { method: 'POST', body: JSON.stringify(data) }),
+    getProfile: (phone: string) => authFetch(`${API_BASE_URL}/admin/profile?phone=${encodeURIComponent(phone)}`),
+    unlinkPhone: (phoneNumber: string) => authFetch(`${API_BASE_URL}/admin/profile/links`, {
+      method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phoneNumber }),
+    }),
+    confirmPackage: (id: number) => authFetch(`${API_BASE_URL}/admin/packages/${id}/confirm`, { method: 'PATCH' }),
 
     getShops: (params?: any) => {
       const queryString = params ? new URLSearchParams(params).toString() : '';

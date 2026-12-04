@@ -27,7 +27,7 @@ function Avatar({ url, name, size = 56 }: { url?: string | null; name: string; s
   const style = { width: size, height: size };
   if (url) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={url} alt="" style={style} className="shrink-0 rounded-full object-cover" />;
+    return <img src={url} alt="" style={style} className="shrink-0 rounded-full object-cover object-top" />;
   }
   return <span aria-hidden="true" style={style} className="flex shrink-0 items-center justify-center rounded-full bg-bronze-soft font-semibold text-bronze-deep">{initials(name)}</span>;
 }

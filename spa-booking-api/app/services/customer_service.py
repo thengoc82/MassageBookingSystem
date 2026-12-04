@@ -47,7 +47,7 @@ class CustomerService:
             return {
                 'customerId': None,
                 'isEligible': True,
-                'memberRank': 'Silver',
+                'memberRank': 'Bronze',
                 'visitCount': 0,
                 'isBlocked': False
             }

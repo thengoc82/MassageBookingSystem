@@ -52,7 +52,7 @@ export default function TherapistProfilePage() {
         <div className="flex flex-col items-center gap-5 bg-bronze-soft p-8 text-center sm:flex-row sm:text-left" style={{ backgroundColor: 'var(--color-bronze-soft, #F4E6D4)' }}>
           {profile.photoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={profile.photoUrl} alt={profile.name} className="h-28 w-28 shrink-0 rounded-full border-4 border-ivory object-cover" />
+            <img src={profile.photoUrl} alt={profile.name} className="h-28 w-28 shrink-0 rounded-full border-4 border-ivory object-cover object-top" />
           ) : (
             <span aria-hidden="true" className="flex h-28 w-28 shrink-0 items-center justify-center rounded-full border-4 border-ivory bg-ivory font-display text-3xl font-semibold text-bronze-deep">{initials(profile.name)}</span>
           )}

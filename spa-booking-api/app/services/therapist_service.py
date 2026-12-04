@@ -5,6 +5,7 @@ from app.models.booking import Booking, BookingTherapist
 from app.models.therapist import Therapist
 from app.models.therapist_shift import TherapistShift
 from app.services.hold_service import active_occupancy_filter
+from app.services import transfer_service
 from sqlalchemy import or_
 
 
@@ -51,6 +52,10 @@ class TherapistService:
                 TherapistShift.end_time >= end_time,
             ).distinct().all()
         }
+        # Therapists lent out (or held for a transfer) are not ours to offer; approved visitors are.
+        visitors = transfer_service.transferred_in_ids(shop_id, date, start_time, end_time)
+        covering_ids = (covering_ids - transfer_service.blocked_therapist_ids(
+            shop_id, date, start_time, end_time)) | visitors
         if not covering_ids:
             return set()
 

@@ -43,7 +43,7 @@ export default function ChatMessage({ message }: Props) {
   return (
     <div className={`flex flex-col ${alignment}`}>
       <div
-        className={`flex max-w-[88%] flex-col rounded-2xl px-3.5 py-2.5 text-[15px] leading-relaxed ${bubbleColor} ${
+        className={`flex max-w-[88%] flex-col rounded-2xl px-3.5 py-2.5 text-[0.9375rem] leading-relaxed ${bubbleColor} ${
           isUser ? "rounded-br-sm" : "rounded-bl-sm"
         }`}
       >

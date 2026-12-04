@@ -24,6 +24,11 @@ class Booking(db.Model):
     total_amount = db.Column(db.Integer, nullable=True)
     currency = db.Column(db.String(10), nullable=False, default='VND')
     internal_notes = db.Column(db.Text, nullable=True)
+    cancelled_at = db.Column(db.DateTime, nullable=True)
+    late_cancel = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    # Set when the visit is covered by a membership package: 'daily' (fixed slot) or 'ticket' (bonus).
+    package_id = db.Column(db.Integer, db.ForeignKey('membership_packages.id'), nullable=True, index=True)
+    package_kind = db.Column(db.String(10), nullable=True)
     preferences_json = db.Column(db.Text, nullable=True)
     created_by = db.Column(db.String(20), default='customer')
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -37,6 +42,7 @@ class Booking(db.Model):
     booking_therapists = db.relationship('BookingTherapist', back_populates='booking', cascade='all, delete-orphan')
     holds = db.relationship('AppointmentHold', back_populates='booking', cascade='all, delete-orphan')
     payment_attempts = db.relationship('PaymentAttempt', back_populates='booking', cascade='all, delete-orphan')
+    payments = db.relationship('Payment', back_populates='booking', order_by='Payment.id')
 
     __table_args__ = (
         db.CheckConstraint('number_of_people > 0', name='check_number_of_people'),

@@ -15,8 +15,10 @@ depends_on = None
 
 
 def upgrade():
+    if 'total_amount' not in {column['name'] for column in sa.inspect(op.get_bind()).get_columns('bookings')}:
+        with op.batch_alter_table('bookings') as batch:
+            batch.add_column(sa.Column('total_amount', sa.Integer(), nullable=True))
     with op.batch_alter_table('bookings') as batch:
-        batch.add_column(sa.Column('total_amount', sa.Integer(), nullable=True))
         batch.add_column(sa.Column('currency', sa.String(10), nullable=False, server_default='VND'))
         batch.drop_constraint('check_status', type_='check')
         batch.create_check_constraint(
@@ -81,4 +83,3 @@ def downgrade():
         batch.drop_constraint('check_status', type_='check')
         batch.create_check_constraint('check_status', "status IN ('Booked', 'CheckedIn', 'CheckedOut', 'Cancelled')")
         batch.drop_column('currency')
-        batch.drop_column('total_amount')

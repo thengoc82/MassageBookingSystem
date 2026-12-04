@@ -1,5 +1,7 @@
 from app.blueprints.admin import admin_bp
+from app.extensions import db
 from app.models.customer import Customer
+from app.services import loyalty_service
 from app.services.customer_service import CustomerService
 from app.utils import success_response
 from app.utils.decorators import role_required
@@ -26,7 +28,9 @@ def list_customers():
         data.append({
             'customerId': customer.id,
             'phoneNumber': customer.phone_number,
-            'memberRank': customer.member_rank,
+            'memberRank': loyalty_service.current_tier(customer.id)['name'],
+            'rewardPoints': loyalty_service.point_balance(customer.id),
+            'spendLast12Months': loyalty_service.spend_in_window(customer.id),
             'visitCount': customer.visit_count,
             'isBlocked': is_blocked,
             'createdAt': customer.created_at.strftime('%Y-%m-%d') if customer.created_at else None
@@ -45,10 +49,21 @@ def get_customer(customer_id):
     data = {
         'customerId': customer.id,
         'phoneNumber': customer.phone_number,
-        'memberRank': customer.member_rank,
+        'memberRank': loyalty_service.current_tier(customer.id)['name'],
+        'rewardPoints': loyalty_service.point_balance(customer.id),
+        'spendLast12Months': loyalty_service.spend_in_window(customer.id),
         'visitCount': customer.visit_count,
         'isBlocked': CustomerService.check_eligibility(customer.phone_number)['isBlocked'],
         'createdAt': customer.created_at.strftime('%Y-%m-%d') if customer.created_at else None
     }
 
     return success_response(data)
+
+
+@admin_bp.route('/customers/<int:customer_id>/loyalty', methods=['GET'])
+@role_required('admin')
+def get_customer_loyalty(customer_id):
+    customer = db.session.get(Customer, customer_id)
+    if not customer:
+        raise ResourceNotFound('Customer')
+    return success_response(loyalty_service.summary(customer))

@@ -44,6 +44,7 @@ export default function AuthNav() {
         <>
           <Link href="/shops" className="text-white/80 hover:text-white">{t("Branches")}</Link>
           <Link href="/dashboard" className="text-white/80 hover:text-white">{t("Book")}</Link>
+          <Link href="/packages" className="text-white/80 hover:text-white">{t("Packages")}</Link>
           <Link href="/my-bookings" className="text-white/80 hover:text-white">{t("My Bookings")}</Link>
         </>
       )}

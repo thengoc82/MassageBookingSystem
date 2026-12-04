@@ -94,6 +94,15 @@ STAFF_COURSES = (
     ("tinh_dau", "massage_chan", "special_course", "ngam_chan"),
     ("toan_than", "goi_dau", "massage_chan", "tinh_dau", "special_course", "ngam_chan", "dap_mat_na"),
 )
+# 11 portraits for 15 staff; the other four fall back to the initials avatar.
+STAFF_PHOTOS = {
+    "Trần Minh Quân": "staff-m1", "Phạm Quốc Bảo": "staff-m2",
+    "Bùi Anh Tuấn": "staff-m3", "Đỗ Minh Khang": "staff-m4",
+    "Nguyễn Thị Lan": "staff-f1", "Lê Thu Hà": "staff-f2",
+    "Đặng Thị Hương": "staff-f3", "Hoàng Mỹ Linh": "staff-f4",
+    "Huỳnh Ngọc Anh": "staff-f5", "Phan Thảo Nguyên": "staff-f6",
+    "Trương Khánh Vy": "staff-f7",
+}
 STAFF_HOURS = ((time(9), time(17)), (time(10), time(18)),
                (time(13), time(21)), (time(12), time(20)), (time(11), time(19)))
 STAFF_DAYS_OFF = ("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday")
@@ -151,6 +160,8 @@ def ensure_staff(spec, shop, courses, branch_index):
         staff.shop_id = shop.id
         staff.experience_years = experience
         staff.languages = "Tiếng Việt"
+        photo = STAFF_PHOTOS.get(name)
+        staff.photo_url = f"/images/staff/{photo}.jpg" if photo else None
         keys = tuple(spec["special_course"] if key == "special_course" else key
                      for key in STAFF_COURSES[position])
         staff.qualified_courses = [courses[key] for key in keys]

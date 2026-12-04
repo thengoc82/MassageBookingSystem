@@ -489,5 +489,5 @@ async def test_verified_other_phone_cannot_cancel_booking(
     denied = await send(chat, sent_codes[-1])
 
     assert "couldn't find" in denied.message
-    assert Booking.query.one().status == "PENDING_PAYMENT"
+    assert Booking.query.one().status == "Booked"
     assert not [call for call in calls if call[0] == "PATCH"]
