@@ -788,5 +788,8 @@
   "Wrong amount": "Sai số tiền",
   "No matching bill": "Không khớp hóa đơn",
   "Filter": "Lọc",
-  "All": "Tất cả"
+  "All": "Tất cả",
+  "I have transferred - check payment": "Tôi đã chuyển khoản - kiểm tra",
+  "Checking...": "Đang kiểm tra...",
+  "Not received yet. It can take a few seconds after you transfer; try again shortly.": "Chưa nhận được tiền. Có thể mất vài giây sau khi chuyển, vui lòng thử lại sau ít phút."
 }

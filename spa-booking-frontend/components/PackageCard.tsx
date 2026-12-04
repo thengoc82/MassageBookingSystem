@@ -47,7 +47,7 @@ export default function PackageCard({ pkg, onChanged }: { pkg: MembershipPackage
   }, [waiting, active]);
   const tomorrow = localDateStr(new Date(Date.now() + 86400000));
 
-  async function run(action: 'hold' | 'cancel' | 'transfer' | 'tickets' | 'sync', body: Record<string, unknown>, done: string) {
+  async function run(action: 'hold' | 'cancel' | 'transfer' | 'tickets' | 'sync' | 'payment-check', body: Record<string, unknown>, done: string) {
     setBusy(true); setError(''); setMessage('');
     try {
       const response = await api.packages.action(pkg.packageId, action, body);
@@ -105,6 +105,8 @@ export default function PackageCard({ pkg, onChanged }: { pkg: MembershipPackage
           <p className="text-ink-soft">{pkg.bank.bankName} · {pkg.bank.accountNumber} · {pkg.bank.accountHolder}</p>
           <p className="text-ink-soft">{t('Transfer note')}: <strong className="text-espresso">{pkg.bank.transferContent}</strong> · {money(pkg.bank.amount)}</p>
           <p className="mt-2 text-ink-soft">{t('Your package starts once staff confirm the payment.')}</p>
+          <button type="button" disabled={busy} onClick={() => void run('payment-check', {}, '')} data-testid="check-package-transfer"
+            className="mt-3 rounded-full bg-bronze px-5 py-2.5 text-sm font-semibold text-white hover:bg-bronze-deep disabled:opacity-50">{t(busy ? 'Checking...' : 'I have transferred - check payment')}</button>
         </> : <p className="text-ink-soft">{t('Pay {amount} at the counter. Your package starts once staff confirm the payment.', { amount: money(pkg.price) })}</p>}
       </div>}
 

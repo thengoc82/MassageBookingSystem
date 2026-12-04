@@ -788,5 +788,8 @@
   "Wrong amount": "Wrong amount",
   "No matching bill": "No matching bill",
   "Filter": "Filter",
-  "All": "All"
+  "All": "All",
+  "I have transferred - check payment": "I have transferred - check payment",
+  "Checking...": "Checking...",
+  "Not received yet. It can take a few seconds after you transfer; try again shortly.": "Not received yet. It can take a few seconds after you transfer; try again shortly."
 }

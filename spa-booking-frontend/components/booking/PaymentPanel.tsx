@@ -110,6 +110,13 @@ export default function PaymentPanel({ bookingId, customerView, onChanged }: Pro
 
   const pay = (confirm: boolean) => act(() => api.bookings.createPayment(
     bookingId, { method, pointsToUse: points, ...(confirm ? { confirm: true } : {}) }, customerView));
+  const [notYet, setNotYet] = useState(false);
+  const checkTransfer = () => act(async () => {
+    setNotYet(false);
+    const response = await api.bookings.checkPayment(bookingId, customerView);
+    if ((response.data || response).status !== 'paid') setNotYet(true);
+    return response;
+  });
   const confirmReceived = () => act(async () => {
     await api.admin.confirmPayment(bill!.payment!.paymentId);
     return api.bookings.getBill(bookingId, customerView);
@@ -171,6 +178,9 @@ export default function PaymentPanel({ bookingId, customerView, onChanged }: Pro
         <Row label={t('Transfer note')} value={bank.transferContent} />
         <Row label={t('Amount')} value={money(bank.amount)} />
         <p className="mt-3 text-sm text-ink-soft">{t('Waiting for the payment to arrive. This page updates by itself once the transfer is received.')}</p>
+        <button type="button" disabled={busy} onClick={() => void checkTransfer()} data-testid="check-transfer"
+          className="mt-3 rounded-full bg-bronze px-5 py-2.5 text-sm font-semibold text-white hover:bg-bronze-deep disabled:opacity-50">{t(busy ? 'Checking...' : 'I have transferred - check payment')}</button>
+        {notYet && <p role="status" className="mt-2 text-sm text-ink-soft">{t('Not received yet. It can take a few seconds after you transfer; try again shortly.')}</p>}
       </div>}
       {pendingCash && <p className="mt-4 rounded-2xl bg-nobed-soft p-3 text-sm text-espresso print:hidden">{t('You will pay at the counter after your visit.')}</p>}
 

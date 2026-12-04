@@ -1,7 +1,7 @@
 from flask import request
 
 from app.blueprints.public import public_bp
-from app.services import package_service, profile_service
+from app.services import package_service, profile_service, sepay_service
 from app.services.booking_access import booking_identity, canonical_phone, require_customer_phone
 from app.utils import success_response
 from app.utils.errors import ResourceNotFound, ValidationError
@@ -61,6 +61,14 @@ def sync_package(package_id):
     package, _ = _owned(package_id)
     result = package_service.materialize(package.id)
     return success_response({**result, 'package': package_service.serialize(package_service.get(package.id), detailed=True)})
+
+
+@public_bp.route('/packages/<int:package_id>/payment-check', methods=['POST'])
+def check_package_payment(package_id):
+    """"I have transferred": ask the bank gateway once whether the money arrived."""
+    package, _ = _owned(package_id)
+    sepay_service.check_now()
+    return success_response(package_service.serialize(package_service.get(package.id), detailed=True))
 
 
 @public_bp.route('/packages/<int:package_id>/hold', methods=['POST'])

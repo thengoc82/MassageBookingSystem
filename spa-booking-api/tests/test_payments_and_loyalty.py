@@ -295,3 +295,32 @@ def test_sepay_webhook_confirms_only_the_right_incoming_transfer(client, app, sa
 
     listing = client.get('/api/admin/bank-transactions?result=unmatched', headers=_admin()).get_json()['data']
     assert [row['content'] for row in listing] == ['hello']
+
+
+def test_check_payment_asks_sepay_once_and_confirms_the_matching_transfer(client, app, sample_shop, course, sample_therapists, monkeypatch):
+    from app.services import sepay_service
+    booking_id = _book(client, sample_shop, course)
+    _pay(client, booking_id, _customer(), method='qr')
+    code = db.session.get(Booking, booking_id).booking_code
+    url = f'/api/bookings/{booking_id}/payments/check'
+
+    app.config['SEPAY_API_TOKEN'] = None
+    assert client.post(url, headers=_customer()).status_code == 503
+
+    app.config['SEPAY_API_TOKEN'] = 'tok'
+    calls = []
+    rows = [
+        {'id': 7, 'amount_in': '0.00', 'amount_out': '500.00', 'transaction_content': code},
+        {'id': 8, 'amount_in': f'{PRICE}.00', 'transaction_content': f'MBVCB {code} thanh toan',
+         'reference_number': 'FT1', 'account_number': '1', 'transaction_date': '2026-12-05 10:00:00'},
+    ]
+    monkeypatch.setattr(sepay_service, '_fetch', lambda token, limit: calls.append(token) or rows)
+    monkeypatch.setattr(sepay_service, '_last_call', 0.0)
+
+    bill = client.post(url, headers=_customer()).get_json()['data']
+    assert calls == ['tok'] and bill['status'] == 'paid'
+    assert Payment.query.filter_by(reference=code).one().status == 'paid'
+
+    # A second click right away does not hit SePay again, and a stranger cannot trigger a check.
+    assert client.post(url, headers=_customer()).status_code == 200 and calls == ['tok']
+    assert client.post(url, headers=_customer('0900000000')).status_code in (403, 404)

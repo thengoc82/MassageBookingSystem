@@ -46,6 +46,8 @@ class Config:
     # Real bank notifications via SePay (https://sepay.vn). Endpoint stays off until the key is set.
     SEPAY_API_KEY = os.getenv('SEPAY_API_KEY')
     SEPAY_ACCOUNT_NUMBER = os.getenv('SEPAY_ACCOUNT_NUMBER')
+    # Read-only token for asking SePay about recent transfers on demand (the "check payment" button).
+    SEPAY_API_TOKEN = os.getenv('SEPAY_API_TOKEN')
 
     POS_API_BASE_URL = os.getenv('POS_API_BASE_URL')
     POS_API_KEY = os.getenv('POS_API_KEY')

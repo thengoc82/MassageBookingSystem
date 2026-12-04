@@ -1,4 +1,22 @@
-# Thanh toán thật qua SePay (chạy local, dùng chung 1 máy)
+# Thanh toán thật qua SePay
+
+Có **hai cách** để đơn được xác nhận. Cách A không cần tunnel/domain nên đồng đội chạy local dùng được ngay.
+
+## Cách A (khuyên dùng khi chạy local): nút "Tôi đã chuyển khoản - kiểm tra"
+
+Khách chuyển khoản xong bấm nút này, API gọi SePay **đúng một lần** để lấy các giao dịch mới nhất, khớp mã `BK…`/`PK…` + số tiền rồi tự xác nhận đơn. Không có tiến trình nền.
+
+Mỗi người chạy API trên máy mình chỉ cần thêm vào `spa-booking-api/.env` (không commit):
+
+```
+SEPAY_API_TOKEN=<token chỉ-đọc, lấy ở my.sepay.vn > API Access>
+SEPAY_ACCOUNT_NUMBER=<số tài khoản ngân hàng đã liên kết SePay>
+```
+
+Token là bí mật: chủ dự án gửi riêng cho đồng đội, không đưa lên git hay nhóm công khai. Không có `SEPAY_API_TOKEN` thì nút báo lỗi "chưa bật".
+API chỉ gọi SePay tối đa 1 lần / 3 giây, bấm liên tục cũng không bị chặn.
+
+## Cách B: webhook (cần URL public)
 
 Tiền khách chuyển vào tài khoản ngân hàng → SePay gọi webhook về API → đơn tự chuyển sang **đã thanh toán**.
 

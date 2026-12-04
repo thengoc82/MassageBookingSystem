@@ -1,6 +1,7 @@
 from app.blueprints.bookings import bookings_bp
 from app.extensions import db
 from app.services import payment_service as PaymentService
+from app.services import sepay_service
 from app.services.booking_service import BookingService
 from app.services.slot_service import SlotService
 from app.services.booking_access import booking_identity, require_booking_access, require_customer_phone
@@ -181,6 +182,15 @@ def create_payment(booking_id):
         PaymentService.bill(booking),
         message='Payment recorded' if confirm_now else 'Payment started', status_code=201,
     )
+
+
+@bookings_bp.route('/<int:booking_id>/payments/check', methods=['POST'])
+def check_payment(booking_id):
+    """"I have transferred": ask the bank gateway once whether the money arrived, then return the bill."""
+    booking = _authorized_booking(booking_id, write=True)
+    sepay_service.check_now()
+    db.session.refresh(booking)
+    return success_response(PaymentService.bill(booking))
 
 
 def _authorized_booking(booking_id, *, write=False):

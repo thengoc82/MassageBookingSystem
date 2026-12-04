@@ -147,6 +147,10 @@ export const api = {
       body: JSON.stringify(data)
     }).then(handleResponse),
 
+    checkPayment: (id: number, customer = false) => fetch(`${API_BASE_URL}/bookings/${id}/payments/check`, {
+      method: 'POST', headers: customer ? customerBookingHeaders() : bookingHeaders()
+    }).then(handleResponse),
+
     checkEligibility: (phoneNumber: string) => fetch(`${API_BASE_URL}/booking-eligibility-checks`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -179,7 +183,7 @@ export const api = {
     create: (data: Record<string, unknown>) => fetch(`${API_BASE_URL}/packages`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...customerBookingHeaders() }, body: JSON.stringify(data)
     }).then(handleResponse),
-    action: (id: number, action: 'hold' | 'cancel' | 'transfer' | 'tickets' | 'sync', data: Record<string, unknown> = {}) =>
+    action: (id: number, action: 'hold' | 'cancel' | 'transfer' | 'tickets' | 'sync' | 'payment-check', data: Record<string, unknown> = {}) =>
       fetch(`${API_BASE_URL}/packages/${id}/${action}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', ...customerBookingHeaders() }, body: JSON.stringify(data)
       }).then(handleResponse),
