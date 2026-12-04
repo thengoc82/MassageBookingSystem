@@ -89,3 +89,35 @@ def link(current_phone, other_phone):
         db.session.rollback()
         raise
     return describe(current)
+
+
+def unlink(phone):
+    """Detach ``phone`` from its profile. Bookings, points and spend stay with the phone that earned them.
+
+    Unlinking the owner hands the profile to the oldest remaining linked phone.
+    """
+    from app.services.loyalty_service import refresh_rank
+    matches = CustomerService.matching_customers(phone)
+    if not matches:
+        raise BusinessRuleViolation('NOT_LINKED', 'This phone number is not linked to any profile')
+    target = matches[0]
+    root = root_id(target.id)
+    members = [c for c in Customer.query.filter(Customer.id.in_(profile_ids(target.id))).order_by(Customer.id).all()]
+    if len(members) < 2:
+        raise BusinessRuleViolation('NOT_LINKED', 'This phone number is not linked to any other phone')
+    try:
+        if target.id == root:
+            rest = [c for c in members if c.id != target.id]
+            new_root = rest[0]
+            new_root.profile_id = None
+            for other in rest[1:]:
+                other.profile_id = new_root.id
+        target.profile_id = None
+        db.session.flush()
+        for member in (target, *[c for c in members if c.id != target.id]):
+            refresh_rank(member)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+    return describe(phone)

@@ -758,5 +758,13 @@
   "Hold expired": "Hết thời gian giữ",
   "Could not load transfers.": "Không tải được các yêu cầu.",
   "Could not look for staff.": "Không tìm được nhân viên.",
-  "Main number": "Số chính"
+  "Main number": "Số chính",
+  "Linked phones": "Số điện thoại liên kết",
+  "Look up a phone number to see which numbers share its profile, and unlink one by its number.": "Tra một số điện thoại để xem các số đang dùng chung hồ sơ, và bỏ liên kết theo số.",
+  "Phone number": "Số điện thoại",
+  "Look up": "Tra cứu",
+  "Unlink": "Bỏ liên kết",
+  "This number is not linked to any other phone.": "Số này chưa liên kết với số nào khác.",
+  "Unlink {phone}? Its points and bookings stay with it.": "Bỏ liên kết {phone}? Điểm và lịch đặt vẫn thuộc về số này.",
+  "Phone unlinked.": "Đã bỏ liên kết số điện thoại."
 }

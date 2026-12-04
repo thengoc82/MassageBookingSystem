@@ -14,6 +14,7 @@ const links = [
   { href: '/admin/schedules', label: 'Therapist schedules', icon: Clock },
   { href: '/admin/transfers', label: 'Staff transfers', icon: ArrowLeftRight },
   { href: '/admin/packages', label: 'Packages', icon: Ticket },
+  { href: '/admin/profiles', label: 'Linked phones', icon: UsersRound },
   { href: '/admin/customers', label: 'Customers', icon: UserRound },
 ];
 

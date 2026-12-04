@@ -134,3 +134,35 @@ def test_a_profile_holds_at_most_five_phones(client):
         assert _link(client, A, number).status_code == 201
     full = _link(client, A, '0900000005')
     assert full.status_code == 422 and full.get_json()['error']['code'] == 'PROFILE_FULL'
+
+
+def _admin_headers():
+    token = create_access_token(identity={'role': 'admin', 'type': 'admin', 'username': 'boss'})
+    return {'Authorization': f'Bearer {token}'}
+
+
+def _unlink(client, phone):
+    return client.delete('/api/admin/profile/links', json={'phoneNumber': phone}, headers=_admin_headers())
+
+
+def test_admin_unlinks_a_linked_phone(client):
+    _link(client, A, B)
+    assert _unlink(client, B).status_code == 200
+    described = client.get(f'/api/admin/profile?phone={A}', headers=_admin_headers()).get_json()['data']
+    assert [p['phoneNumber'] for p in described['phones']] == [A]
+    assert Customer.query.filter_by(phone_number=B).first().profile_id is None
+
+
+def test_admin_unlinking_the_owner_promotes_another_phone(client):
+    _link(client, A, B)
+    _link(client, A, C)
+    assert _unlink(client, A).status_code == 200
+    b, c = (Customer.query.filter_by(phone_number=p).first() for p in (B, C))
+    assert b.profile_id is None and c.profile_id == b.id
+    assert Customer.query.filter_by(phone_number=A).first().profile_id is None
+
+
+def test_unlink_rejects_unlinked_phone_and_customers(client):
+    _customer_row(A)
+    assert _unlink(client, A).status_code == 422
+    assert client.delete('/api/admin/profile/links', json={'phoneNumber': A}, headers=_customer(A)).status_code == 403

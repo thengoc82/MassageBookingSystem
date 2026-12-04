@@ -758,5 +758,13 @@
   "Hold expired": "Hold expired",
   "Could not load transfers.": "Could not load transfers.",
   "Could not look for staff.": "Could not look for staff.",
-  "Main number": "Main number"
+  "Main number": "Main number",
+  "Linked phones": "Linked phones",
+  "Look up a phone number to see which numbers share its profile, and unlink one by its number.": "Look up a phone number to see which numbers share its profile, and unlink one by its number.",
+  "Phone number": "Phone number",
+  "Look up": "Look up",
+  "Unlink": "Unlink",
+  "This number is not linked to any other phone.": "This number is not linked to any other phone.",
+  "Unlink {phone}? Its points and bookings stay with it.": "Unlink {phone}? Its points and bookings stay with it.",
+  "Phone unlinked.": "Phone unlinked."
 }
