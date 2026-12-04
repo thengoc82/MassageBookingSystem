@@ -44,9 +44,9 @@ class HoldService:
             return 10
 
     @staticmethod
-    def create_hold(booking, therapist_ids, bed_ids, now=None):
+    def create_hold(booking, therapist_ids, bed_ids, now=None, expires_at=None):
         current = now or utc_now()
-        expires_at = current + timedelta(minutes=HoldService.hold_minutes())
+        expires_at = expires_at or (current + timedelta(minutes=HoldService.hold_minutes()))
         start_at = booking.booking_date and booking.start_time
         from datetime import datetime
         hold = AppointmentHold(

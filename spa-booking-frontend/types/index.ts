@@ -130,7 +130,8 @@ export interface AppointmentHold {
 
 export interface PaymentAttempt {
   paymentId: number;
-  bookingId: number;
+  bookingId?: number | null;
+  packageId?: number | null;
   holdId?: number | null;
   transactionRef: string;
   amount: number;
@@ -304,6 +305,7 @@ export interface PackagePlan {
   planId?: number;
   name?: string;
   description?: string;
+  packageType?: 'standard' | 'daily' | 'weekly';
   isActive?: boolean;
   days: number;
   discountPercent: number;
@@ -312,33 +314,110 @@ export interface PackagePlan {
   price: number;
   dayPrice: number;
   sessionMinutes: number;
+  sessionsPerWeek?: number;
+  fixedWeekday?: number | null;
+  fixedTime?: string | null;
+  durationValue?: number | null;
+  durationUnit?: 'weeks' | 'months' | null;
+  shopId?: number | null;
+  shopName?: string | null;
+  courseId?: number | null;
+  courseName?: string | null;
+  serviceDuration?: number;
+  cancelDeadlineHours?: number;
+  allowMakeup?: boolean;
+  maxMakeupSessions?: number;
+  expireUnusedSessions?: boolean;
+}
+
+export interface WeeklyScheduleOccurrence {
+  date: string;
+  time: string;
+  available: boolean;
+  reason?: string;
+}
+
+export interface WeeklySchedulePreview {
+  planId: number;
+  shopId: number;
+  courseId: number;
+  startDate: string;
+  endDate: string;
+  fixedWeekday: number;
+  fixedTime: string;
+  serviceDuration: number;
+  totalSessions: number;
+  allAvailable: boolean;
+  occurrences: WeeklyScheduleOccurrence[];
+  unavailableDates: { date: string; reason: string }[];
 }
 
 export interface PackageBooking {
   bookingId: number; bookingCode: string; bookingDate: string; startTime: string;
-  status: Booking['status']; kind: 'daily' | 'ticket' | null; lateCancel: boolean;
+  status: Booking['status']; kind: 'daily' | 'ticket' | 'weekly' | 'makeup' | null; lateCancel: boolean;
+  therapistId?: number | null; therapistName?: string | null; canCancel?: boolean;
+}
+
+export interface PackagePaymentInvoice {
+  package: MembershipPackage;
+  payment: PaymentAttempt | null;
+  paymentHistory: PaymentAttempt[];
+  simulated: boolean;
+  disclaimer: string;
+  idempotentReplay?: boolean;
 }
 
 export interface MembershipPackage {
   packageId: number;
   planId?: number | null;
+  planName?: string | null;
+  planDescription?: string | null;
+  packageType?: 'standard' | 'daily' | 'weekly';
   code: string;
   phoneNumber: string;
+  customerName?: string | null;
   shopId: number;
+  shopName?: string | null;
   courseId: number;
   courseName: string | null;
   planDays: number;
+  totalSessions?: number;
   slotTime: string;
+  fixedWeekday?: number | null;
+  durationValue?: number | null;
+  durationUnit?: 'weeks' | 'months' | null;
+  serviceDuration?: number;
   therapistId: number | null;
   therapistGender: string | null;
   startDate: string;
   endDate: string;
+  createdAt?: string | null;
+  activatedAt?: string | null;
   discountPercent: number;
   price: number;
   dayPrice: number;
-  status: 'pending' | 'active' | 'cancelled' | 'completed';
+  status: 'pending' | 'active' | 'cancelled' | 'completed' | 'expired';
   paid: boolean;
+  paymentStatus?: 'PAID' | 'UNPAID';
   paymentMethod: PaymentMethod | null;
+  paidAt?: string | null;
+  confirmedBy?: string | null;
+  cancelDeadlineHours?: number;
+  allowMakeup?: boolean;
+  maxMakeupSessions?: number;
+  makeupSessionsUsed?: number;
+  makeupCredits?: number;
+  expireUnusedSessions?: boolean;
+  paymentAttempt?: PaymentAttempt | null;
+  payment?: {
+    paymentId: number;
+    method: string;
+    status: string;
+    amount: number;
+    billNumber: string | null;
+    confirmedBy?: string | null;
+    paidAt: string | null;
+  } | null;
   bonusTicketsTotal: number;
   bonusTicketsLeft: number;
   holdDaysUsed: number;

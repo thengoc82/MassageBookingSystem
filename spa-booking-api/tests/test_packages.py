@@ -128,14 +128,14 @@ def test_confirming_books_the_next_two_weeks_for_free(client, sample_shop, cours
                for b in bookings)
     bill = client.get(f'/api/bookings/{bookings[0].id}/bill', headers=_customer()).get_json()['data']
     assert bill['status'] == 'package' and bill['amount'] == 0 and bill['provisional'] is False
-    # Confirming twice does not double-book.
+    # Confirming twice does not double-book or double-award loyalty points.
     client.patch(f'/api/admin/packages/{package_id}/confirm', headers=_admin())
     assert Booking.query.filter_by(package_id=package_id).count() == 14
-    assert LoyaltyEntry.query.filter_by(kind='earn').count() == 0
+    assert LoyaltyEntry.query.filter_by(kind='earn').count() == 1
     first = bookings[0]
     assert client.patch(f'/api/admin/bookings/{first.id}/checkin', headers=_admin()).status_code == 200
     assert client.patch(f'/api/admin/bookings/{first.id}/checkout', headers=_admin()).status_code == 200
-    assert LoyaltyEntry.query.filter_by(kind='earn').count() == 0
+    assert LoyaltyEntry.query.filter_by(kind='earn').count() == 1
 
 
 def test_only_admins_confirm_money(client, sample_shop, course, sample_therapists):
@@ -302,3 +302,104 @@ def test_sync_all_tops_up_every_active_package_and_is_repeatable(client, sample_
     first = package_service.sync_all()
     again = package_service.sync_all()
     assert first['packages'] == 2 and again['created'] == 0
+
+
+def test_simulated_qr_package_purchase_activates_schedule_and_awards_loyalty_once(client, sample_shop, course, sample_therapists):
+    from app.models.payment import Payment
+    from app.models.payment_attempt import PaymentAttempt, utc_now
+
+    created = client.post('/api/packages', json={
+        'phoneNumber': PHONE, 'planDays': 30, 'method': 'qr',
+        'shopId': sample_shop.id, 'courseId': course.id, 'slotTime': '10:00', 'startDate': _day(1),
+    }, headers=_customer())
+    assert created.status_code == 201
+    pkg = created.get_json()['data']
+    package_id = pkg['packageId']
+    assert pkg['status'] == 'pending' and pkg['paymentStatus'] == 'UNPAID'
+    assert 'bank' not in pkg
+    assert Booking.query.filter_by(package_id=package_id).count() == 0
+    assert LoyaltyEntry.query.filter_by(kind='earn').count() == 0
+
+    invoice = client.get(f'/api/packages/{package_id}/payment', headers=_customer()).get_json()['data']
+    assert invoice['simulated'] is True
+    assert invoice['disclaimer'] == 'SIMULATED PAYMENT - NOT A REAL TRANSACTION'
+    tx_ref = invoice['payment']['transactionRef']
+
+    paid = client.post(f'/api/packages/{package_id}/payment/simulate', json={
+        'outcome': 'success', 'amount': pkg['price'], 'transactionRef': tx_ref, 'idempotencyKey': 'pkg-qr-1',
+    }, headers=_customer())
+    assert paid.status_code == 200
+    paid_data = paid.get_json()['data']
+    assert paid_data['payment']['status'] == 'PAID'
+    assert paid_data['package']['status'] == 'active'
+    assert paid_data['package']['paymentStatus'] == 'PAID'
+    assert paid_data['package']['paymentMethod'] == 'qr'
+    assert Booking.query.filter_by(package_id=package_id).count() == 14
+    assert Payment.query.filter_by(package_id=package_id, status='paid').count() == 1
+    assert LoyaltyEntry.query.filter_by(kind='earn').count() == 1
+
+    # Idempotent replay does not duplicate payment or loyalty points; new request returns 409 ALREADY_PAID.
+    replay = client.post(f'/api/packages/{package_id}/payment/simulate', json={
+        'outcome': 'success', 'amount': pkg['price'], 'transactionRef': tx_ref, 'idempotencyKey': 'pkg-qr-1',
+    }, headers=_customer())
+    assert replay.status_code == 200 and replay.get_json()['data']['idempotentReplay'] is True
+    dup = client.post(f'/api/packages/{package_id}/payment/simulate', json={
+        'outcome': 'success', 'amount': pkg['price'],
+    }, headers=_customer())
+    assert dup.status_code == 409
+    assert PaymentAttempt.query.filter_by(package_id=package_id, status='PAID').count() == 1
+    assert LoyaltyEntry.query.filter_by(kind='earn').count() == 1
+
+
+def test_failed_and_expired_qr_package_payment_do_not_activate_and_can_retry(client, sample_shop, course, sample_therapists):
+    from app.models.payment_attempt import PaymentAttempt, utc_now
+
+    pkg = client.post('/api/packages', json={
+        'phoneNumber': PHONE, 'planDays': 30, 'method': 'qr',
+        'shopId': sample_shop.id, 'courseId': course.id, 'slotTime': '10:00', 'startDate': _day(1),
+    }, headers=_customer()).get_json()['data']
+    package_id = pkg['packageId']
+
+    failed = client.post(f'/api/packages/{package_id}/payment/simulate', json={
+        'outcome': 'failure', 'amount': pkg['price'], 'failureReason': 'Insufficient balance',
+    }, headers=_customer())
+    assert failed.status_code == 200
+    assert failed.get_json()['data']['payment']['status'] == 'FAILED'
+    assert db.session.get(MembershipPackage, package_id).status == 'pending'
+    assert Booking.query.filter_by(package_id=package_id).count() == 0
+    assert LoyaltyEntry.query.filter_by(kind='earn').count() == 0
+
+    retried = client.post(f'/api/packages/{package_id}/payment/attempts', headers=_customer())
+    assert retried.status_code == 200
+    attempt2_ref = retried.get_json()['data']['payment']['transactionRef']
+
+    # Expire attempt 2 and verify it cannot be paid until retried again.
+    attempt2 = PaymentAttempt.query.filter_by(transaction_ref=attempt2_ref).first()
+    attempt2.expires_at = utc_now() - timedelta(minutes=1)
+    db.session.commit()
+
+    expired = client.post(f'/api/packages/{package_id}/payment/simulate', json={
+        'outcome': 'success', 'amount': pkg['price'], 'transactionRef': attempt2_ref,
+    }, headers=_customer())
+    assert expired.status_code == 422
+    assert db.session.get(MembershipPackage, package_id).status == 'pending'
+    assert Booking.query.filter_by(package_id=package_id).count() == 0
+
+
+def test_cash_package_purchase_and_admin_collection_records_payment_and_loyalty(client, sample_shop, course, sample_therapists):
+    from app.models.payment import Payment
+
+    pkg = _buy(client, sample_shop, course, method='cash').get_json()['data']
+    package_id = pkg['packageId']
+    assert pkg['status'] == 'pending' and pkg['paymentStatus'] == 'UNPAID'
+    payment = Payment.query.filter_by(package_id=package_id).first()
+    assert payment is not None and payment.status == 'pending' and payment.method == 'cash'
+
+    confirmed = client.patch(f'/api/admin/packages/{package_id}/confirm', headers=_admin())
+    assert confirmed.status_code == 200
+    data = confirmed.get_json()['data']
+    assert data['status'] == 'active' and data['paymentStatus'] == 'PAID'
+    assert data['confirmedBy'] == 'cashier' and data['paidAt'] is not None
+    db.session.refresh(payment)
+    assert payment.status == 'paid' and payment.confirmed_by == 'cashier' and payment.paid_at is not None
+    assert LoyaltyEntry.query.filter_by(kind='earn').count() == 1

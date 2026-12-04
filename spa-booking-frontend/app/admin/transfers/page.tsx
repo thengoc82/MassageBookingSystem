@@ -8,7 +8,7 @@ import { api } from '@/lib/api';
 import { formatLocalDate, localDateStr } from '@/lib/dates';
 import type { StaffTransfer, StaffTransferSuggestion } from '@/types';
 
-type Shop = { shopId?: number; id?: number; name: string };
+type Shop = { shopId?: number; id?: number; shopName: string };
 type Course = { courseId: number; courseName: string };
 type Employee = { therapistId: number; name: string; shopId: number; status: string };
 const shopKey = (shop: Shop) => (shop.shopId ?? shop.id) as number;
@@ -34,6 +34,7 @@ function HoldTimer({ until }: { until: string | null }) {
 function AdminTransfers() {
   const { locale, t } = useLocale();
   const [shops, setShops] = useState<Shop[]>([]);
+  const [shopsLoaded, setShopsLoaded] = useState(false);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [shopId, setShopId] = useState<number | ''>('');
@@ -62,10 +63,10 @@ function AdminTransfers() {
     let active = true;
     api.shops.getAll().then(async result => {
       const rows: Shop[] = result.data || [];
-      if (active) setShops(rows);
+      if (active) { setShops(rows); setShopsLoaded(true); }
       const staff = await Promise.all(rows.map(shop => api.admin.getTherapists(shopKey(shop)).then(response => response.data || []).catch(() => [])));
       if (active) setEmployees(staff.flat());
-    }).catch(() => { if (active) setError('Could not load shops.'); });
+    }).catch(() => { if (active) { setError('Could not load shops.'); setShopsLoaded(true); } });
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load() updates state after its request
     void load();
     return () => { active = false; };
@@ -131,8 +132,10 @@ function AdminTransfers() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="text-sm font-medium">{t('Destination branch')}
                   <select className={field} value={shopId} onChange={e => { setCourses([]); setCourseId(''); setSuggestions(null); setShopId(e.target.value ? Number(e.target.value) : ''); }} required>
-                    <option value="">{t('Choose a branch')}</option>{shops.map(shop => <option key={shopKey(shop)} value={shopKey(shop)}>{shop.name}</option>)}
-                  </select></label>
+                    <option value="">{t('Choose a branch')}</option>{shops.map(shop => <option key={shopKey(shop)} value={shopKey(shop)}>{shop.shopName}</option>)}
+                  </select>
+                  {shopsLoaded && shops.length === 0 && <span className="mt-1 block text-xs text-ink-soft">{t('No branches available.')}</span>}
+                </label>
                 <label className="text-sm font-medium">{t('Required service')}
                   <select className={field} value={courseId} onChange={e => setCourseId(e.target.value ? Number(e.target.value) : '')}>
                     <option value="">{t('Any qualified service')}</option>{courses.map(course => <option key={course.courseId} value={course.courseId}>{course.courseName}</option>)}
@@ -162,7 +165,7 @@ function AdminTransfers() {
           <details className={panel} open><summary className="cursor-pointer text-lg font-semibold">{t('Employees and home branches')}</summary>
             {employees.length === 0 ? <p className="mt-3 text-sm text-ink-soft">{t('No employees found.')}</p> :
               <div className="mt-3 max-h-80 divide-y divide-line overflow-auto text-sm">{employees.map(person => <p key={person.therapistId} className="py-2">
-                <span className="font-medium">{person.name}</span><span className="block text-xs text-ink-soft">{t('Home branch')}: {shops.find(shop => shopKey(shop) === person.shopId)?.name || person.shopId} · {t(person.status === 'active' ? 'Plan active' : 'Plan inactive')}</span>
+                <span className="font-medium">{person.name}</span><span className="block text-xs text-ink-soft">{t('Home branch')}: {shops.find(shop => shopKey(shop) === person.shopId)?.shopName || t('Unavailable')} · {t(person.status === 'active' ? 'Plan active' : 'Plan inactive')}</span>
               </p>)}</div>}
           </details>
         </div>

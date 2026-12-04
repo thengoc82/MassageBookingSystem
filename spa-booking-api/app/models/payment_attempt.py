@@ -11,12 +11,13 @@ PAYMENT_STATUSES = ('PENDING', 'PAID', 'FAILED', 'EXPIRED', 'REFUND_PENDING', 'R
 
 
 class PaymentAttempt(db.Model):
-    """Auditable simulated payment attempt linked to a booking."""
+    """Auditable simulated payment attempt linked to a booking or package."""
 
     __tablename__ = 'payment_attempts'
 
     id = db.Column(db.Integer, primary_key=True)
-    booking_id = db.Column(db.Integer, db.ForeignKey('bookings.id', ondelete='CASCADE'), nullable=False, index=True)
+    booking_id = db.Column(db.Integer, db.ForeignKey('bookings.id', ondelete='CASCADE'), nullable=True, index=True)
+    package_id = db.Column(db.Integer, db.ForeignKey('membership_packages.id', ondelete='CASCADE'), nullable=True, index=True)
     hold_id = db.Column(db.Integer, db.ForeignKey('appointment_holds.id', ondelete='SET NULL'), nullable=True, index=True)
     transaction_ref = db.Column(db.String(64), unique=True, nullable=False, index=True)
     idempotency_key = db.Column(db.String(36), unique=True, nullable=True)
@@ -34,6 +35,7 @@ class PaymentAttempt(db.Model):
     hold = db.relationship('AppointmentHold')
 
     __table_args__ = (
+        db.CheckConstraint('booking_id IS NOT NULL OR package_id IS NOT NULL', name='check_payment_attempt_target'),
         db.CheckConstraint('amount >= 0', name='check_payment_amount'),
         db.CheckConstraint('attempt_number >= 1', name='check_payment_attempt_number'),
         db.CheckConstraint(
@@ -46,6 +48,7 @@ class PaymentAttempt(db.Model):
         return {
             'paymentId': self.id,
             'bookingId': self.booking_id,
+            'packageId': self.package_id,
             'holdId': self.hold_id,
             'transactionRef': self.transaction_ref,
             'amount': self.amount,

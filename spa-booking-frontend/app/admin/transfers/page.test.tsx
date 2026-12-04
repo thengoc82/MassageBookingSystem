@@ -23,7 +23,7 @@ const transfer = (overrides = {}) => ({
 });
 
 function setup(transfers: unknown[] = []) {
-  jest.mocked(api.shops.getAll).mockResolvedValue({ data: [{ shopId: 1, name: 'Test Spa' }] } as never);
+  jest.mocked(api.shops.getAll).mockResolvedValue({ data: [{ shopId: 1, shopName: 'Test Spa' }] } as never);
   jest.mocked(api.shops.getCourses).mockResolvedValue({ data: [] } as never);
   jest.mocked(api.admin.getTherapists).mockResolvedValue({ data: [] } as never);
   jest.mocked(api.admin.getStaffTransfers).mockResolvedValue({ data: transfers } as never);
@@ -98,4 +98,24 @@ test('rejecting an assignment asks for confirmation', async () => {
   expect(confirm).toHaveBeenCalledWith('Từ chối yêu cầu điều chuyển này?');
   expect(api.admin.decideStaffTransfer).not.toHaveBeenCalled();
   confirm.mockRestore();
+});
+
+test('displays actual home branch name for employees instead of raw ID', async () => {
+  jest.mocked(api.shops.getAll).mockResolvedValue({ data: [{ shopId: 1, shopName: 'Test Spa' }] } as never);
+  jest.mocked(api.shops.getCourses).mockResolvedValue({ data: [] } as never);
+  jest.mocked(api.admin.getTherapists).mockResolvedValue({
+    data: [{ therapistId: 10, name: 'Lan', shopId: 1, status: 'active' }],
+  } as never);
+  jest.mocked(api.admin.getStaffTransfers).mockResolvedValue({ data: [] } as never);
+  render(<LocaleProvider><Page /></LocaleProvider>);
+  expect(await screen.findByText(/Chi nhánh gốc: Test Spa/)).toBeInTheDocument();
+});
+
+test('shows message when no branches are available on transfers page', async () => {
+  jest.mocked(api.shops.getAll).mockResolvedValue({ data: [] } as never);
+  jest.mocked(api.shops.getCourses).mockResolvedValue({ data: [] } as never);
+  jest.mocked(api.admin.getTherapists).mockResolvedValue({ data: [] } as never);
+  jest.mocked(api.admin.getStaffTransfers).mockResolvedValue({ data: [] } as never);
+  render(<LocaleProvider><Page /></LocaleProvider>);
+  expect(await screen.findByText('Không có chi nhánh nào.')).toBeInTheDocument();
 });

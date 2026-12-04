@@ -240,9 +240,38 @@ export const api = {
     create: (data: Record<string, unknown>) => fetch(`${API_BASE_URL}/packages`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...customerBookingHeaders() }, body: JSON.stringify(data)
     }).then(handleResponse),
-    action: (id: number, action: 'hold' | 'cancel' | 'transfer' | 'tickets' | 'sync', data: Record<string, unknown> = {}) =>
+    action: (id: number, action: 'hold' | 'cancel' | 'transfer' | 'tickets' | 'sync' | 'makeup', data: Record<string, unknown> = {}) =>
       fetch(`${API_BASE_URL}/packages/${id}/${action}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', ...customerBookingHeaders() }, body: JSON.stringify(data)
+      }).then(handleResponse),
+    previewWeekly: (
+      planId: number,
+      params: { startDate: string; shopId?: number; courseId?: number; slotTime?: string; weekday?: number; phone?: string }
+    ) => {
+      const qs = new URLSearchParams({ startDate: params.startDate });
+      if (params.shopId) qs.set('shopId', String(params.shopId));
+      if (params.courseId) qs.set('courseId', String(params.courseId));
+      if (params.slotTime) qs.set('slotTime', params.slotTime);
+      if (params.weekday !== undefined) qs.set('weekday', String(params.weekday));
+      if (params.phone) qs.set('phone', params.phone);
+      return fetch(`${API_BASE_URL}/packages/plans/${planId}/preview?${qs.toString()}`).then(handleResponse);
+    },
+    getPayment: (id: number) => fetch(`${API_BASE_URL}/packages/${id}/payment`, {
+      headers: customerBookingHeaders()
+    }).then(handleResponse),
+    createPaymentAttempt: (id: number, idempotencyKey?: string) => fetch(`${API_BASE_URL}/packages/${id}/payment/attempts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...customerBookingHeaders() },
+      body: JSON.stringify(idempotencyKey ? { idempotencyKey } : {}),
+    }).then(handleResponse),
+    simulatePayment: (
+      id: number,
+      data: { outcome: 'success' | 'failure'; amount?: number; transactionRef?: string; idempotencyKey?: string; failureReason?: string }
+    ) =>
+      fetch(`${API_BASE_URL}/packages/${id}/payment/simulate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...customerBookingHeaders() },
+        body: JSON.stringify(data),
       }).then(handleResponse),
   },
 

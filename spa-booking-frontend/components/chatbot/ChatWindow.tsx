@@ -202,11 +202,10 @@ export default function ChatWindow({ onClose }: Props) {
     <div
       role="dialog"
       aria-label={t("Chat with booking assistant")}
-      className="flex h-[min(720px,calc(100vh-2rem))] w-[420px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl bg-ivory shadow-2xl ring-1 ring-line"
-      style={{ backgroundColor: "var(--card-bg, #FFFCF7)" }}
+      className="flex h-[min(720px,calc(100vh-2rem))] w-[420px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl bg-[var(--card-bg,#FFFCF7)] shadow-2xl ring-1 ring-line"
     >
       {/* Header */}
-      <div className="flex items-center gap-3 bg-espresso py-3.5 pl-5 pr-2 text-white" style={{ backgroundColor: "var(--color-espresso, #2B1E16)" }}>
+      <div className="flex items-center gap-3 bg-[var(--color-espresso,#2B1E16)] py-3.5 pl-5 pr-2 text-white">
         <span
           aria-hidden="true"
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-bronze"
@@ -504,8 +503,7 @@ export default function ChatWindow({ onClose }: Props) {
       {/* Input */}
       <form
         onSubmit={handleSubmit}
-        className="border-t border-line bg-ivory px-4 pb-3.5 pt-3"
-        style={{ backgroundColor: "var(--card-bg, #FFFCF7)" }}
+        className="border-t border-line bg-[var(--card-bg,#FFFCF7)] px-4 pb-3.5 pt-3"
       >
         <div className="flex items-end gap-2">
           <label htmlFor="chat-input" className="sr-only">

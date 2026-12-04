@@ -74,7 +74,7 @@ class BookingService:
         return existing
 
     @staticmethod
-    def create(data, _code_attempt=0):
+    def create(data, _code_attempt=0, *, commit=True, lock_shop=True, create_initial_attempt=True, hold_expires_at=None):
         if not isinstance(data, dict):
             raise ValidationError('A JSON booking object is required')
 
@@ -157,7 +157,7 @@ class BookingService:
         try:
             # On SQLite, this acquires the write lock before any database read
             # that affects assignment. A competing create waits and rechecks.
-            shop = BookingService._lock_shop_for_booking(shop_id)
+            shop = BookingService._lock_shop_for_booking(shop_id) if lock_shop else db.session.get(Shop, shop_id)
             if not shop:
                 raise ResourceNotFound('Shop')
             if idempotency_key:
@@ -301,8 +301,10 @@ class BookingService:
                     booking,
                     [therapist.id for _, therapist in assigned_therapists],
                     [bed.id if bed else None for bed in beds],
+                    expires_at=hold_expires_at,
                 )
-                payment = QrPaymentService.create_initial_attempt(booking, hold, booking.total_amount)
+                if create_initial_attempt:
+                    payment = QrPaymentService.create_initial_attempt(booking, hold, booking.total_amount)
 
             if idempotency_key and not legacy_booking:
                 booking.creation_response_json = json.dumps({
@@ -333,11 +335,15 @@ class BookingService:
             if not pos_result['success']:
                 raise BusinessRuleViolation('POS_ERROR', pos_result.get('message', 'POS integration failed'))
 
-            db.session.commit()
+            if commit:
+                db.session.commit()
+            else:
+                db.session.flush()
             return booking
 
         except APIError as error:
-            db.session.rollback()
+            if commit:
+                db.session.rollback()
             if isinstance(error, BusinessRuleViolation) and error.code in BUSY_CODES:
                 error.details = BookingService._busy_details(
                     shop_id, booking_date, start_time, duration, number_of_people,
@@ -345,6 +351,8 @@ class BookingService:
                 )
             raise
         except IntegrityError as error:
+            if not commit:
+                raise
             db.session.rollback()
             constraint = str(error.orig).casefold()
             if idempotency_key and 'idempotency_key' in constraint:
@@ -887,8 +895,14 @@ class BookingService:
         booking = db.session.get(Booking, booking_id)
         late = False
         if booking is not None and booking.status in ('Booked', 'CONFIRMED'):
+            window = FREE_CANCEL_WINDOW
+            if booking.package_id is not None:
+                from app.models.package import MembershipPackage
+                pkg = db.session.get(MembershipPackage, booking.package_id)
+                if pkg is not None and pkg.package_type == 'weekly':
+                    window = timedelta(hours=pkg.cancel_deadline_hours if pkg.cancel_deadline_hours is not None else 2)
             start = datetime.combine(booking.booking_date, booking.start_time, tzinfo=booking_now().tzinfo)
-            late = start - booking_now() < FREE_CANCEL_WINDOW
+            late = start - booking_now() < window
         result = BookingService._transition(
             booking_id, ('PENDING_PAYMENT', 'CONFIRMED', 'Booked'),
             'Cancelled' if booking is not None and booking.status == 'Booked' else 'CANCELLED',
@@ -1033,7 +1047,7 @@ class BookingService:
             'paymentMethod': PaymentService.canonical_payment_method(booking),
             'paymentStatus': PaymentService.payment_status(booking),
         }
-        if booking.status == 'Cancelled':
+        if booking.status in ('Cancelled', 'CANCELLED'):
             result['lateCancel'] = bool(booking.late_cancel)
         result['totalAmount'] = booking.total_amount
         result['packageId'] = booking.package_id

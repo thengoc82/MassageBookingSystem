@@ -151,6 +151,8 @@ def main():
             print('Admin: admin / admin123')
 
         db.session.commit()
+        from app.services import package_service
+        package_service.ensure_weekly_seed_plans()
         print(f'Seed ensured: {len(shops)} shops, {Bed.query.count()} beds, {Therapist.query.count()} therapists')
         for therapist in created_therapists:
             print(f'Therapist {therapist.name}: {therapist.username} / {therapist.username}123')

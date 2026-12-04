@@ -14,11 +14,20 @@ from app.utils.decorators import role_required
 def list_packages():
     query = MembershipPackage.query
     status = request.args.get('status')
-    if status in ('pending', 'active', 'cancelled'):
+    if status in ('pending', 'active', 'cancelled', 'expired'):
         query = query.filter_by(status=status)
     phone = request.args.get('phone')
     if phone:
         query = query.filter_by(phone_number=phone)
+    plan_id = request.args.get('planId', type=int)
+    if plan_id is not None:
+        query = query.filter_by(plan_id=plan_id)
+    shop_id = request.args.get('shopId', type=int)
+    if shop_id is not None:
+        query = query.filter_by(shop_id=shop_id)
+    package_type = request.args.get('packageType')
+    if package_type in ('standard', 'daily', 'weekly'):
+        query = query.filter_by(package_type=package_type)
     packages = query.order_by(MembershipPackage.id.desc()).limit(200).all()
     return success_response([package_service.serialize(p) for p in packages])
 

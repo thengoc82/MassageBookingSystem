@@ -20,7 +20,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(api.admin.getCustomers).mockResolvedValue({ data: [{ customerId: 1, phoneNumber: '0987654321', memberRank: 'Bronze' }] } as never);
   jest.mocked(api.packages.plans).mockResolvedValue({ data: [{ days: 30, price: 7200000, dayPrice: 240000, baseDayPrice: 300000, discountPercent: 20, bonusTickets: 1 }] } as never);
-  jest.mocked(api.shops.getAll).mockResolvedValue({ data: [{ shopId: 1, name: 'Shinjuku' }] } as never);
+  jest.mocked(api.shops.getAll).mockResolvedValue({ data: [{ shopId: 1, shopName: 'Shinjuku' }] } as never);
   jest.mocked(api.shops.getCourses).mockResolvedValue({ data: [{ courseId: 5, courseName: 'Full body', durations: [{ duration: 60 }] }] } as never);
 });
 
@@ -61,4 +61,10 @@ test('expired staff access while selling a package returns to sign in', async ()
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/login'));
   expect(localStorage.getItem('access_token')).toBeNull();
   expect(localStorage.getItem('user')).toBeNull();
+});
+
+test('shows clear Vietnamese message when no branches are available', async () => {
+  jest.mocked(api.shops.getAll).mockResolvedValue({ data: [] } as never);
+  render(<LocaleProvider><AdminPackageForm onCreated={jest.fn()} /></LocaleProvider>);
+  expect(await screen.findByText('Không có chi nhánh nào.')).toBeInTheDocument();
 });

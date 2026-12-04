@@ -1,6 +1,7 @@
 from flask import request
 
 from app.blueprints.public import public_bp
+from app.extensions import db
 from app.services import package_service, profile_service
 from app.services.booking_access import booking_identity, canonical_phone, require_customer_phone
 from app.utils import success_response
@@ -30,6 +31,25 @@ def _owned(package_id):
 @public_bp.route('/packages/plans', methods=['GET'])
 def package_plans():
     return success_response(package_service.plans())
+
+
+@public_bp.route('/packages/plans/<int:plan_id>/preview', methods=['GET'])
+def preview_weekly_package_schedule(plan_id):
+    from app.models.package_plan import PackagePlan
+    from app.services import weekly_package_service
+    plan = db.session.get(PackagePlan, plan_id)
+    if plan is None or not plan.is_active:
+        raise ResourceNotFound('Package plan')
+    phone = request.args.get('phone')
+    return success_response(weekly_package_service.preview_schedule(
+        plan,
+        request.args.get('startDate'),
+        shop_id=request.args.get('shopId', type=int),
+        course_id=request.args.get('courseId', type=int),
+        phone_number=canonical_phone(phone) if phone else None,
+        slot_time_str=request.args.get('slotTime'),
+        fixed_weekday=request.args.get('weekday', type=int),
+    ))
 
 
 @public_bp.route('/packages', methods=['GET'])
@@ -94,3 +114,48 @@ def use_package_ticket(package_id):
         'bookingId': booking.id, 'bookingCode': booking.booking_code,
         'package': package_service.serialize(package_service.get(package_id), detailed=True),
     }, message='Bonus ticket used', status_code=201)
+
+
+@public_bp.route('/packages/<int:package_id>/makeup', methods=['POST'])
+def book_package_makeup(package_id):
+    from app.services import weekly_package_service
+    package, _ = _owned(package_id)
+    body = _json()
+    booking = weekly_package_service.book_makeup_session(
+        package, body.get('bookingDate'), body.get('startTime')
+    )
+    return success_response({
+        'bookingId': booking.id, 'bookingCode': booking.booking_code,
+        'package': package_service.serialize(package_service.get(package_id), detailed=True),
+    }, message='Makeup session booked', status_code=201)
+
+
+@public_bp.route('/packages/<int:package_id>/payment', methods=['GET'])
+def get_package_payment(package_id):
+    _owned(package_id)
+    return success_response(package_service.get_payment_invoice(package_id))
+
+
+@public_bp.route('/packages/<int:package_id>/payment/attempts', methods=['POST'])
+def create_package_payment_attempt(package_id):
+    _owned(package_id)
+    body = request.get_json(silent=True) or {}
+    return success_response(
+        package_service.create_qr_attempt(package_id, idempotency_key=body.get('idempotencyKey')),
+        message='Payment attempt ready',
+    )
+
+
+@public_bp.route('/packages/<int:package_id>/payment/simulate', methods=['POST'])
+def simulate_package_payment(package_id):
+    _owned(package_id)
+    body = request.get_json(silent=True) or {}
+    payload = package_service.simulate_qr_payment(
+        package_id,
+        outcome=body.get('outcome', 'success'),
+        amount=body.get('amount'),
+        transaction_ref=body.get('transactionRef'),
+        idempotency_key=body.get('idempotencyKey'),
+        failure_reason=body.get('failureReason'),
+    )
+    return success_response(payload, message='Simulated payment processed')

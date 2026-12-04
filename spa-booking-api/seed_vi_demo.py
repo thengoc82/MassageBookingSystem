@@ -195,6 +195,8 @@ def main():
             admin.set_password("admin123")
             db.session.add(admin)
         db.session.commit()
+        from app.services import package_service
+        package_service.ensure_weekly_seed_plans()
         print(f"Đã tạo dữ liệu mẫu: {Shop.query.count()} cửa hàng, "
               f"{Course.query.count()} dịch vụ, {Therapist.query.count()} kỹ thuật viên, "
               f"{Bed.query.count()} giường.")
