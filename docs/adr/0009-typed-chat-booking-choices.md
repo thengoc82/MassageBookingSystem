@@ -15,3 +15,7 @@ One-person staff selection also uses typed choices from the available staff in t
 ## Add-on choice extension (2026-12-04)
 
 The server now offers a separate `addon` choice with an existing course ID, exact duration-price pair, and `add` or `remove` action. Add-ons are displayed but disabled until a primary service is chosen. The client renders primary and add-on options from these choices and never stores its own booking selection. The server rechecks added options against the current Flask catalog; removing a previously saved add-on remains possible after its catalog price changes. A primary choice made later replaces the primary while retaining still-valid add-ons. Course changes discard the previous time and staff choice, so Flask availability is checked again for the combined duration and all course IDs. The existing `services`, `addOns`, and `selectedCourses` booking request format remains unchanged.
+
+## Service confirmation extension (2026-12-04)
+
+The primary and optional add-on choices now form one service step. Selecting a primary option leaves that step active and keeps its add-on controls available. A `service_confirmation` choice or an explicit text confirmation rechecks every selected option against the current Flask catalog and then allows date collection. This is separate from the final booking confirmation, which alone can trigger a Flask write. Older saved drafts without the confirmation field retain their previous step semantics; a new service change opens the unified step. The server draft remains the sole booking selection state.

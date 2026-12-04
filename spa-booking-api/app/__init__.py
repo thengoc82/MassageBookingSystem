@@ -46,12 +46,14 @@ def create_app(config_name=None):
     from app.blueprints.therapist import therapist_bp
     from app.blueprints.voice_booking import voice_bp
     from app.models import (
+        AppointmentHold,
         Booking,
         BookingAddon,
         BookingService,
         Course,
         Customer,
         CustomerRestriction,
+        PaymentAttempt,
         Shop,
         Therapist,
         TherapistShift,

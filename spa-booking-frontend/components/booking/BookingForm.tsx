@@ -2,12 +2,13 @@
 import { useLocale } from "@/contexts/LocaleContext";
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { api } from '@/lib/api';
+import { api, savePaymentToken } from '@/lib/api';
 import { bookableCourses, bookableOptions } from '@/lib/course-options';
 import { localDateStr, timeToMin } from '@/lib/dates';
 import { BUSY_CODES, busyMessageKey, normalizePhone, validateBookingDate, validateBookingTime, validatePhone } from '@/lib/validation';
 import { StaffAvatar, staffSubtitle } from '@/components/StaffProfile';
-import type { BedAvailability, Course, CourseDuration, Shop, SuggestedSlot, TherapistInfo, TimeSlot } from '@/types';
+import InvoicePaymentView from '@/components/payment/InvoicePaymentView';
+import type { AppointmentHold, BedAvailability, Course, CourseDuration, PaymentAttempt, Shop, SuggestedSlot, TherapistInfo, TimeSlot } from '@/types';
 
 export interface BookingContext {
   shopId: number;
@@ -56,9 +57,17 @@ function validContext(value: BookingContext | null): value is BookingContext {
 interface Assignment { personIndex: number; therapistName: string; bedName?: string | null }
 
 interface CreatedBooking {
+  bookingId?: number;
   bookingCode?: string;
+  status?: string;
+  totalAmount?: number;
+  currency?: string;
   therapistName?: string;
   therapistAssignments?: Assignment[];
+  hold?: AppointmentHold;
+  payment?: PaymentAttempt;
+  paymentToken?: string;
+  invoiceUrl?: string;
 }
 
 function responseData<T>(response: T[] | { data?: T[] }): T[] {
@@ -140,6 +149,7 @@ function BookingFormContent({ context, onConfirmed, onRetarget, initialDraft, on
   const [alternatives, setAlternatives] = useState<Alternative[]>([]);
   const [recoveryState, setRecoveryState] = useState<'none' | 'loading' | 'ready' | 'empty' | 'error'>('none');
   const [confirmation, setConfirmation] = useState<{ code: string; therapist?: string; beds?: string; guests: Assignment[] } | null>(null);
+  const [pendingPaymentBookingId, setPendingPaymentBookingId] = useState<number | null>(null);
   const contextStaffIds = context?.numberOfPeople === 1
     ? (context.therapistId ? [context.therapistId] : [])
     : (context?.therapistIds || []);
@@ -419,8 +429,14 @@ function BookingFormContent({ context, onConfirmed, onRetarget, initialDraft, on
           therapistPreferenceValue: therapistGender,
         } : {}),
         ...(pickedBeds.length ? { bedIds: pickedBeds } : {}),
-      }) as { data?: CreatedBooking; bookingCode?: string; therapistName?: string; therapistAssignments?: CreatedBooking['therapistAssignments'] };
+      }) as CreatedBooking & { data?: CreatedBooking };
       const data = result.data || result;
+      if (data.status === 'PENDING_PAYMENT' && data.bookingId && data.paymentToken) {
+        savePaymentToken(data.bookingId, data.paymentToken);
+        setPendingPaymentBookingId(data.bookingId);
+        onConfirmed?.(bookingTime);
+        return;
+      }
       const bedNames = [...new Set((data.therapistAssignments || []).map(item => item.bedName).filter((name): name is string => !!name))].join(', ');
       setConfirmation({ code: data.bookingCode || '', therapist: data.therapistName, beds: bedNames || undefined,
         guests: [...(data.therapistAssignments || [])].sort((a, b) => a.personIndex - b.personIndex) });
@@ -451,6 +467,14 @@ function BookingFormContent({ context, onConfirmed, onRetarget, initialDraft, on
       submittingRef.current = false;
       setSubmitting(false);
     }
+  }
+
+  if (pendingPaymentBookingId !== null) {
+    return (
+      <main className="min-h-screen bg-cream px-4 py-8 sm:py-12">
+        <InvoicePaymentView bookingId={pendingPaymentBookingId} />
+      </main>
+    );
   }
 
   if (confirmation) return <main className="min-h-screen bg-cream px-4 py-12">

@@ -6,6 +6,7 @@ from app.models.shop import Shop
 from app.models.therapist import Therapist
 from app.models.therapist_shift import TherapistShift
 from app.services.bed_service import BedService
+from app.services.hold_service import active_occupancy_filter
 from app.services.therapist_service import TherapistService
 from app.utils.booking_clock import booking_now
 from app.utils.errors import ResourceNotFound, ValidationError
@@ -148,17 +149,18 @@ class SlotService:
                     'endTime': shift.end_time.strftime('%H:%M'),
                 })
 
+        occupancy = active_occupancy_filter()
         bookings = Booking.query.filter(
             Booking.shop_id == shop_id,
             Booking.booking_date == date_obj,
-            Booking.status.in_(['Booked', 'CheckedIn']),
+            occupancy,
         ).all()
         bt_rows = BookingTherapist.query.join(
             Booking, Booking.id == BookingTherapist.booking_id
         ).filter(
             Booking.shop_id == shop_id,
             Booking.booking_date == date_obj,
-            Booking.status.in_(['Booked', 'CheckedIn']),
+            occupancy,
         ).all()
         rows_by_booking = {}
         for row in bt_rows:

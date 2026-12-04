@@ -31,9 +31,15 @@ class CreateBookingTool(BaseTool[CreateBookingRequest, CreateBookingResponse]):
             bookingId=data.get("bookingId"),
             bookingCode=data.get("bookingCode"),
             status=data.get("status"),
+            totalAmount=data.get("totalAmount"),
+            currency=data.get("currency"),
             therapistId=data.get("therapistId"),
             therapistName=data.get("therapistName"),
             therapistAssignments=data.get("therapistAssignments") or [],
+            hold=data.get("hold"),
+            payment=data.get("payment"),
+            paymentToken=data.get("paymentToken"),
+            invoiceUrl=data.get("invoiceUrl"),
             message=response.get("message"),
         )
 

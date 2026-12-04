@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from chatbot.app.chat_endpoint import ChatRequest
 from chatbot.conversation.booking_details import local_today
+from chatbot.conversation.draft_changes import bare_change_field, correction_field
 from chatbot.conversation.state import BookingContext, ConversationPhase, ConversationState
 from chatbot.gateway.errors import GatewayTimeoutError
 from chatbot.models import (
@@ -60,7 +61,20 @@ def setup_journey(slots: list[tuple[str, int]]):
 
 
 async def send(endpoint, message: str):
-    return await endpoint.process_message(ChatRequest(message=message, session_id="s1"))
+    response = await endpoint.process_message(ChatRequest(message=message, session_id="s1"))
+    # Legacy journey tests continue after the customer has reviewed and
+    # explicitly confirmed the unified service step.
+    session = await endpoint._session_store.get_session("s1")
+    state = ConversationState.model_validate(session.conversation_state)
+    if (state.awaiting_draft_change != "course"
+            and not (bare_change_field(message) or correction_field(message))
+            and response.booking_progress
+            and response.booking_progress["stage"] == "service" and any(
+        choice.type == "service_confirmation" for choice in response.choices
+    )):
+        return await endpoint.process_message(ChatRequest(
+            choice={"type": "service_confirmation"}, session_id="s1"))
+    return response
 
 
 async def choose(endpoint, **choice):
@@ -87,6 +101,9 @@ async def test_mixed_choice_journey_confirms_exactly_once(opening, locale):
     assert any(item.type == "service" and item.courseId == 1 and item.duration == 15 for item in branch.choices)
     service = await choose(endpoint, type="service", courseId=1, duration=15)
     assert service.booking_progress["details"]["duration"] == 15
+    assert service.booking_progress["stage"] == "service"
+    service_confirmed = await choose(endpoint, type="service_confirmation")
+    assert service_confirmed.booking_progress["stage"] == "details"
     await send(endpoint, day)
     await send(endpoint, "16:00")
     guests = await choose(endpoint, type="guests", numberOfPeople=2)

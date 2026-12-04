@@ -1,7 +1,7 @@
 "use client";
 import { useLocale } from "@/contexts/LocaleContext";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { X, Loader2 } from "lucide-react";
 import { useChat } from "@/lib/hooks/useChat";
 import type { ChatChoiceOption } from "@/lib/hooks/useChat";
@@ -45,13 +45,22 @@ export default function ChatWindow({ onClose }: Props) {
     chooseSuggestion,
     confirm,
     cancel,
+    pendingPayment,
+    syncPaymentStatus,
   } = useChat(user?.id ?? null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const summaryRef = useRef<HTMLDivElement>(null);
+  const activeActionRef = useRef<HTMLElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const firstChoiceRef = useRef<HTMLButtonElement>(null);
   const [selectedDate, setSelectedDate] = useState("");
   const [editingDate, setEditingDate] = useState(false);
+  const [expandedVisit, setExpandedVisit] = useState<object | null>(null);
+  const [expandedDescriptions, setExpandedDescriptions] = useState<Record<number, boolean>>({});
+  const selectingServices = bookingProgress?.active && bookingProgress.stage === "service";
+  const visibleChoices = selectingServices ? choices : choices.filter((choice) =>
+    choice.type !== "service" && choice.type !== "addon" && choice.type !== "service_confirmation");
 
   // Auto-scroll to bottom whenever messages change
   useEffect(() => {
@@ -62,22 +71,22 @@ export default function ChatWindow({ onClose }: Props) {
   // Keep focus on input when window opens / after response
   useEffect(() => {
     if (!isLoading) {
-      if (choices.length) firstChoiceRef.current?.focus();
+      if (visibleChoices.length) firstChoiceRef.current?.focus();
       else inputRef.current?.focus();
     }
-  }, [isLoading, choices]);
+  }, [isLoading, choices, selectingServices, visibleChoices.length]);
 
-  const serviceGroups = choices.filter((choice) => choice.type === "service")
+  const serviceGroups = visibleChoices.filter((choice) => choice.type === "service")
     .reduce<Record<number, ChatChoiceOption[]>>((groups, choice) => {
       (groups[choice.courseId] ??= []).push(choice);
       return groups;
     }, {});
-  const addonGroups = choices.filter((choice) => choice.type === "addon")
+  const addonGroups = visibleChoices.filter((choice) => choice.type === "addon")
     .reduce<Record<number, ChatChoiceOption[]>>((groups, choice) => {
       (groups[choice.courseId] ??= []).push(choice);
       return groups;
     }, {});
-  const otherChoices = choices.filter((choice) => choice.type !== "service" && choice.type !== "addon");
+  const otherChoices = visibleChoices.filter((choice) => choice.type !== "service" && choice.type !== "addon");
   const timeChoices = Array.from(otherChoices.filter((choice): choice is ChatChoiceOption & { type: "time"; date: string; startTime: string } => choice.type === "time")
     .reduce((unique, choice) => {
       const key = `${choice.date}-${choice.startTime}`;
@@ -104,10 +113,40 @@ export default function ChatWindow({ onClose }: Props) {
   const needsDate = bookingProgress?.active && bookingProgress.stage === "details"
     && bookingProgress.missing.includes("date") && bookingProgress.details.duration;
   const showDatePicker = needsDate || (bookingProgress?.active && editingDate);
+  const stageVisit = useMemo(() => ({ stage: bookingProgress?.stage }), [bookingProgress?.stage]);
+  const showFullSummary = bookingProgress?.stage === "confirmation" || Boolean(bookingProgress?.active && expandedVisit === stageVisit);
+  const addOnCount = String(bookingProgress?.details.add_ons || "").split(",").filter((name) => name.trim()).length;
+  const compactSummary = [
+    bookingProgress?.details.service || bookingProgress?.details.shop,
+    addOnCount ? `+${addOnCount} ${t(addOnCount === 1 ? "add-on" : "add-ons")}` : null,
+    bookingProgress?.details.duration ? `${bookingProgress.details.duration} ${t("min")}` : null,
+  ].filter(Boolean).join(" · ");
+  const nextAction = editingDate ? t("Choose a date") :
+    bookingProgress?.stage === "shop" ? t("Choose a branch") :
+    bookingProgress?.stage === "service" ? t("Choose services") :
+    bookingProgress?.stage === "details" ? (
+      bookingProgress.missing.includes("duration") ? t("Choose a duration") :
+      bookingProgress.missing.includes("date") ? t("Choose a date") :
+      bookingProgress.missing.includes("people") ? t("Choose guests") :
+      bookingProgress.missing.includes("time") ? t("Choose a time") :
+      bookingProgress.missing.includes("phone") ? t("Enter your phone number") : t("Enter booking details")) :
+    bookingProgress?.stage === "time" ? t("Choose a time") :
+    bookingProgress?.stage === "therapist" ? t("Choose a therapist") :
+    bookingProgress?.stage === "contact" ? t("Enter your phone number") :
+    bookingProgress?.stage === "confirmation" ? t("Review your booking") :
+    t("Check booking status");
+
+  useEffect(() => {
+    if (isLoading) return;
+    const target = bookingProgress?.stage === "confirmation" ? summaryRef.current : activeActionRef.current;
+    if (target && typeof target.scrollIntoView === "function") target.scrollIntoView({ block: "start" });
+  }, [bookingProgress?.stage, showDatePicker, visibleChoices.length, suggestions.length, pendingConfirmation, isLoading]);
+
+  const setActiveAction = (element: HTMLElement | null) => { activeActionRef.current = element; };
   const choiceLabel = (choice: ChatChoiceOption) =>
     choice.type === "guests" ? `${choice.numberOfPeople} ${t("guests")}` :
     choice.type === "time" ? choice.startTime :
-    choice.type === "confirmation" || choice.type === "staff" ? t(choice.label) : choice.label;
+    choice.type === "confirmation" || choice.type === "service_confirmation" || choice.type === "staff" ? t(choice.label) : choice.label;
   const choiceButton = (choice: ChatChoiceOption, index: number) => (
     <button
       key={`${choice.type}-${choice.label}-${index}`}
@@ -199,13 +238,28 @@ export default function ChatWindow({ onClose }: Props) {
         ))}
 
         {bookingProgress?.active && bookingProgress.stage !== "complete" && (
-          <div aria-label={t("Booking progress")} className="rounded-xl bg-white p-3 text-sm text-espresso ring-1 ring-line">
-            <p className="font-semibold">{t("Booking progress")}</p>
+          <div ref={summaryRef} aria-label={t("Booking progress")} className="rounded-xl bg-white p-2.5 text-sm text-espresso ring-1 ring-line">
+            <div className="flex items-center gap-2">
+              <span aria-current="step" className="shrink-0 rounded-full bg-espresso px-2.5 py-1 text-xs font-semibold text-white">
+                {t(bookingProgress.stage === "confirmation" ? "confirm details" : bookingProgress.stage || "details")}
+              </span>
+              <p className="min-w-0 flex-1 truncate text-xs font-medium text-espresso" title={nextAction}>
+                {t("Next: {action}", { action: nextAction })}
+              </p>
+              {bookingProgress.stage !== "confirmation" && <button type="button"
+                aria-expanded={showFullSummary} aria-controls="booking-summary-details"
+                onClick={() => setExpandedVisit(showFullSummary ? null : stageVisit)}
+                className="shrink-0 rounded-md px-1 py-1 text-xs font-semibold text-bronze-deep underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze-deep">
+                {t(showFullSummary ? "Hide details" : "Show details")}
+              </button>}
+            </div>
+            {compactSummary && <p className="mt-1.5 truncate text-xs text-ink-soft" title={compactSummary}>{compactSummary}</p>}
+            {showFullSummary && <div id="booking-summary-details">
             <ol className="mt-2 flex flex-wrap gap-1.5" aria-label={t("Booking steps")}>
               {progressSteps.map((step, index) => {
                 const current = bookingProgress.stage === step;
                 const complete = index < progressSteps.indexOf(bookingProgress.stage || "");
-                return <li key={step} aria-current={current ? "step" : undefined}
+                return <li key={step}
                   className={`rounded-full px-2 py-1 text-xs ${current ? "bg-espresso font-semibold text-white" : complete ? "bg-bronze-soft text-espresso" : "bg-cream text-ink-soft"}`}>
                   {complete ? "✓ " : ""}{t(step === "confirmation" ? "confirm details" : step)}
                 </li>;
@@ -218,6 +272,7 @@ export default function ChatWindow({ onClose }: Props) {
               {Object.entries(bookingProgress.details).map(([key, value]) => {
                 const label = key === "total_price" ? t("Total price") :
                   key === "add_ons" ? t("Additional services (Add-ons)") :
+                  key === "price_per_guest" ? t("Price per guest") :
                   key === "booking_code" ? t("booking code") :
                   key === "phone" ? t("Phone Number") :
                   key === "time" && bookingProgress.requires_confirmation ? t("Checked time") :
@@ -226,7 +281,7 @@ export default function ChatWindow({ onClose }: Props) {
                   key === "duration" ? `${value} ${t("min")}` :
                   key === "date" && /^\d{4}-\d{2}-\d{2}$/.test(String(value)) ?
                     new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`)) :
-                  key === "total_price" ? new Intl.NumberFormat(locale === "vi" ? "vi-VN" : "en-US", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(Number(value)) :
+                  key === "total_price" || key === "price_per_guest" ? new Intl.NumberFormat(locale === "vi" ? "vi-VN" : "en-US", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(Number(value)) :
                   key === "status" || key === "therapist" ? t(String(value)) : String(value);
                 return <div key={key} className="flex items-start justify-between gap-4 py-2 text-xs">
                   <dt className="shrink-0 text-ink-soft">
@@ -250,10 +305,12 @@ export default function ChatWindow({ onClose }: Props) {
               })}
               </dl>
             </>}
+            </div>}
           </div>
         )}
 
         {showDatePicker && <form onSubmit={submitDate} aria-label={t("Booking date")}
+          ref={setActiveAction}
           className="flex flex-wrap items-end gap-2 rounded-xl border border-line bg-white p-3">
           <label className="flex-1 text-sm font-medium text-espresso">
             {t("Date")}
@@ -267,17 +324,20 @@ export default function ChatWindow({ onClose }: Props) {
           </button>
         </form>}
 
-        {choices.length > 0 && (
-          <div aria-label={t("Booking choices")} className="space-y-2 rounded-xl border border-line bg-white p-2 sm:p-2.5">
+        {visibleChoices.length > 0 && (
+          <div ref={showDatePicker ? undefined : setActiveAction} aria-label={t("Booking choices")} className="space-y-2 rounded-xl border border-line bg-white p-2 sm:p-2.5">
             {Object.keys(serviceGroups).length > 0 && <section aria-label={t("Primary service")} className="space-y-1.5">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{t("Primary service")}</h3>
               {Object.entries(serviceGroups).map(([courseId, options]) => (
                 <div key={courseId} className={`rounded-md border px-2.5 py-2 ${options.some(option => option.selected) ? "border-bronze-deep bg-bronze-soft/40" : "border-line bg-cream"}`}>
-                  <div className="flex items-baseline justify-between gap-2">
-                    <p className="min-w-0 text-sm font-semibold leading-5 text-espresso">{options[0].courseName}</p>
-                    {options[0].fullDescription && <details className="shrink-0 text-xs text-ink-soft"><summary className="cursor-pointer text-bronze-deep">{t("Details")}</summary><p className="pt-1">{options[0].fullDescription}</p></details>}
-                  </div>
-                  {options[0].description && <p className="truncate text-xs leading-4 text-ink-soft" title={options[0].description}>{options[0].description}</p>}
+                  <p className="min-w-0 break-words text-sm font-semibold leading-5 text-espresso">{options[0].courseName}</p>
+                  {options[0].description && !expandedDescriptions[Number(courseId)] &&
+                    <p className="mt-1 truncate text-xs leading-relaxed text-ink-soft" title={options[0].description}>{options[0].description}</p>}
+                  {options[0].fullDescription && <details className="mt-1 text-xs leading-relaxed text-ink-soft"
+                    onToggle={(event) => { const open = event.currentTarget.open; setExpandedDescriptions((current) => ({ ...current, [Number(courseId)]: open })); }}>
+                    <summary className="cursor-pointer text-bronze-deep">{t("Details")}</summary>
+                    <p className="mt-2 whitespace-normal break-words">{options[0].fullDescription}</p>
+                  </details>}
                   <div className="mt-1 flex flex-wrap gap-1.5" role="group" aria-label={options[0].courseName}>
                     {options.map((option, index) => choiceButton(option, index))}
                   </div>
@@ -290,11 +350,14 @@ export default function ChatWindow({ onClose }: Props) {
                 <p className="text-xs text-ink-soft">{t("Choose a primary service to add extras.")}</p>}
               {Object.entries(addonGroups).map(([courseId, options]) => (
                 <div key={courseId} className={`rounded-md border px-2.5 py-2 ${options.some(option => option.selected) ? "border-bronze-deep bg-bronze-soft/40" : "border-line bg-cream"}`}>
-                  <div className="flex items-baseline justify-between gap-2">
-                    <p className="min-w-0 text-sm font-semibold leading-5 text-espresso">{options[0].courseName}</p>
-                    {options[0].fullDescription && <details className="shrink-0 text-xs text-ink-soft"><summary className="cursor-pointer text-bronze-deep">{t("Details")}</summary><p className="pt-1">{options[0].fullDescription}</p></details>}
-                  </div>
-                  {options[0].description && <p className="truncate text-xs leading-4 text-ink-soft" title={options[0].description}>{options[0].description}</p>}
+                  <p className="min-w-0 break-words text-sm font-semibold leading-5 text-espresso">{options[0].courseName}</p>
+                  {options[0].description && !expandedDescriptions[Number(courseId)] &&
+                    <p className="mt-1 truncate text-xs leading-relaxed text-ink-soft" title={options[0].description}>{options[0].description}</p>}
+                  {options[0].fullDescription && <details className="mt-1 text-xs leading-relaxed text-ink-soft"
+                    onToggle={(event) => { const open = event.currentTarget.open; setExpandedDescriptions((current) => ({ ...current, [Number(courseId)]: open })); }}>
+                    <summary className="cursor-pointer text-bronze-deep">{t("Details")}</summary>
+                    <p className="mt-2 whitespace-normal break-words">{options[0].fullDescription}</p>
+                  </details>}
                   <div className="mt-1 flex flex-wrap gap-1.5" role="group" aria-label={options[0].courseName}>
                     {options.map((option, index) => choiceButton(option, index))}
                   </div>
@@ -330,8 +393,8 @@ export default function ChatWindow({ onClose }: Props) {
           </div>
         )}
 
-        {!isLoading && choices.length === 0 && suggestions.length > 0 && (
-          <div aria-label={t("Nearest free times")} className="space-y-2">
+        {!isLoading && visibleChoices.length === 0 && suggestions.length > 0 && (
+          <div ref={setActiveAction} aria-label={t("Nearest free times")} className="space-y-2">
             {Object.entries(suggestionsByDate).map(([day, daySuggestions]) => <div key={day} className="space-y-2">
               {day !== bookingProgress?.details.date && <p className="text-sm font-semibold text-espresso">{day}</p>}
               <div className="flex flex-wrap gap-2">{daySuggestions.map((slot) => (
@@ -364,11 +427,44 @@ export default function ChatWindow({ onClose }: Props) {
         )}
 
         {pendingConfirmation && !choices.some((choice) => choice.type === "confirmation") && (
-          <ConfirmationButtons
+          <div ref={setActiveAction}><ConfirmationButtons
             onConfirm={() => confirm("yes")}
             onCancel={() => cancel("no")}
             disabled={isLoading}
-          />
+          /></div>
+        )}
+
+        {pendingPayment && (
+          <div aria-label={t("Simulated payment")} className="rounded-xl border border-bronze/40 bg-white p-3 text-sm text-espresso">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-bronze-deep">
+              SIMULATED PAYMENT - NOT A REAL TRANSACTION
+            </p>
+            <p className="mt-1 font-semibold">
+              {pendingPayment.bookingCode} · {t(pendingPayment.status)}
+            </p>
+            {typeof pendingPayment.totalAmount === "number" && (
+              <p className="text-xs text-ink-soft">
+                {t("Total price")}: {new Intl.NumberFormat(locale === "vi" ? "vi-VN" : "en-US", { style: "currency", currency: pendingPayment.currency || "VND", maximumFractionDigits: 0 }).format(pendingPayment.totalAmount)}
+              </p>
+            )}
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              {pendingPayment.status === "PENDING_PAYMENT" && (
+                <a
+                  href={pendingPayment.invoiceUrl}
+                  className="inline-flex min-h-9 items-center rounded-lg bg-espresso px-3 py-1.5 text-xs font-semibold text-white hover:bg-espresso-2"
+                >
+                  {t("Proceed to Simulated Payment")}
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => void syncPaymentStatus?.()}
+                className="inline-flex min-h-9 items-center rounded-lg border border-bronze px-3 py-1.5 text-xs font-semibold text-bronze-deep hover:bg-bronze-soft"
+              >
+                {t("Refresh payment status")}
+              </button>
+            </div>
+          </div>
         )}
 
         {error && (

@@ -81,14 +81,18 @@ class ConfirmationChoice(_Choice):
     action: Literal["confirm", "change", "cancel"]
 
 
+class ServiceConfirmationChoice(_Choice):
+    type: Literal["service_confirmation"]
+
+
 ChatChoiceRequest = Annotated[
-    BranchChoice | ServiceChoice | AddonChoice | DateChoice | TimeChoice | GuestsChoice | StaffChoice | ConfirmationChoice,
+    BranchChoice | ServiceChoice | AddonChoice | DateChoice | TimeChoice | GuestsChoice | StaffChoice | ConfirmationChoice | ServiceConfirmationChoice,
     Field(discriminator="type"),
 ]
 
 
 class ChatChoiceOption(_Choice):
-    type: Literal["branch", "service", "addon", "date", "time", "guests", "staff", "confirmation"]
+    type: Literal["branch", "service", "addon", "service_confirmation", "date", "time", "guests", "staff", "confirmation"]
     label: str
     branchId: int | None = None
     address: str | None = None
@@ -121,6 +125,7 @@ class ChatChoiceOption(_Choice):
             "guests": ("numberOfPeople",),
             "staff": ("preferenceType",),
             "confirmation": ("action",),
+            "service_confirmation": (),
         }[self.type]
         if not self.label.strip() or any(getattr(self, field) is None for field in required):
             raise ValueError(f"Incomplete {self.type} choice")
@@ -180,7 +185,7 @@ def choices_for_state(state: ConversationState) -> list[ChatChoiceOption]:
                         fullDescription=course.description,
                         duration=option.duration, price=option.price,
                     ))
-        elif ctx.date and ctx.duration and ctx.number_of_people is None:
+        elif not state.is_selecting_services() and ctx.date and ctx.duration and ctx.number_of_people is None:
             result.extend(ChatChoiceOption(type="guests", label=f"{n} guest" if n == 1 else f"{n} guests", numberOfPeople=n)
                           for n in range(1, 5))
     elif state.phase == ConversationPhase.SELECTING_THERAPIST and ctx.number_of_people == 1:
@@ -236,19 +241,16 @@ def choices_for_state(state: ConversationState) -> list[ChatChoiceOption]:
     elif state.phase == ConversationPhase.CONFIRMING_ACTION and state.pending_action and state.pending_action.tool_name == "createBooking" and state.pending_action.status == "pending":
         result.extend(ChatChoiceOption(type="confirmation", label=label, action=action)
                       for action, label in (("confirm", "Confirm booking"), ("change", "Change details"), ("cancel", "Cancel")))
-    # The saved draft is the only selection state. Keep the catalog controls
-    # available while later booking details are collected so text and clicks
-    # always reflect the same current services.
-    if ctx.shop_id and ctx.course_id and state.phase in {
-        ConversationPhase.COLLECTING_INFO, ConversationPhase.SEARCHING_SLOTS,
-        ConversationPhase.SELECTING_THERAPIST, ConversationPhase.COLLECTING_PHONE,
-    }:
+    # The saved workflow is the only source of catalog visibility. Reopening
+    # service selection exposes the same selected draft and Flask catalog.
+    if ctx.shop_id and ctx.course_id and state.is_selecting_services():
         try:
             catalog = [CourseInfo.model_validate(item) for item in ctx.catalog_courses]
         except (ValueError, TypeError):
             catalog = []
         selected = {item.get("courseId"): item for item in ctx.selected_course_options}
-        result = [item for item in result if item.type != "service"]
+        has_primary_option = any(item.get("courseType") == "main" for item in ctx.selected_course_options)
+        result = [item for item in result if item.type not in {"service", "addon"}]
         for course in catalog:
             if (course.status or "").casefold() == "inactive":
                 continue
@@ -264,7 +266,8 @@ def choices_for_state(state: ConversationState) -> list[ChatChoiceOption]:
                 if course.courseType == "main":
                     result.append(ChatChoiceOption(type="service", **common))
                 elif course.courseType == "addon":
-                    result.append(ChatChoiceOption(type="addon", action="remove" if is_selected else "add", **common))
+                    result.append(ChatChoiceOption(type="addon", action="remove" if is_selected else "add",
+                                                   disabled=not has_primary_option, **common))
         for item in ctx.selected_course_options:
             if item.get("courseType") != "addon" or any(
                 choice.type == "addon" and choice.courseId == item.get("courseId") and choice.selected
@@ -277,4 +280,6 @@ def choices_for_state(state: ConversationState) -> list[ChatChoiceOption]:
                     courseType="addon", duration=item["duration"], price=item["price"],
                     label=f"{item['duration']} min · {item['price']:,}đ", action="remove", selected=True,
                 ))
+        if ctx.selected_course_options and ctx.service_selection_confirmed is False:
+            result.append(ChatChoiceOption(type="service_confirmation", label="Confirm services"))
     return result

@@ -37,6 +37,7 @@ class Config:
 
     POS_API_BASE_URL = os.getenv('POS_API_BASE_URL')
     POS_API_KEY = os.getenv('POS_API_KEY')
+    APPOINTMENT_HOLD_MINUTES = int(os.getenv('APPOINTMENT_HOLD_MINUTES', 10))
 
 class DevelopmentConfig(Config):
     DEBUG = True

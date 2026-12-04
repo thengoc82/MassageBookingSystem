@@ -20,7 +20,9 @@ class Booking(db.Model):
     number_of_people = db.Column(db.Integer, nullable=False)
     therapist_id = db.Column(db.Integer, db.ForeignKey('therapists.id'), nullable=True)
     therapist_gender = db.Column(db.String(10), nullable=True)
-    status = db.Column(db.String(20), nullable=False, default='Booked')
+    status = db.Column(db.String(20), nullable=False, default='PENDING_PAYMENT')
+    total_amount = db.Column(db.Integer, nullable=True)
+    currency = db.Column(db.String(10), nullable=False, default='VND')
     internal_notes = db.Column(db.Text, nullable=True)
     preferences_json = db.Column(db.Text, nullable=True)
     created_by = db.Column(db.String(20), default='customer')
@@ -33,10 +35,15 @@ class Booking(db.Model):
     services = db.relationship('BookingService', back_populates='booking', cascade='all, delete-orphan')
     addons = db.relationship('BookingAddon', back_populates='booking', cascade='all, delete-orphan')
     booking_therapists = db.relationship('BookingTherapist', back_populates='booking', cascade='all, delete-orphan')
+    holds = db.relationship('AppointmentHold', back_populates='booking', cascade='all, delete-orphan')
+    payment_attempts = db.relationship('PaymentAttempt', back_populates='booking', cascade='all, delete-orphan')
 
     __table_args__ = (
         db.CheckConstraint('number_of_people > 0', name='check_number_of_people'),
-        db.CheckConstraint("status IN ('Booked', 'CheckedIn', 'CheckedOut', 'Cancelled')", name='check_status'),
+        db.CheckConstraint(
+            "status IN ('PENDING_PAYMENT', 'CONFIRMED', 'CHECKED_IN', 'IN_SERVICE', 'COMPLETED', 'CANCELLED', 'NO_SHOW', 'EXPIRED', 'Booked', 'CheckedIn', 'CheckedOut', 'Cancelled')",
+            name='check_status',
+        ),
         db.Index('ix_bookings_customer', 'customer_id'),
         db.Index('ix_bookings_shop_date', 'shop_id', 'booking_date'),
         db.Index('ix_bookings_status', 'status'),

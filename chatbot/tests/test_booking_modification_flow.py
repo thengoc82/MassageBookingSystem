@@ -152,6 +152,10 @@ async def test_service_edit_reopens_choices_and_blocks_old_confirmation():
     picked = await endpoint.process_message(ChatRequest(
         session_id="s1", choice={"type": "service", "courseId": 1, "duration": 30}
     ))
+    assert picked.booking_progress["stage"] == "service"
+    picked = await endpoint.process_message(ChatRequest(
+        session_id="s1", choice={"type": "service_confirmation"}
+    ))
     assert saved(sessions).booking_context.duration == 30
     assert saved(sessions).booking_context.selected_course_options[0]["price"] == 3000
     assert slots.execute.await_args.args[0].duration == 30
@@ -200,6 +204,9 @@ async def test_service_then_staff_and_multiple_edits_use_latest_draft():
     await endpoint.process_message(ChatRequest(
         session_id="s1", choice={"type": "service", "courseId": 1, "duration": 30}
     ))
+    await endpoint.process_message(ChatRequest(
+        session_id="s1", choice={"type": "service_confirmation"}
+    ))
     assert slots.execute.await_args.args[0].duration == 30
     await send(endpoint, "yes")
     assert saved(sessions).phase == ConversationPhase.CONFIRMING_ACTION
@@ -240,6 +247,10 @@ async def test_service_edit_rechecks_named_staff_and_requests_another_time():
     )
     changed = await endpoint.process_message(ChatRequest(
         session_id="s1", choice={"type": "service", "courseId": 2, "duration": 15}
+    ))
+    assert changed.booking_progress["stage"] == "service"
+    changed = await endpoint.process_message(ChatRequest(
+        session_id="s1", choice={"type": "service_confirmation"}
     ))
     assert changed.phase == ConversationPhase.SEARCHING_SLOTS
     assert saved(sessions).booking_context.course_id == 2

@@ -1,36 +1,16 @@
 # Agent / editor harness config (not part of the app)
 .obsidian/
 .agents/
+.claude/
 skills-lock.json
 .DS_Store
 
-# Secrets (keep example templates under version control)
-.env*
-!.env*.example
-!**/.env*.example
+# Secrets (defense in depth; sub-project gitignores also exclude these)
+**/.env
+**/.env.local
 
-# Python caches and local environments
+# Python / Node build artifacts are ignored per sub-project .gitignore
 __pycache__/
 *.py[cod]
-.mypy_cache/
 .pytest_cache/
-.ruff_cache/
-venv/
-.venv/
-
-# Frontend dependencies, builds, and test output
-node_modules/
-.next/
-*.tsbuildinfo
-test-results/
-playwright-report/
-spa-booking-frontend/e2e/screenshot-*.png
-
-# Local logs and databases
-*.log
-*.db
-*.sqlite
-*.sqlite3
-
-# An accidental root lockfile; the frontend lockfile is tracked separately
-/package-lock.json
+.mypy_cache/

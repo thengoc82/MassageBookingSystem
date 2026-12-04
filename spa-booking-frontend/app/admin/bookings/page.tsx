@@ -12,9 +12,9 @@ import { localDateStr } from '@/lib/dates';
 type Action = 'cancel' | 'checkin' | 'checkout';
 
 const COLUMNS = [
-  { status: 'Booked', title: 'Booked', hint: 'Waiting to arrive', tint: 'bg-bronze-soft' },
-  { status: 'CheckedIn', title: 'Checked in', hint: 'In a session now', tint: 'bg-nobed-soft' },
-  { status: 'CheckedOut', title: 'Checked out', hint: 'Finished', tint: 'bg-bronze-soft' },
+  { status: 'Booked', statuses: ['PENDING_PAYMENT', 'CONFIRMED', 'Booked'], title: 'Booked', hint: 'Waiting to arrive', tint: 'bg-bronze-soft' },
+  { status: 'CheckedIn', statuses: ['CHECKED_IN', 'IN_SERVICE', 'CheckedIn'], title: 'Checked in', hint: 'In a session now', tint: 'bg-nobed-soft' },
+  { status: 'CheckedOut', statuses: ['COMPLETED', 'NO_SHOW', 'CheckedOut'], title: 'Checked out', hint: 'Finished', tint: 'bg-bronze-soft' },
 ] as const;
 
 function therapistLine(b: any): { initials: string; text: string } {
@@ -212,7 +212,7 @@ function AdminBookings() {
           <>
             <div className="flex flex-wrap items-start gap-5">
               {COLUMNS.map(col => {
-                const cards = visible.filter(b => b.status === col.status);
+                const cards = visible.filter(b => (col.statuses as readonly string[]).includes(b.status));
                 return (
                   <section
                     key={col.status}

@@ -9,6 +9,7 @@ from app.models.booking import Booking, BookingTherapist
 from app.models.shop import Shop
 from app.models.therapist import Therapist
 from app.models.therapist_shift import TherapistShift
+from app.services.hold_service import active_occupancy_filter
 from app.utils.errors import APIError, ResourceNotFound, ValidationError
 
 
@@ -131,7 +132,7 @@ class TherapistShiftService:
         bookings = Booking.query.filter(
             Booking.shop_id == shift.therapist.shop_id,
             Booking.booking_date >= datetime.utcnow().date(),
-            Booking.status.in_(['Booked', 'CheckedIn']),
+            active_occupancy_filter(),
             or_(Booking.therapist_id == shift.therapist_id,
                 Booking.booking_therapists.any(
                     BookingTherapist.therapist_id == shift.therapist_id)),

@@ -1,5 +1,6 @@
 from app.blueprints.admin import admin_bp
 from app.services.booking_service import BookingService
+from app.services.payment_service import PaymentService
 from app.models.booking import Booking
 from app.utils import success_response
 from app.utils.decorators import role_required
@@ -42,6 +43,10 @@ def list_bookings():
             'bedId': bt.bed_id,
             'bedName': bt.bed.name if bt.bed else None
         } for bt in b.booking_therapists]
+        latest_payment = (
+            max(b.payment_attempts, key=lambda p: p.attempt_number)
+            if b.payment_attempts else None
+        )
         data.append({
             'bookingId': b.id,
             'bookingCode': b.booking_code,
@@ -54,7 +59,10 @@ def list_bookings():
             'therapistId': b.therapist_id,
             'therapistName': b.therapist.name if b.therapist else None,
             'therapistAssignments': assignments,
-            'status': b.status
+            'status': b.status,
+            'totalAmount': b.total_amount,
+            'currency': b.currency,
+            'paymentStatus': latest_payment.status if latest_payment else None,
         })
 
     return success_response(data)
@@ -91,3 +99,32 @@ def admin_checkout(booking_id):
         {'bookingId': booking.id, 'status': booking.status},
         message='Checked out'
     )
+
+
+@admin_bp.route('/bookings/<int:booking_id>/start-service', methods=['PATCH'])
+@role_required('admin')
+def admin_start_service(booking_id):
+    booking = BookingService.start_service(booking_id)
+
+    return success_response(
+        {'bookingId': booking.id, 'status': booking.status},
+        message='Service started'
+    )
+
+
+@admin_bp.route('/bookings/<int:booking_id>/no-show', methods=['PATCH'])
+@role_required('admin')
+def admin_no_show(booking_id):
+    booking = BookingService.mark_no_show(booking_id)
+
+    return success_response(
+        {'bookingId': booking.id, 'status': booking.status},
+        message='Marked as no-show'
+    )
+
+
+@admin_bp.route('/payments/analytics', methods=['GET'])
+@role_required('admin')
+def admin_payment_analytics():
+    shop_id = request.args.get('shopId', type=int)
+    return success_response(PaymentService.analytics_summary(shop_id=shop_id))

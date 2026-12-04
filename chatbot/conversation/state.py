@@ -1,30 +1,49 @@
-from datetime import datetime, timedelta
+import logging
+from datetime import datetime
 from enum import Enum
 from typing import Any
-from typing import Literal
-
 from pydantic import BaseModel, Field
 
-from chatbot.models.intent import IntentType
+from chatbot.nlu.models import Entity, NLUResult, Intent, EntityType
+
+logger = logging.getLogger(__name__)
 
 
 class ConversationPhase(str, Enum):
     """Conversation phases for deterministic flow."""
 
     GREETING = "greeting"
-    COLLECTING_INFO = "collecting_info"
+
+    # System is finding options
     SEARCHING_SHOPS = "searching_shops"
     SEARCHING_COURSES = "searching_courses"
     SEARCHING_SLOTS = "searching_slots"
+
+    # System is waiting for user input
+    COLLECTING_DATE = "collecting_date"
+    COLLECTING_PEOPLE = "collecting_people"
+    COLLECTING_DURATION = "collecting_duration"
+    COLLECTING_THERAPIST = "collecting_therapist"
     COLLECTING_PHONE = "collecting_phone"
-    SELECTING_THERAPIST = "selecting_therapist"
+
+    # User chooses an item from options
+    # The action itself is still "select_*"
+    # but the phase describes the waiting state.
+    
+    # Validation
     CHECKING_ELIGIBILITY = "checking_eligibility"
-    CONFIRMING_ACTION = "confirming_action"  # Generic for any write action
-    ACTION_COMPLETE = "action_complete"  # Generic for any write action
-    BOOKING_COMPLETE = "booking_complete" # specific for booking
-    BOOKING_UNCERTAIN = "booking_uncertain"
+
+    # Final confirmation
+    CONFIRMING_BOOKING = "confirming_booking"
+
+    # Completion
+    BOOKING_COMPLETE = "booking_complete"
+
+    # Other flows
     LOOKING_UP_BOOKING = "looking_up_booking"
+    FAQ_PROMPT = "faq_prompt"
     FAQ_SEARCH = "faq_search"
+
     ERROR = "error"
 
 
@@ -35,73 +54,38 @@ class PendingAction(BaseModel):
     status: str = "pending"  # pending, executing, completed, cancelled, expired
 
 
+
 class BookingContext(BaseModel):
-    """Active, unfinished booking draft; never a confirmed booking record."""
+    """Context for booking flow."""
 
     shop_id: int | None = None
     shop_name: str | None = None
     course_id: int | None = None
     course_name: str | None = None
-    course_duration_options: list[int] = Field(default_factory=list)
+    therapist_name: str | None = None
     addon_ids: list[int] = Field(default_factory=list)
-    catalog_courses: list[dict[str, Any]] = Field(default_factory=list)
-    selected_course_options: list[dict[str, Any]] = Field(default_factory=list)
-    primary_price: int | None = None
+    addon_names: list[str] = Field(default_factory=list)
     date: str | None = None
     start_time: str | None = None
-    time_preference: str | None = None
     duration: int | None = None
     number_of_people: int | None = None
     therapist_id: int | None = None
     therapist_preference_type: str | None = None
-    therapist_preference_value: int | str | None = None
+    therapist_preference_value: str | None = None
     phone_number: str | None = None
+    user_name: str | None = None
     booking_code: str | None = None
 
 
-class CompletedBooking(BaseModel):
-    """Reference to a Flask-confirmed booking, separate from the active draft."""
 
-    booking_code: str
-    booking_id: int | None = None
-
-
-class BookingAlternative(BaseModel):
-    """A provisional choice assembled only from Flask catalog and slot responses."""
-
-    shop_id: int
-    shop_name: str
-    course_id: int
-    course_name: str
-    duration: int
-    price: int
-    date: str
-    start_time: str
-    number_of_people: int
-    therapist_id: int | None = None
-    therapist_name: str | None = None
-    tradeoffs: list[str] = Field(default_factory=list)
-
-
-class InformationContext(BaseModel):
-    """Public inquiry references, independent of the booking draft."""
-
-    shop_id: int | None = None
-    shop_name: str | None = None
-    course_id: int | None = None
-    course_name: str | None = None
-    awaiting_booking_course: bool = False
-    recommendation_request: str | None = None
-    pending_intent: IntentType | None = None
-    pending_slot: Literal["shop"] | None = None
-    pending_message: str | None = None
-    last_requested_information: Literal["hours", "address", "services", "prices"] | None = None
-    therapist_id: int | None = None
-    date: str | None = None
-    faq_topic: str | None = None
-    last_kind: Literal["shop", "course", "therapist"] | None = None
-    last_ids: list[int] = Field(default_factory=list)
-    last_names: list[str] = Field(default_factory=list)
+class RecentToolResults(BaseModel):
+    """Stores results from recent tool calls for reference resolution."""
+    last_shop_search: dict | None = None
+    last_course_search: dict | None = None
+    last_slot_search: dict | None = None
+    last_therapist_search: dict | None = None
+    last_booking_lookup: dict | None = None
+    faq_search_results: dict | None = None
 
 
 class ConversationState(BaseModel):
@@ -109,217 +93,67 @@ class ConversationState(BaseModel):
 
     phase: ConversationPhase = ConversationPhase.GREETING
     booking_context: BookingContext = Field(default_factory=BookingContext)
-    completed_booking: CompletedBooking | None = None
-    information_context: InformationContext = Field(default_factory=InformationContext)
-    pending_action: PendingAction | None = None  # Updated to store structured PendingAction
-    last_create_idempotency_key: str | None = None
-    last_write_operation_id: str | None = None
-    last_write_status: Literal["not_started", "in_progress", "committed", "rejected"] | None = None
-    lookup_code: str | None = None
-    lookup_phone: str | None = None
-    lookup_awaiting_phone: bool = False
-    lookup_pending_phone: str | None = None
-    lookup_access_token: str | None = None
-    lookup_access_verified_at: float | None = None
-    management_action: str | None = None
-    management_booking_id: int | None = None
-    management_booking_code: str | None = None
-    management_booking_date: str | None = None
-    management_booking_start_time: str | None = None
-    management_proposed_date: str | None = None
-    management_suggested_slot_times: list[str] = Field(default_factory=list)
-    last_tool_result: dict | None = None
-    previous_shop_id: int | None = None
-    editing_draft: bool = False
-    awaiting_draft_change: Literal["shop", "course", "date", "start_time", "number_of_people", "duration", "therapist", "phone_number"] | None = None
-    latest_change_field: str | None = None
-    latest_change_value: str | int | None = None
-    latest_change_status: Literal["awaiting_value", "applied", "failed"] | None = None
-    offered_slot_time: str | None = None
-    slot_confirmed: bool = False
-    suggested_slot_times: list[str] = Field(default_factory=list)
-    suggested_alternatives: list[BookingAlternative] = Field(default_factory=list)
-    suggested_slots: list[dict[str, Any]] = Field(default_factory=list)
+    pending_action: PendingAction | None = None
+    last_tool_result: dict | Any = None # Raw output of the last executed tool
+    recent_tool_results: RecentToolResults = Field(default_factory=RecentToolResults) # Structured tool results for reference
     error_message: str | None = None
     step_count: int = 0
+    current_intent: Intent | None = None
+    previous_intent: Intent | None = None
+    current_goal: str | None = None
+    previous_goal: str | None = None
+    last_planner_decision: str | None = None
+    recent_extracted_entities: dict | None = None
+    pending_read_action: str | None = None
+    pending_confirm: dict | None = None
+    tool_failure_count: int = 0
+    last_failed_tool: str | None = None
+    pending_slot_to_fill: str | None = None
+    slot_fill_retries: int = 0
 
-    def set_write_status(self, status: Literal["not_started", "in_progress", "committed", "rejected"]) -> None:
-        self.last_write_status = status
-        if self.pending_action:
-            self.last_write_operation_id = str(self.pending_action.arguments.get("idempotencyKey") or "") or None
+    nlu_result: NLUResult | None = None
 
-    def pending_confirmation_expired(self) -> bool:
-        return bool(self.pending_action and self.pending_action.status == "pending"
-                    and datetime.now() - self.pending_action.timestamp > timedelta(minutes=5))
+    def to_frontend_booking_state(self) -> dict[str, Any]:
+        """Converts the internal ConversationState to the frontend's BookingState format."""
+        state = {}
+        if self.booking_context.shop_id:
+            state["shopId"] = self.booking_context.shop_id
+        if self.booking_context.shop_name:
+            state["shopName"] = self.booking_context.shop_name
+        if self.booking_context.course_id:
+            state["courseId"] = self.booking_context.course_id
+        if self.booking_context.course_name:
+            state["courseName"] = self.booking_context.course_name
+        if self.booking_context.addon_ids:
+            state["addonIds"] = self.booking_context.addon_ids
+        if self.booking_context.addon_names:
+            state["addonNames"] = self.booking_context.addon_names
+        if self.booking_context.date:
+            state["date"] = self.booking_context.date
+        if self.booking_context.start_time:
+            state["time"] = self.booking_context.start_time
+        if self.booking_context.duration:
+            state["duration"] = self.booking_context.duration
+        if self.booking_context.number_of_people:
+            state["guests"] = self.booking_context.number_of_people
+        if self.booking_context.therapist_id:
+            state["therapistId"] = self.booking_context.therapist_id
+        if self.booking_context.therapist_name:
+            state["therapistName"] = self.booking_context.therapist_name
+        if self.booking_context.phone_number:
+            state["phone"] = self.booking_context.phone_number
+        if self.booking_context.booking_code:
+            state["bookingCode"] = self.booking_context.booking_code
 
-    def invalidate_availability(self) -> None:
-        """Discard every choice derived from an earlier availability check."""
-        if self.pending_action and self.pending_action.tool_name == "createBooking":
-            self.pending_action = None
-        self.offered_slot_time = None
-        self.slot_confirmed = False
-        self.suggested_slot_times = []
-        self.suggested_alternatives = []
-        self.suggested_slots = []
-        self.last_tool_result = None
+        # Add review/confirm flags based on current phase and pending_confirm
+        if self.phase == ConversationPhase.CONFIRMING_BOOKING:
+            state["review"] = True
+            state["confirm"] = True
 
-    def record_draft_change(self, field: str, value: str | int | None, status: Literal["awaiting_value", "applied", "failed"]) -> None:
-        """Keep the most recent request outcome separate from the confirmed draft."""
-        self.latest_change_field = field
-        self.latest_change_value = value
-        self.latest_change_status = status
+        return state
 
-    def select_shop(self, shop_id: int, shop_name: str) -> None:
-        """A branch change invalidates its catalog and all later choices."""
-        ctx = self.booking_context
-        if ctx.shop_id is not None and ctx.shop_id != shop_id:
-            ctx.course_id = ctx.course_name = None
-            ctx.course_duration_options = []
-            ctx.catalog_courses = []
-            ctx.selected_course_options = []
-            ctx.addon_ids = []
-            ctx.primary_price = ctx.duration = None
-            ctx.therapist_id = ctx.therapist_preference_type = ctx.therapist_preference_value = None
-            self.invalidate_availability()
-        ctx.shop_id, ctx.shop_name = shop_id, shop_name
-        self.previous_shop_id = shop_id
 
-    def finish_booking(self, booking_code: str, booking_id: int | None = None) -> None:
-        """End a confirmed create without discarding the conversation or write result."""
-        self.completed_booking = CompletedBooking(
-            booking_code=booking_code, booking_id=booking_id,
-        )
-        self.booking_context = BookingContext()
-        self.pending_action = None
-        self.previous_shop_id = None
-        self.last_tool_result = None
-        self.awaiting_draft_change = None
-        self.editing_draft = False
-        self.latest_change_field = None
-        self.latest_change_value = None
-        self.latest_change_status = None
-        self.offered_slot_time = None
-        self.slot_confirmed = False
-        self.suggested_slot_times = []
-        self.suggested_alternatives = []
-        self.suggested_slots = []
-        self.phase = ConversationPhase.BOOKING_COMPLETE
-        self.error_message = None
 
-    def assert_invariants(self) -> None:
-        """Check invariants at saved turn boundaries and in trace evaluations."""
-        ctx = self.booking_context
-        if ctx.course_id is not None and ctx.shop_id is None:
-            raise ValueError("A selected service requires a selected shop")
-        if self.slot_confirmed and (not ctx.start_time or not ctx.date or not ctx.duration):
-            raise ValueError("A confirmed slot requires date, time and duration")
-        if self.suggested_alternatives and (self.phase != ConversationPhase.SEARCHING_SLOTS or self.slot_confirmed):
-            raise ValueError("Provisional alternatives require an unconfirmed slot search")
-        if self.pending_action and self.pending_action.tool_name == "createBooking":
-            if self.awaiting_draft_change is not None:
-                raise ValueError("An incomplete draft edit cannot have a pending create")
-            if self.phase not in {ConversationPhase.CONFIRMING_ACTION, ConversationPhase.BOOKING_UNCERTAIN}:
-                raise ValueError("A create action requires confirmation or reconciliation")
-            if self.pending_action.status == "pending" and self.phase != ConversationPhase.CONFIRMING_ACTION:
-                raise ValueError("An unconfirmed create action cannot be uncertain")
-        if self.phase == ConversationPhase.BOOKING_COMPLETE and not self.completed_booking:
-            raise ValueError("A completed booking requires its Flask booking code")
-        if self.phase == ConversationPhase.BOOKING_COMPLETE and ctx != BookingContext():
-            raise ValueError("A completed booking cannot retain an active draft")
-
-    def booking_progress(self) -> dict[str, Any]:
-        """Return the customer-facing progress from the saved draft."""
-        if self.phase == ConversationPhase.BOOKING_COMPLETE:
-            return {"active": False, "stage": None, "details": {},
-                    "missing": [], "requires_confirmation": False}
-        if self.pending_action and self.pending_action.tool_name in {"modifyBooking", "cancelBooking"}:
-            return {
-                "active": True,
-                "stage": "confirmation",
-                "details": {"booking_code": self.management_booking_code} if self.management_booking_code else {},
-                "missing": [],
-                "requires_confirmation": self.pending_action.status == "pending",
-            }
-        if self.management_action == "modify" and self.management_booking_id:
-            return {
-                "active": True,
-                "stage": "time",
-                "details": {"booking_code": self.management_booking_code,
-                            "date": self.management_proposed_date or self.management_booking_date},
-                "missing": [],
-                "requires_confirmation": False,
-            }
-        stages = {
-            ConversationPhase.SEARCHING_SHOPS: "shop",
-            ConversationPhase.SEARCHING_COURSES: "service",
-            ConversationPhase.COLLECTING_INFO: "details",
-            ConversationPhase.SEARCHING_SLOTS: "time",
-            ConversationPhase.SELECTING_THERAPIST: "therapist",
-            ConversationPhase.COLLECTING_PHONE: "contact",
-            ConversationPhase.CONFIRMING_ACTION: "confirmation",
-            ConversationPhase.BOOKING_UNCERTAIN: "verification",
-        }
-        stage = stages.get(self.phase)
-        if stage is None:
-            return {"active": False, "stage": None, "details": {},
-                    "missing": [], "requires_confirmation": False}
-        ctx = self.booking_context
-        therapist_label = None
-        if ctx.number_of_people == 1:
-            if ctx.therapist_preference_type == "no_preference":
-                therapist_label = "Any therapist"
-            elif ctx.therapist_preference_type == "gender" and ctx.therapist_preference_value in {"Male", "Female"}:
-                therapist_label = f"{ctx.therapist_preference_value} therapist"
-            elif ctx.therapist_preference_type == "specific":
-                try:
-                    from chatbot.models import SearchAvailableSlotsResponse
-                    slots = SearchAvailableSlotsResponse.model_validate(self.last_tool_result)
-                    therapist_label = next((item.name for item in slots.therapists or []
-                                            if item.therapistId == ctx.therapist_preference_value), None)
-                except (TypeError, ValueError):
-                    pass
-        fields = {
-            "shop": ctx.shop_name,
-            "service": ctx.course_name,
-            "add_ons": ", ".join(item["courseName"] for item in ctx.selected_course_options
-                                    if item.get("courseType") == "addon") or None,
-            "date": ctx.date,
-            "duration": ctx.duration,
-            "people": ctx.number_of_people,
-            "time": ctx.start_time if stage in {"therapist", "contact", "confirmation", "complete", "verification"} else None,
-            "time_preference": ctx.time_preference,
-            "therapist": therapist_label,
-            "phone": ctx.phone_number,
-            "booking_code": ctx.booking_code,
-            "status": "Booked" if stage == "complete" else None,
-            "total_price": (
-                sum(item["price"] for item in ctx.selected_course_options) * ctx.number_of_people
-                if ctx.number_of_people and ctx.selected_course_options
-                and all(isinstance(item.get("price"), int) for item in ctx.selected_course_options)
-                else ctx.primary_price * ctx.number_of_people
-                if ctx.number_of_people and ctx.primary_price is not None else None
-            ),
-        }
-        missing = [
-            label for label, value in (
-                ("shop", ctx.shop_id), ("service", ctx.course_id),
-                ("duration", ctx.duration), ("date", ctx.date),
-                ("people", ctx.number_of_people),
-                ("time", ctx.start_time if stage in {"therapist", "contact", "confirmation", "complete", "verification"} else None),
-                ("phone", ctx.phone_number),
-            ) if value is None
-        ]
-        return {
-            "active": stage is not None,
-            "stage": stage,
-            "details": {key: value for key, value in fields.items() if value is not None},
-            "missing": missing,
-            "requires_confirmation": (
-                self.phase == ConversationPhase.CONFIRMING_ACTION
-                and self.pending_action is not None
-                and self.pending_action.status == "pending"
-            ),
-        }
 
 
 
@@ -331,92 +165,132 @@ class StateTransition(BaseModel):
     required_context: list[str] = Field(default_factory=list)
 
 
-# Deterministic state transitions for read-only flow
+# Deterministic state transitions for the booking flow
 STATE_TRANSITIONS: list[StateTransition] = [
+    # 1. Start booking
+    StateTransition(
+        from_phase=ConversationPhase.GREETING,
+        action="create_booking",
+        to_phase=ConversationPhase.SEARCHING_SHOPS,
+    ),
+
+    # 2. Shops found -> wait for user's shop choice
+    StateTransition(
+        from_phase=ConversationPhase.SEARCHING_SHOPS,
+        action="select_shop",
+        to_phase=ConversationPhase.COLLECTING_DATE,
+        required_context=["shop_id"],
+    ),
+
+    # 3. User provides date
+    StateTransition(
+        from_phase=ConversationPhase.COLLECTING_DATE,
+        action="provide_date",
+        to_phase=ConversationPhase.COLLECTING_PEOPLE,
+        required_context=["date"],
+    ),
+
+    # 4. User provides number of people
+    StateTransition(
+        from_phase=ConversationPhase.COLLECTING_PEOPLE,
+        action="provide_people",
+        to_phase=ConversationPhase.COLLECTING_DURATION,
+        required_context=["number_of_people"],
+    ),
+
+    # 5. User provides duration
+    # After duration is known, search available courses
+    StateTransition(
+        from_phase=ConversationPhase.COLLECTING_DURATION,
+        action="provide_duration",
+        to_phase=ConversationPhase.SEARCHING_COURSES,
+        required_context=["duration"],
+    ),
+
+    # 6. Courses found -> wait for user's course choice
+    StateTransition(
+        from_phase=ConversationPhase.SEARCHING_COURSES,
+        action="select_course",
+        to_phase=ConversationPhase.SEARCHING_SLOTS,
+        required_context=["course_id"],
+    ),
+
+    # 7. Slots found -> wait for user's start-time choice
+    StateTransition(
+        from_phase=ConversationPhase.SEARCHING_SLOTS,
+        action="select_slot",
+        to_phase=ConversationPhase.COLLECTING_THERAPIST,
+        required_context=["start_time"],
+    ),
+
+    # 8. User provides therapist preference
+    # Only applicable to 1-person bookings
+    StateTransition(
+        from_phase=ConversationPhase.COLLECTING_THERAPIST,
+        action="select_therapist",
+        to_phase=ConversationPhase.COLLECTING_PHONE,
+        required_context=["therapist_preference_type"],
+    ),
+
+    # User skips therapist preference
+    StateTransition(
+        from_phase=ConversationPhase.COLLECTING_THERAPIST,
+        action="skip_therapist",
+        to_phase=ConversationPhase.COLLECTING_PHONE,
+    ),
+
+    # 9. User provides phone number
+    StateTransition(
+        from_phase=ConversationPhase.COLLECTING_PHONE,
+        action="provide_phone",
+        to_phase=ConversationPhase.CHECKING_ELIGIBILITY,
+        required_context=["phone_number"],
+    ),
+
+    # 10. Eligibility check succeeds -> confirmation
+    StateTransition(
+        from_phase=ConversationPhase.CHECKING_ELIGIBILITY,
+        action="eligibility_checked",
+        to_phase=ConversationPhase.CONFIRMING_BOOKING,
+        required_context=[
+            "shop_id",
+            "date",
+            "number_of_people",
+            "duration",
+            "course_id",
+            "start_time",
+            "phone_number",
+        ],
+    ),
+
+    # 11. User confirms booking
+    StateTransition(
+        from_phase=ConversationPhase.CONFIRMING_BOOKING,
+        action="confirm_booking",
+        to_phase=ConversationPhase.BOOKING_COMPLETE,
+    ),
+
+    # 12. Execute actual booking API call
+    StateTransition(
+        from_phase=ConversationPhase.CONFIRMING_BOOKING,
+        action="execute_write",
+        to_phase=ConversationPhase.BOOKING_COMPLETE,
+    ),
+
+    # Other flows
     StateTransition(
         from_phase=ConversationPhase.GREETING,
         action="search_shops",
         to_phase=ConversationPhase.SEARCHING_SHOPS,
     ),
-    StateTransition(
-        from_phase=ConversationPhase.SEARCHING_SHOPS,
-        action="select_shop",
-        to_phase=ConversationPhase.SEARCHING_COURSES,
-        required_context=["shop_id"],
-    ),
-    StateTransition(
-        from_phase=ConversationPhase.SEARCHING_COURSES,
-        action="select_course",
-        to_phase=ConversationPhase.SEARCHING_SLOTS,
-        required_context=["course_id", "date", "duration", "number_of_people"],
-    ),
-    StateTransition(
-        from_phase=ConversationPhase.SEARCHING_COURSES,
-        action="choose_course",
-        to_phase=ConversationPhase.COLLECTING_INFO,
-        required_context=["course_id"],
-    ),
-    StateTransition(
-        from_phase=ConversationPhase.COLLECTING_INFO,
-        action="search_slots",
-        to_phase=ConversationPhase.SEARCHING_SLOTS,
-        required_context=["course_id", "date", "duration", "number_of_people"],
-    ),
-    StateTransition(
-        from_phase=ConversationPhase.SEARCHING_SLOTS,
-        action="select_slot",
-        to_phase=ConversationPhase.SELECTING_THERAPIST,
-        required_context=["start_time"],
-    ),
-    StateTransition(
-        from_phase=ConversationPhase.SEARCHING_SLOTS,
-        action="confirm_slot",
-        to_phase=ConversationPhase.COLLECTING_PHONE,
-        required_context=["start_time"],
-    ),
-    StateTransition(
-        from_phase=ConversationPhase.SEARCHING_SLOTS,
-        action="change_booking_date",
-        to_phase=ConversationPhase.COLLECTING_INFO,
-        required_context=["course_id"],
-    ),
-    StateTransition(
-        from_phase=ConversationPhase.COLLECTING_PHONE,
-        action="prepare_booking",
-        to_phase=ConversationPhase.CONFIRMING_ACTION,
-        required_context=[
-            "shop_id", "course_id", "date", "start_time", "duration",
-            "number_of_people", "phone_number",
-        ],
-    ),
-    StateTransition(
-        from_phase=ConversationPhase.CONFIRMING_ACTION,
-        action="booking_created",
-        to_phase=ConversationPhase.BOOKING_COMPLETE,
-    ),
-    StateTransition(
-        from_phase=ConversationPhase.SELECTING_THERAPIST,
-        action="select_therapist",
-        to_phase=ConversationPhase.CHECKING_ELIGIBILITY,
-        required_context=["phone_number"],
-    ),
-    StateTransition(
-        from_phase=ConversationPhase.CHECKING_ELIGIBILITY,
-        action="confirm_booking",
-        to_phase=ConversationPhase.CONFIRMING_ACTION,
-        required_context=["therapist_preference_type"],
-    ),
-    StateTransition(
-        from_phase=ConversationPhase.CONFIRMING_ACTION,
-        action="execute_write",
-        to_phase=ConversationPhase.ACTION_COMPLETE,
-    ),
+
     StateTransition(
         from_phase=ConversationPhase.GREETING,
         action="lookup_booking",
         to_phase=ConversationPhase.LOOKING_UP_BOOKING,
         required_context=["booking_code"],
     ),
+
     StateTransition(
         from_phase=ConversationPhase.GREETING,
         action="faq_search",
@@ -460,20 +334,22 @@ class ConversationManager:
         return len(missing) == 0, missing
 
     def transition(self, state: ConversationState, action: str) -> tuple[ConversationState, bool]:
-        """Execute a declared transition without changing phase on failure."""
+        """Execute state transition."""
         if not self.can_transition(state.phase, action):
-            previous_phase = state.phase
-            state.error_message = f"Invalid transition: {action} from {previous_phase}"
+            state.phase = ConversationPhase.ERROR
+            state.error_message = "Let's start over — how can I help you?"
             return state, False
 
         next_phase = self.get_next_phase(state.phase, action)
         if next_phase is None:
-            state.error_message = f"Invalid transition: {action} from {state.phase}"
+            state.phase = ConversationPhase.ERROR
+            state.error_message = "Let's start over — how can I help you?"
             return state, False
 
         valid, missing = self.validate_context(action, state.booking_context)
         if not valid:
-            state.error_message = f"Missing context for {action}: {missing}"
+            state.phase = ConversationPhase.ERROR
+            state.error_message = "I'm missing some information. Let's try again."
             return state, False
 
         state.phase = next_phase
@@ -481,96 +357,296 @@ class ConversationManager:
         state.error_message = None
         return state, True
 
-    def recover_error_state(self, state: ConversationState) -> ConversationState:
-        """Recheck catalog and availability after an invalid saved phase.
-
-        Explicit customer details survive. Catalog IDs and provisional choices
-        must be fetched from Flask again. An in-progress write keeps its exact
-        pending request so the existing reconciliation path can replay its key.
-        """
-        pending = state.pending_action
-        if pending and pending.status == "in_progress":
-            state.phase = ConversationPhase.BOOKING_UNCERTAIN
-            state.error_message = None
-            return state
-
-        ctx = state.booking_context
-        if ctx.booking_code and (state.last_write_status == "committed"
-                                 or state.phase == ConversationPhase.BOOKING_COMPLETE):
-            state.finish_booking(ctx.booking_code)
-            state.error_message = None
-            return state
-        if state.completed_booking and state.last_write_status == "committed":
-            state.phase = ConversationPhase.BOOKING_COMPLETE
-            state.error_message = None
-            return state
-        if ctx.booking_code:
-            state.pending_action = None
-            state.phase = ConversationPhase.BOOKING_UNCERTAIN
-            state.error_message = None
-            return state
-
-        state.pending_action = None
-        state.invalidate_availability()
-        ctx.shop_id = None
-        ctx.course_id = None
-        ctx.course_duration_options = []
-        ctx.addon_ids = []
-        ctx.catalog_courses = []
-        ctx.selected_course_options = []
-        ctx.primary_price = None
-        ctx.therapist_id = None
-        ctx.therapist_preference_type = None
-        ctx.therapist_preference_value = None
-        ctx.booking_code = None
-        state.previous_shop_id = None
-        state.phase = (ConversationPhase.SEARCHING_SHOPS if any((
-            ctx.shop_name, ctx.course_name, ctx.date, ctx.start_time,
-            ctx.duration, ctx.number_of_people, ctx.phone_number,
-        )) else ConversationPhase.GREETING)
-        state.error_message = None
-        return state
-
     def reset(self, state: ConversationState) -> ConversationState:
         """Reset conversation to greeting."""
         state.phase = ConversationPhase.GREETING
         state.booking_context = BookingContext()
-        state.completed_booking = None
-        state.information_context = InformationContext()
         state.pending_action = None
-        state.last_create_idempotency_key = None
-        state.last_write_operation_id = None
-        state.last_write_status = None
-        state.lookup_code = None
-        state.lookup_phone = None
-        state.lookup_awaiting_phone = False
-        state.lookup_pending_phone = None
-        state.lookup_access_token = None
-        state.lookup_access_verified_at = None
-        state.management_action = None
-        state.management_booking_id = None
-        state.management_booking_code = None
-        state.management_booking_date = None
-        state.management_booking_start_time = None
-        state.management_proposed_date = None
-        state.management_suggested_slot_times = []
         state.last_tool_result = None
-        state.previous_shop_id = None
-        state.awaiting_draft_change = None
-        state.editing_draft = False
-        state.latest_change_field = None
-        state.latest_change_value = None
-        state.latest_change_status = None
-        state.offered_slot_time = None
-        state.slot_confirmed = False
-        state.suggested_slot_times = []
-        state.suggested_slots = []
-        state.suggested_alternatives = []
+        state.recent_tool_results = RecentToolResults()
+        state.recent_extracted_entities = None
+        state.pending_read_action = None
+        state.pending_confirm = None
+        state.tool_failure_count = 0
+        state.last_failed_tool = None
         state.error_message = None
         state.step_count = 0
+        state.current_intent = None
+        state.previous_intent = None
+        state.current_goal = None
+        state.previous_goal = None
         return state
 
     def clear_pending_action(self, state: ConversationState) -> None:
         """Clear pending action."""
         state.pending_action = None
+        state.pending_read_action = None
+
+    def apply_nlu_entities_to_booking_context(self, state: ConversationState, entities: list[Entity], package_selected: bool = False) -> bool:
+        logger.critical(f"Applying NLU entities: {entities}")
+        bc = state.booking_context
+        updated_fields = False
+
+        def _get_field_value(item: Any, field_name: str, default: Any = None) -> Any:
+            """Helper to get value from dict or object."""
+            if isinstance(item, dict):
+                return item.get(field_name, default)
+            return getattr(item, field_name, default)
+
+        for entity in entities:
+            logger.info(f"Processing entity: {entity.type} = {entity.value}")
+            original_context = bc.model_copy(deep=True)
+
+            if entity.type == EntityType.SHOP_ID:
+                entity_value = entity.value
+                if isinstance(entity_value, dict):
+                     logger.info(f"SHOP_ID entity received: {entity_value}")
+                     bc.shop_id = int(_get_field_value(entity_value, "shopId")) if _get_field_value(entity_value, "shopId") is not None else bc.shop_id
+                     bc.shop_name = _get_field_value(entity_value, "shopName") or bc.shop_name
+                     if bc.shop_id and bc.shop_name:
+                         logger.info(f"Resolved shop_id={bc.shop_id} to shop_name='{bc.shop_name}' from NLU entity.")
+                else:
+                    try:
+                        bc.shop_id = int(entity_value)
+                    except (ValueError, TypeError):
+                        logger.warning(f"Could not convert shop_id '{entity_value}' to int.")
+                        bc.shop_id = None
+                
+                if bc.shop_name:
+                    logger.info(f"Shop name '{bc.shop_name}' is already present.")
+                elif state.recent_tool_results.last_shop_search:
+                    logger.info(f"Attempting to find shop name for shop_id={bc.shop_id} in last_shop_search.")
+                    shops = state.recent_tool_results.last_shop_search
+                    if isinstance(shops, dict):
+                        shops = shops.get("data", [])
+                    
+                    for shop_item in shops:
+                        shop_id_val = _get_field_value(shop_item, 'id')
+                        if shop_id_val is not None and int(shop_id_val) == bc.shop_id:
+                            bc.shop_name = _get_field_value(shop_item, 'name')
+                            logger.info(f"Resolved shop_id={bc.shop_id} to shop_name='{bc.shop_name}' from recent shop search.")
+                            break
+                
+                if not bc.shop_name:
+                     logger.warning(f"Could not resolve shop name for shop_id={bc.shop_id}. Name remains missing.")
+
+                if state.pending_slot_to_fill in ["shop_id"]:
+                    state.pending_slot_to_fill = None
+            elif entity.type == EntityType.SHOP_NAME:
+                bc.shop_name = entity.value
+                if state.recent_tool_results.last_shop_search:
+                    shops = state.recent_tool_results.last_shop_search
+                    if isinstance(shops, dict):
+                        shops = shops.get("data", [])
+                    
+                    for shop_item in shops:
+                        shop_id_val = _get_field_value(shop_item, 'shopId')
+                        shop_name_val = _get_field_value(shop_item, 'shopName')
+
+                        if shop_name_val and entity.value.lower() in shop_name_val.lower():
+                            if shop_id_val is not None:
+                                bc.shop_id = int(shop_id_val)
+                            bc.shop_name = shop_name_val
+                            break
+
+            elif entity.type == EntityType.COURSE:
+                course_value = entity.value
+                
+                bc.course_id = int(_get_field_value(course_value, "courseId")) if _get_field_value(course_value, "courseId") is not None else bc.course_id
+                bc.course_name = _get_field_value(course_value, "courseName") or bc.course_name
+                durations = _get_field_value(course_value, "durations")
+
+                if bc.duration is None and durations:
+                    nlu_duration_entity = next((e for e in entities if e.type == EntityType.DURATION), None)
+                    if nlu_duration_entity and not package_selected:
+                        bc.duration = nlu_duration_entity.value
+                    else:
+                        first_duration = durations[0]
+                        bc.duration = _get_field_value(first_duration, "duration")
+                logger.info(f"Setting course for course entity: ID={bc.course_id}, Name={bc.course_name}, Duration={bc.duration}")
+
+
+            elif entity.type == EntityType.COURSE_ID:
+                # This is a simplified check. A more robust implementation might be needed.
+                if isinstance(entity.value, dict) and "courseType" in entity.value:
+                    if entity.value["courseType"] == "main":
+                        bc.course_id = int(entity.value["courseId"])
+                    else:
+                        if bc.addon_ids is None:
+                            bc.addon_ids = []
+                        bc.addon_ids.append(int(entity.value["courseId"]))
+                elif isinstance(entity.value, (int, str)):
+                    # Fallback for when courseType is not specified
+                    if bc.course_id is None:
+                        bc.course_id = int(entity.value)
+                    else:
+                        if bc.addon_ids is None:
+                            bc.addon_ids = []
+                        bc.addon_ids.append(int(entity.value))
+                
+                if bc.course_name is None and state.recent_tool_results.last_course_search and state.recent_tool_results.last_course_search.get("data"):
+                    logger.info(f"Found last_course_search results: {state.recent_tool_results.last_course_search}")
+                    courses = state.recent_tool_results.last_course_search["data"]
+                    for course_item in courses:
+                        course_id_val = _get_field_value(course_item, "id")
+                        if course_id_val is not None and int(course_id_val) == bc.course_id:
+                            bc.course_name = _get_field_value(course_item, "name")
+                            logger.info(f"Found and set course_name: {bc.course_name}")
+                            break
+                else:
+                    logger.warning("last_course_search results not found.")
+            
+            elif entity.type == EntityType.COURSE_NAME:
+                bc.course_name = entity.value
+                if state.recent_tool_results.last_course_search and state.recent_tool_results.last_course_search.get("data"):
+                    courses = state.recent_tool_results.last_course_search["data"]
+                    for course_item in courses:
+                        course_id_val = _get_field_value(course_item, "courseId")
+                        course_name_val = _get_field_value(course_item, "courseName")
+                        course_durations = _get_field_value(course_item, "durations", [])
+
+                        if course_name_val and entity.value.lower() in course_name_val.lower():
+                            if course_id_val is not None:
+                                bc.course_id = int(course_id_val)
+                            bc.course_name = course_name_val
+                            if bc.duration is None and course_durations:
+                                bc.duration = _get_field_value(course_durations[0], "duration")
+                            break
+            elif entity.type == EntityType.THERAPIST_ID:
+                therapist_value = entity.value
+                if isinstance(therapist_value, dict):
+                    bc.therapist_id = _get_field_value(
+                        therapist_value, "therapistId", bc.therapist_id
+                    )
+                    bc.therapist_name = _get_field_value(
+                        therapist_value, "name", bc.therapist_name
+                    )
+                else:
+                    try:
+                        bc.therapist_id = int(therapist_value)
+                    except (ValueError, TypeError):
+                        logger.warning(
+                            f"Could not convert therapist_id '{therapist_value}' to int."
+                        )
+                        bc.therapist_id = None
+
+                if (
+                    bc.therapist_name is None
+                    and state.recent_tool_results.last_therapist_search
+                ):
+                    therapists = state.recent_tool_results.last_therapist_search.get(
+                        "data", []
+                    )
+                    for t in therapists:
+                        therapist_id_val = _get_field_value(t, "therapistId")
+                        if (
+                            therapist_id_val is not None
+                            and int(therapist_id_val) == bc.therapist_id
+                        ):
+                            bc.therapist_name = _get_field_value(t, "name")
+                            break
+                if state.phase == ConversationPhase.SELECTING_THERAPIST:
+                    state.phase = ConversationPhase.CONFIRMING_BOOKING
+                    state.pending_slot_to_fill = "phone_number"
+                if state.pending_slot_to_fill == "therapist_id":
+                    state.pending_slot_to_fill = None
+                    
+            elif entity.type == EntityType.THERAPIST_NAME:
+                bc.therapist_name = entity.value
+                if state.recent_tool_results.last_therapist_search:
+                    therapists = state.recent_tool_results.last_therapist_search.get(
+                        "data", []
+                    )
+                    for t in therapists:
+                        therapist_id_val = _get_field_value(t, "therapistId")
+                        therapist_name_val = _get_field_value(t, "name")
+
+                        if (
+                            therapist_name_val
+                            and entity.value.lower() in therapist_name_val.lower()
+                        ):
+                            if therapist_id_val is not None:
+                                bc.therapist_id = int(therapist_id_val)
+                            bc.therapist_name = therapist_name_val
+                            break
+                if state.phase == ConversationPhase.SELECTING_THERAPIST:
+                    state.phase = ConversationPhase.CONFIRMING_BOOKING
+                    state.pending_slot_to_fill = "phone_number"
+                if state.pending_slot_to_fill == "therapist_name":
+                    state.pending_slot_to_fill = None
+
+            elif entity.type == EntityType.DATE:
+                bc.date = entity.value
+                if state.pending_slot_to_fill == "date":
+                    state.pending_slot_to_fill = None
+
+            elif entity.type == EntityType.DURATION:
+                if not package_selected:
+                    bc.duration = entity.value
+                    if state.pending_slot_to_fill == "duration":
+                        state.pending_slot_to_fill = None
+                else:
+                    logger.info("Ignoring NLU duration because a package was selected.")
+
+            elif entity.type == EntityType.NUMBER_OF_PEOPLE:
+                bc.number_of_people = entity.value
+                if state.pending_slot_to_fill == "number_of_people":
+                    state.pending_slot_to_fill = None
+
+            elif entity.type == EntityType.TIME:
+                bc.start_time = entity.value
+                if state.pending_slot_to_fill == "start_time":
+                    state.pending_slot_to_fill = None
+
+            elif entity.type == EntityType.PHONE_NUMBER:
+                logger.critical(
+                    f"BUGTRACE: Assigning phone_number. "
+                    f"entity.type={entity.type}, "
+                    f"entity.value='{entity.value}', "
+                    f"entity.raw_text='{entity.raw_text}', "
+                    f"current.phone_number='{bc.phone_number}', "
+                    f"current.date='{bc.date}'"
+                )
+                bc.phone_number = entity.value
+                if state.pending_slot_to_fill == "phone_number":
+                    state.pending_slot_to_fill = None
+
+            elif entity.type == EntityType.BOOKING_CODE:
+                bc.booking_code = entity.value
+                if state.pending_slot_to_fill == "booking_code":
+                    state.pending_slot_to_fill = None
+                    updated_fields = True
+                logger.debug(f"Booking context updated by entity {entity.type}. New context: {bc}")
+        
+        logger.info(f"Booking context after applying entities: {bc}")
+        
+        if bc.duration is not None:
+            try:
+                bc.duration = int(bc.duration)
+            except (ValueError, TypeError):
+                logger.warning(f"Could not convert duration '{bc.duration}' to int.")
+                bc.duration = None
+                updated_fields = False
+        if bc.number_of_people is not None:
+            try:
+                bc.number_of_people = int(bc.number_of_people)
+            except (ValueError, TypeError):
+                logger.warning(f"Could not convert number_of_people '{bc.number_of_people}' to int.")
+                bc.number_of_people = None
+                updated_fields = False
+                
+        return updated_fields
+
+    def update_booking_context(self, state: ConversationState, updates: dict[str, Any]) -> bool:
+        """Update booking context and return True if any value was changed."""
+        logger.info(f"Updating booking context with: {updates}")
+        updated = False
+        for key, value in updates.items():
+            if hasattr(state.booking_context, key):
+                if getattr(state.booking_context, key) != value:
+                    setattr(state.booking_context, key, value)
+                    updated = True
+        return updated
+
+
 

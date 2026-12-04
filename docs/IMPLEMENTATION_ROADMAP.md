@@ -97,6 +97,8 @@ Voice booking, payments, notifications, loyalty features, and Socket.IO UI updat
 
 **Implementation:** Public courses now expose only active options accepted by booking creation at open shops, with an explicit `main`/`addon` filter. `/shops` shows the catalog and links to the selected shop's slot schedule. The dashboard offers catalog-backed durations; BookingForm selects main courses and add-ons, computes per-guest and group totals, and submits each selected option and per-guest course row. The chatbot retrieves the Flask catalog, separates main courses from add-ons, and carries selected options through confirmation. See [Task 7 record](progress/task-07.md). No database migration was needed. Service descriptions are absent from the source catalog and were not invented.
 
+**2026-12-04 follow-up:** The chatbot now treats primary and optional add-on choices as one service step. It waits for explicit service confirmation, revalidates selected options against Flask, then advances to date selection. The picker uses one authored catalog description per expanded service card. The final booking confirmation remains a separate step. See [chatbot task tracker](chatbot/SPA_INFORMATION_ASSISTANT_TASKS.md).
+
 ### 8. Complete customer slot choices and recovery — completed
 
 **Depends on:** Tasks 2 and 7, so displayed choices match create-time capacity and selected course duration.

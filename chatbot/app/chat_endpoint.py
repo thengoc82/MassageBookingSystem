@@ -14,7 +14,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from chatbot.app.chat_choices import (
     BranchChoice, ChatChoiceOption, ChatChoiceRequest, ConfirmationChoice,
-    AddonChoice, DateChoice, GuestsChoice, ServiceChoice, StaffChoice, TimeChoice, choices_for_state,
+    AddonChoice, DateChoice, GuestsChoice, ServiceChoice, ServiceConfirmationChoice,
+    StaffChoice, TimeChoice, choices_for_state,
 )
 
 from chatbot.app.config import Settings
@@ -637,7 +638,8 @@ class ChatEndpoint:
         choices = choices_for_state(state)
         info = state.information_context
         ctx = state.booking_context
-        if (info.pending_slot != "shop" and state.phase == ConversationPhase.COLLECTING_INFO and ctx.shop_id and ctx.course_id
+        if (info.pending_slot != "shop" and state.phase == ConversationPhase.COLLECTING_INFO
+                and not state.is_selecting_services() and ctx.shop_id and ctx.course_id
                 and ctx.date and ctx.duration and ctx.number_of_people
                 and not ctx.start_time and not ctx.time_preference):
             try:
@@ -674,6 +676,8 @@ class ChatEndpoint:
         ) for option in offered):
             raise ValueError("That choice is no longer offered for this step. Please choose a current option.")
         assert self._tool_registry is not None
+        if isinstance(choice, ServiceConfirmationChoice):
+            return "confirm services", "Confirm services"
         if isinstance(choice, BranchChoice):
             fresh = await self._tool_registry.get("searchShops").execute(SearchShopsRequest())
             shop = next((item for item in fresh.data if item.shopId == choice.branchId
@@ -931,7 +935,13 @@ class ChatEndpoint:
                 response_data = response.data
                 response_success = response.success
                 metrics.incr("go_back_total")
-            elif isinstance(request.choice, ServiceChoice) and state.phase != ConversationPhase.SEARCHING_COURSES:
+            elif isinstance(request.choice, ServiceConfirmationChoice):
+                response = await self._confirm_service_selection(state, conversation)
+                state, response_message, response_data, response_success = (
+                    response.state, response.message, response.data, response.success)
+            elif isinstance(request.choice, ServiceChoice) and (
+                state.phase != ConversationPhase.SEARCHING_COURSES or state.booking_context.course_id is not None
+            ):
                 response = await self._select_primary_from_choice(request.choice, state, conversation)
                 state, response_message, response_data, response_success = (
                     response.state, response.message, response.data, response.success)
@@ -1068,6 +1078,8 @@ class ChatEndpoint:
                                 response = await self._handle_booking_confirmation_reply(
                                     message, state, conversation, session
                                 )
+                if response is None:
+                    response = await self._handle_service_confirmation_reply(message, state, conversation)
                 if response is None:
                     response = await self._handle_therapist_reply(message, state, conversation)
                 if response is None:
@@ -1371,17 +1383,17 @@ class ChatEndpoint:
             msg = "Flask has not returned a conclusive result yet. Please ask me to check again."
             conversation.add_message("assistant", msg)
             return IntentResponse(False, msg, state, conversation)
-        expected_status = ("Cancelled" if pending.tool_name == "cancelBooking" else "Booked")
+        expected_statuses = {"Cancelled", "CANCELLED"} if pending.tool_name == "cancelBooking" else {"Booked", "CONFIRMED"}
         if (not result.success or not result.bookingId
                 or (pending.tool_name in {"modifyBooking", "cancelBooking"}
-                    and result.status != expected_status)):
+                    and result.status not in expected_statuses)):
             state.phase = ConversationPhase.BOOKING_UNCERTAIN
             msg = "I couldn't verify the write result yet. Please ask me to check again."
             conversation.add_message("assistant", msg)
             return IntentResponse(False, msg, state, conversation)
         state.pending_action = None
         if pending.tool_name == "createBooking":
-            if not result.bookingCode or (result.status and result.status != "Booked"):
+            if not result.bookingCode or (result.status and result.status not in {"Booked", "PENDING_PAYMENT", "CONFIRMED"}):
                 state.pending_action = pending
                 state.phase = ConversationPhase.BOOKING_UNCERTAIN
                 msg = "Flask returned an incomplete booking result. Please ask me to check again."
@@ -1389,7 +1401,14 @@ class ChatEndpoint:
                 return IntentResponse(False, msg, state, conversation)
             state.set_write_status("committed")
             state.finish_booking(result.bookingCode, result.bookingId)
-            msg = f"Flask confirmed your booking. Code: {result.bookingCode}. Status: {result.status or 'Booked'}. Booking ID: {result.bookingId}."
+            if result.status == "PENDING_PAYMENT":
+                msg = (
+                    f"Your appointment slot is temporarily reserved. Code: {result.bookingCode}. "
+                    f"Status: PENDING_PAYMENT. Booking ID: {result.bookingId}. "
+                    f"Please complete the simulated QR payment on the invoice page within 10 minutes."
+                )
+            else:
+                msg = f"Flask confirmed your booking. Code: {result.bookingCode}. Status: {result.status or 'Booked'}. Booking ID: {result.bookingId}."
         else:
             state.phase = ConversationPhase.ACTION_COMPLETE
             state.management_action = None
@@ -1567,6 +1586,8 @@ class ChatEndpoint:
             if course is None:
                 state.awaiting_draft_change = "course"
                 state.record_draft_change("course", message, "awaiting_value")
+                ctx.service_selection_confirmed = False
+                ctx.catalog_courses = [item.model_dump(mode="json") for item in result.data or []]
                 if state.pending_action and state.pending_action.tool_name == "createBooking":
                     state.invalidate_availability()
                 state.phase = ConversationPhase.SEARCHING_COURSES
@@ -1890,6 +1911,7 @@ class ChatEndpoint:
         ctx.course_duration_options = sorted({option.duration for option in _valid_course_options(course)})
         ctx.catalog_courses = [item.model_dump(mode="json") for item in catalog]
         ctx.selected_course_options = []
+        ctx.service_selection_confirmed = False
         ctx.primary_price = None
         price_match = re.search(r"\b([\d,]+)\s*(?:vnd|đ)\b", message.casefold())
         if price_match:
@@ -1914,9 +1936,9 @@ class ChatEndpoint:
         ctx.addon_ids = [item["courseId"] for item in retained]
         ctx.primary_price = option.price
         ctx.duration = sum(item["duration"] for item in ctx.selected_course_options)
-        ctx.start_time = ctx.time_preference = None
-        ctx.therapist_id = ctx.therapist_preference_type = ctx.therapist_preference_value = None
         state.invalidate_availability()
+        if state.awaiting_draft_change == "course":
+            state.awaiting_draft_change = None
         state.phase = ConversationPhase.COLLECTING_INFO
         return await self._advance_booking_details(state, conversation)
 
@@ -1928,7 +1950,7 @@ class ChatEndpoint:
         if not action or not _is_course_change_request(message, state):
             return None
         if state.phase not in {
-            ConversationPhase.COLLECTING_INFO, ConversationPhase.SEARCHING_SLOTS,
+            ConversationPhase.SEARCHING_COURSES, ConversationPhase.COLLECTING_INFO, ConversationPhase.SEARCHING_SLOTS,
             ConversationPhase.SELECTING_THERAPIST, ConversationPhase.COLLECTING_PHONE,
             ConversationPhase.CONFIRMING_ACTION,
         } or not state.booking_context.course_id:
@@ -1995,11 +2017,60 @@ class ChatEndpoint:
 
     async def _after_course_selection_change(self, state: ConversationState, conversation: Conversation) -> IntentResponse:
         ctx = state.booking_context
+        if state.awaiting_draft_change == "course":
+            state.awaiting_draft_change = None
+        ctx.service_selection_confirmed = False
         ctx.duration = sum(item["duration"] for item in ctx.selected_course_options)
-        ctx.start_time = ctx.time_preference = None
-        ctx.therapist_id = ctx.therapist_preference_type = ctx.therapist_preference_value = None
         state.invalidate_availability()
         state.phase = ConversationPhase.COLLECTING_INFO
+        return await self._advance_booking_details(state, conversation)
+
+    async def _handle_service_confirmation_reply(
+        self, message: str, state: ConversationState, conversation: Conversation
+    ) -> IntentResponse | None:
+        ctx = state.booking_context
+        if (state.phase not in {ConversationPhase.SEARCHING_COURSES, ConversationPhase.COLLECTING_INFO}
+                or ctx.service_selection_confirmed is not False
+                or not ctx.course_id or not ctx.selected_course_options):
+            return None
+        if unaccent(message).strip().casefold() not in {
+            "confirm services", "confirm service", "xac nhan dich vu",
+        }:
+            return None
+        return await self._confirm_service_selection(state, conversation)
+
+    async def _confirm_service_selection(
+        self, state: ConversationState, conversation: Conversation
+    ) -> IntentResponse:
+        ctx = state.booking_context
+        if not ctx.course_id or not ctx.selected_course_options:
+            msg = "Choose a primary service before confirming services."
+            conversation.add_message("assistant", msg)
+            return IntentResponse(False, msg, state, conversation)
+        try:
+            fresh = await self._tool_registry.get("searchCourses").execute(SearchCoursesRequest(shopId=ctx.shop_id))
+            if not fresh.success:
+                raise ValueError("Catalog lookup failed")
+            catalog = [item for item in fresh.data if item.courseType in {"main", "addon"}
+                       and (item.status or "").casefold() != "inactive" and _valid_course_options(item)]
+        except (ChatbotError, ValueError):
+            msg = "I couldn't verify the current services. Please try again."
+            conversation.add_message("assistant", msg)
+            return IntentResponse(False, msg, state, conversation)
+        ctx.catalog_courses = [item.model_dump(mode="json") for item in catalog]
+        valid = all(any(course.courseId == item.get("courseId")
+                            and course.courseType == item.get("courseType")
+                            and any(option.duration == item.get("duration") and option.price == item.get("price")
+                                    for option in _valid_course_options(course)) for course in catalog)
+                    for item in ctx.selected_course_options)
+        if not valid:
+            msg = "A selected service changed. Please choose its current duration and price."
+            conversation.add_message("assistant", msg)
+            return IntentResponse(False, msg, state, conversation)
+        ctx.service_selection_confirmed = True
+        state.awaiting_draft_change = None
+        state.phase = ConversationPhase.COLLECTING_INFO
+        state.last_tool_result = fresh.model_dump(mode="json")
         return await self._advance_booking_details(state, conversation)
 
     async def _handle_course_reply(
@@ -2986,7 +3057,7 @@ class ChatEndpoint:
             msg = "The booking was not completed. Please review the details before trying again."
             conversation.add_message("assistant", msg)
             return IntentResponse(False, msg, state, conversation)
-        if not booking.get("bookingCode") or (booking.get("status") and booking["status"] != "Booked"):
+        if not booking.get("bookingCode") or (booking.get("status") and booking["status"] not in {"Booked", "PENDING_PAYMENT", "CONFIRMED"}):
             state.pending_action = pending_before
             state.phase = ConversationPhase.BOOKING_UNCERTAIN
             msg = "I couldn't verify the booking result. Please check your booking by phone before trying again."
@@ -3012,6 +3083,25 @@ class ChatEndpoint:
         assigned = f" Assigned staff member{'s' if len(names) > 1 else ''}: {', '.join(names)}." if names else ""
         booking_id = f" Booking ID: {booking['bookingId']}." if booking.get("bookingId") else ""
         status_text = f" Status: {booking['status']}." if booking.get("status") else ""
+        if booking.get("status") == "PENDING_PAYMENT":
+            msg = (
+                f"Your appointment slot is temporarily reserved. Code: {booking['bookingCode']}."
+                f"{status_text}{booking_id}{assigned} "
+                "Please complete the simulated QR payment on the invoice page within 10 minutes."
+            )
+            payment_data = {
+                "bookingId": booking.get("bookingId"),
+                "bookingCode": booking.get("bookingCode"),
+                "status": booking.get("status"),
+                "totalAmount": booking.get("totalAmount"),
+                "currency": booking.get("currency"),
+                "hold": booking.get("hold"),
+                "payment": booking.get("payment"),
+                "paymentToken": booking.get("paymentToken"),
+                "invoiceUrl": booking.get("invoiceUrl") or f"/bookings/{booking.get('bookingId')}/pay",
+            }
+            conversation.add_message("assistant", msg)
+            return IntentResponse(True, msg, state, conversation, data=payment_data)
         msg = f"Flask confirmed your booking. Code: {booking['bookingCode']}.{status_text}{booking_id}{assigned}"
         conversation.add_message("assistant", msg)
         return IntentResponse(True, msg, state, conversation)
@@ -3041,7 +3131,9 @@ class ChatEndpoint:
                     'courseType': 'main', 'duration': choices[0].duration, 'price': choices[0].price,
                 }]
                 ctx.primary_price = choices[0].price
-        if ctx.duration is None:
+        if ctx.selected_course_options and ctx.service_selection_confirmed is False:
+            msg = "Review your services and total duration, add any extras if you like, then confirm services to continue."
+        elif ctx.duration is None:
             choices = ", ".join(str(value) for value in options)
             msg = (
                 ("That duration isn't available. " if invalid_duration else "")
@@ -3065,7 +3157,7 @@ class ChatEndpoint:
             msg = "What phone number should we use for the booking?"
         else:
             return await self._run_search_slots(state, conversation, get_metrics())
-        if ctx.course_id and ctx.catalog_courses and not any(
+        if state.is_selecting_services() and ctx.course_id and ctx.catalog_courses and not any(
             choice.type == "addon" for choice in choices_for_state(state)
         ):
             addons = [CourseInfo.model_validate(item) for item in ctx.catalog_courses
@@ -3643,9 +3735,9 @@ class ChatEndpoint:
                 conversation.add_message("assistant", msg)
                 return IntentResponse(False, msg, state, conversation)
             state.management_action = None
-            expected_status = "Cancelled" if action == "cancel" else "Booked"
+            expected_statuses = {"Cancelled", "CANCELLED"} if action == "cancel" else {"Booked", "CONFIRMED"}
             if (not result.get("success") or not result.get("bookingId")
-                    or result.get("status") != expected_status):
+                    or result.get("status") not in expected_statuses):
                 state.pending_action = pending_before
                 state.phase = ConversationPhase.BOOKING_UNCERTAIN
                 msg = "I couldn't verify the booking change. Please check its status before trying again."
@@ -3833,8 +3925,9 @@ class ChatEndpoint:
                 conversation.add_message("assistant", msg)
                 return IntentResponse(True, msg, state, conversation)
             booking = bookings[0]
-            if booking.status != "Booked":
-                msg = f"Booking {booking.bookingCode} is {booking.status}; only bookings with Booked status can be changed or cancelled."
+            allowed_statuses = {"Booked", "CONFIRMED", "PENDING_PAYMENT"} if state.management_action == "cancel" else {"Booked", "CONFIRMED"}
+            if booking.status not in allowed_statuses:
+                msg = f"Booking {booking.bookingCode} is {booking.status}; only confirmed bookings can be changed or cancelled."
                 conversation.add_message("assistant", msg)
                 return IntentResponse(False, msg, state, conversation)
             state.management_booking_id = booking.bookingId

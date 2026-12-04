@@ -95,6 +95,67 @@ export interface BookingService {
   courseId: number;
 }
 
+export type BookingStatus =
+  | 'PENDING_PAYMENT'
+  | 'CONFIRMED'
+  | 'CHECKED_IN'
+  | 'IN_SERVICE'
+  | 'COMPLETED'
+  | 'CANCELLED'
+  | 'NO_SHOW'
+  | 'EXPIRED'
+  | 'Booked'
+  | 'CheckedIn'
+  | 'CheckedOut'
+  | 'Cancelled';
+
+export type HoldStatus = 'ACTIVE' | 'CONVERTED' | 'RELEASED' | 'EXPIRED';
+export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'EXPIRED' | 'REFUND_PENDING' | 'REFUNDED';
+
+export interface AppointmentHold {
+  holdId: number;
+  holdUid: string;
+  bookingId: number;
+  shopId: number;
+  bookingDate: string;
+  startAt: string;
+  endAt: string;
+  numberOfPeople: number;
+  status: HoldStatus;
+  createdAt: string;
+  expiresAt: string;
+  convertedAt?: string | null;
+  releasedAt?: string | null;
+}
+
+export interface PaymentAttempt {
+  paymentId: number;
+  bookingId: number;
+  holdId?: number | null;
+  transactionRef: string;
+  amount: number;
+  currency: string;
+  status: PaymentStatus;
+  attemptNumber: number;
+  qrPayload: string;
+  failureReason?: string | null;
+  simulated: boolean;
+  disclaimer: string;
+  createdAt: string;
+  processedAt?: string | null;
+  expiresAt: string;
+}
+
+export interface ItemizedCourse {
+  courseId: number;
+  courseName: string;
+  courseType: 'main' | 'addon';
+  duration: number;
+  unitPrice: number;
+  guests: number;
+  subtotal: number;
+}
+
 export interface Booking {
   bookingId: number;
   bookingCode: string;
@@ -105,13 +166,29 @@ export interface Booking {
   startTime: string;
   endTime: string;
   numberOfPeople: number;
-  status: 'Booked' | 'CheckedIn' | 'CheckedOut' | 'Cancelled';
+  status: BookingStatus;
+  totalAmount?: number | null;
+  currency?: string;
+  paymentStatus?: PaymentStatus | null;
+  itemizedCourses?: ItemizedCourse[];
+  hold?: AppointmentHold | null;
+  payment?: PaymentAttempt | null;
   therapistId?: number;
   therapistName?: string;
   therapistAssignments?: TherapistAssignment[];
   services?: BookingServiceDetail[];
   addOns?: BookingServiceDetail[];
   preferences?: Record<string, unknown>;
+}
+
+export interface PaymentInvoice {
+  booking: Booking;
+  hold: AppointmentHold | null;
+  payment: PaymentAttempt | null;
+  paymentHistory: PaymentAttempt[];
+  simulated: boolean;
+  disclaimer: string;
+  idempotentReplay?: boolean;
 }
 
 export interface TherapistAssignment {

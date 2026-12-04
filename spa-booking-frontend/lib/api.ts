@@ -70,6 +70,32 @@ export async function login(data: any) {
   return result;
 }
 
+const PAYMENT_TOKEN_PREFIX = 'payment-token-';
+
+export function savePaymentToken(bookingId: number, token: string): void {
+  if (typeof window === 'undefined' || !token) return;
+  try {
+    sessionStorage.setItem(`${PAYMENT_TOKEN_PREFIX}${bookingId}`, token);
+  } catch { /* Ignore storage restrictions. */ }
+}
+
+export function getPaymentToken(bookingId: number): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return sessionStorage.getItem(`${PAYMENT_TOKEN_PREFIX}${bookingId}`);
+  } catch {
+    return null;
+  }
+}
+
+function paymentHeaders(bookingId: number): Record<string, string> {
+  const paymentToken = getPaymentToken(bookingId);
+  if (paymentToken) {
+    return { 'X-Payment-Token': paymentToken };
+  }
+  return bookingHeaders();
+}
+
 export const api = {
   shops: {
     getAll: () => fetch(`${API_BASE_URL}/shops`).then(handleResponse),
@@ -133,6 +159,23 @@ export const api = {
       method: 'PATCH', headers: customerBookingHeaders()
     }).then(handleResponse),
 
+    getPayment: (id: number) => fetch(`${API_BASE_URL}/bookings/${id}/payment`, {
+      headers: paymentHeaders(id),
+    }).then(handleResponse),
+
+    createPaymentAttempt: (id: number, idempotencyKey?: string) => fetch(`${API_BASE_URL}/bookings/${id}/payment/attempts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...paymentHeaders(id) },
+      body: JSON.stringify(idempotencyKey ? { idempotencyKey } : {}),
+    }).then(handleResponse),
+
+    simulatePayment: (id: number, data: { outcome: 'success' | 'failure'; amount?: number; transactionRef?: string; idempotencyKey?: string; failureReason?: string }) =>
+      fetch(`${API_BASE_URL}/bookings/${id}/payment/simulate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...paymentHeaders(id) },
+        body: JSON.stringify(data),
+      }).then(handleResponse),
+
     checkEligibility: (phoneNumber: string) => fetch(`${API_BASE_URL}/booking-eligibility-checks`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -159,7 +202,10 @@ export const api = {
     },
     cancelBooking: (id: number) => authFetch(`${API_BASE_URL}/admin/bookings/${id}/cancel`, { method: 'PATCH' }),
     checkinBooking: (id: number) => authFetch(`${API_BASE_URL}/admin/bookings/${id}/checkin`, { method: 'PATCH' }),
+    startServiceBooking: (id: number) => authFetch(`${API_BASE_URL}/admin/bookings/${id}/start-service`, { method: 'PATCH' }),
     checkoutBooking: (id: number) => authFetch(`${API_BASE_URL}/admin/bookings/${id}/checkout`, { method: 'PATCH' }),
+    noShowBooking: (id: number) => authFetch(`${API_BASE_URL}/admin/bookings/${id}/no-show`, { method: 'PATCH' }),
+    getPaymentAnalytics: (shopId?: number) => authFetch(`${API_BASE_URL}/admin/payments/analytics${shopId ? `?shopId=${shopId}` : ''}`),
 
     getShops: (params?: any) => {
       const queryString = params ? new URLSearchParams(params).toString() : '';

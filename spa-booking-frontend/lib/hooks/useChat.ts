@@ -3,6 +3,18 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { useLocale } from "@/contexts/LocaleContext";
+import { api, savePaymentToken } from "@/lib/api";
+
+export interface PendingChatPayment {
+  bookingId: number;
+  bookingCode: string;
+  status: string;
+  totalAmount?: number;
+  currency?: string;
+  invoiceUrl: string;
+  paymentStatus?: string;
+  expiresAt?: string;
+}
 
 // Core data types
 export type Citation = {
@@ -32,6 +44,7 @@ export type ChatChoice =
   | { type: "branch"; branchId: number }
   | { type: "service"; courseId: number; duration: number; price?: number }
   | { type: "addon"; courseId: number; duration: number; price: number; action: "add" | "remove" }
+  | { type: "service_confirmation" }
   | { type: "date"; date: string }
   | { type: "time"; date: string; startTime: string }
   | { type: "guests"; numberOfPeople: number }
@@ -64,7 +77,7 @@ export type BookingProgress = {
   stage: string | null;
   details: Partial<Record<
     "shop" | "service" | "add_ons" | "date" | "duration" | "people" | "time" |
-    "time_preference" | "therapist" | "phone" | "booking_code" | "status" | "total_price", string | number
+    "time_preference" | "therapist" | "phone" | "booking_code" | "status" | "total_price" | "price_per_guest", string | number
   >>;
   missing: string[];
   requires_confirmation: boolean;
@@ -116,6 +129,7 @@ export const useChat = (userId: string | null) => {
   const [pendingConfirmation, setPendingConfirmation] = useState(false);
   const [bookingProgress, setBookingProgress] = useState<BookingProgress | null>(null);
   const [suggestions, setSuggestions] = useState<SlotSuggestion[]>([]);
+  const [pendingPayment, setPendingPayment] = useState<PendingChatPayment | null>(null);
 
   useEffect(() => {
     if (previousUserId.current === userId) return;
@@ -208,6 +222,24 @@ export const useChat = (userId: string | null) => {
             ? data.booking_progress : null
         );
         setPendingConfirmation(data.booking_progress?.requires_confirmation ?? false);
+        const rawData = data.data as Record<string, unknown> | undefined;
+        if (rawData && typeof rawData.bookingId === "number" && rawData.status === "PENDING_PAYMENT") {
+          if (typeof rawData.paymentToken === "string") {
+            savePaymentToken(rawData.bookingId, rawData.paymentToken);
+          }
+          const hold = rawData.hold as { expiresAt?: string } | undefined;
+          const payment = rawData.payment as { status?: string; expiresAt?: string } | undefined;
+          setPendingPayment({
+            bookingId: rawData.bookingId,
+            bookingCode: String(rawData.bookingCode || ""),
+            status: String(rawData.status),
+            totalAmount: typeof rawData.totalAmount === "number" ? rawData.totalAmount : undefined,
+            currency: typeof rawData.currency === "string" ? rawData.currency : "VND",
+            invoiceUrl: typeof rawData.invoiceUrl === "string" ? rawData.invoiceUrl : `/bookings/${rawData.bookingId}/pay`,
+            paymentStatus: payment?.status,
+            expiresAt: hold?.expiresAt || payment?.expiresAt,
+          });
+        }
       } catch (err: unknown) {
         setChoices([]);
         const errorMessage =
@@ -247,6 +279,7 @@ export const useChat = (userId: string | null) => {
     const choice: ChatChoice = type === "branch" ? { type, branchId: option.branchId } :
       type === "service" ? { type, courseId: option.courseId, duration: option.duration, price: option.price } :
       type === "addon" ? { type, courseId: option.courseId, duration: option.duration, price: option.price, action: option.action } :
+      type === "service_confirmation" ? { type } :
       type === "date" ? { type, date: option.date } :
       type === "time" ? { type, date: option.date, startTime: option.startTime } :
       type === "guests" ? { type, numberOfPeople: option.numberOfPeople } :
@@ -278,6 +311,28 @@ export const useChat = (userId: string | null) => {
     [sendMessage]
   );
 
+  const syncPaymentStatus = useCallback(async () => {
+    if (!pendingPayment) return;
+    try {
+      const res = await api.bookings.getPayment(pendingPayment.bookingId);
+      const invoice = res.data || res;
+      const nextStatus = invoice.booking?.status || pendingPayment.status;
+      const nextPayStatus = invoice.payment?.status || pendingPayment.paymentStatus;
+      setPendingPayment((current) => current ? { ...current, status: nextStatus, paymentStatus: nextPayStatus } : null);
+      if (nextStatus === "CONFIRMED" || nextPayStatus === "PAID") {
+        addMessage({
+          role: "assistant",
+          content: t("Simulated payment confirmed for booking {code}. Status: CONFIRMED.", { code: pendingPayment.bookingCode }),
+        });
+      } else if (nextStatus === "EXPIRED" || nextPayStatus === "EXPIRED") {
+        addMessage({
+          role: "assistant",
+          content: t("The reservation hold for {code} expired. Please choose another available time.", { code: pendingPayment.bookingCode }),
+        });
+      }
+    } catch { /* Keep current state if refresh fails. */ }
+  }, [addMessage, pendingPayment, t]);
+
   return {
     messages,
     input,
@@ -293,5 +348,7 @@ export const useChat = (userId: string | null) => {
     sendChoice,
     confirm,
     cancel,
+    pendingPayment,
+    syncPaymentStatus,
   };
 };

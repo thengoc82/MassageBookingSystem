@@ -306,9 +306,15 @@ class CreateBookingResponse(BaseModel):
     bookingId: int | None = None
     bookingCode: str | None = None
     status: str | None = None
+    totalAmount: int | None = None
+    currency: str | None = None
     therapistId: int | None = None
     therapistName: str | None = None
     therapistAssignments: list[dict] = Field(default_factory=list)
+    hold: dict | None = None
+    payment: dict | None = None
+    paymentToken: str | None = None
+    invoiceUrl: str | None = None
     message: str | None = None
 
 

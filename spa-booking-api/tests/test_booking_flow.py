@@ -25,7 +25,11 @@ def test_create_booking_directly_returns_201(client, sample_shop, sample_courses
     assert resp.status_code == 201
     data = resp.get_json()
     assert data['data']['bookingCode'].startswith('BK')
-    assert data['data']['status'] == 'Booked'
+    assert data['data']['status'] == 'PENDING_PAYMENT'
+    assert data['data']['totalAmount'] == course.price
+    assert data['data']['hold']['status'] == 'ACTIVE'
+    assert data['data']['payment']['status'] == 'PENDING'
+    assert data['data']['paymentToken']
 
 
 def test_create_booking_rejects_missing_phone(client, sample_shop, sample_courses):

@@ -13,6 +13,7 @@ from app.models import Booking, Course
 from app.services import booking_access
 from chatbot.app.chat_endpoint import ChatEndpoint, ChatRequest
 from chatbot.app.config import Settings
+from chatbot.conversation.draft_changes import bare_change_field, correction_field
 from chatbot.conversation.state import ConversationPhase, ConversationState
 from chatbot.gateway.client import HTTPClient
 from chatbot.session.store import RedisSessionStore, SessionData
@@ -80,7 +81,18 @@ def make_chat(app, session_store=None):
 
 
 async def send(chat, message, session="chat-contract"):
-    return await chat.process_message(ChatRequest(message=message, session_id=session))
+    response = await chat.process_message(ChatRequest(message=message, session_id=session))
+    saved = await chat._session_store.get_session(session)
+    state = ConversationState.model_validate(saved.conversation_state)
+    if (state.awaiting_draft_change != "course"
+            and not (bare_change_field(message) or correction_field(message))
+            and response.booking_progress
+            and response.booking_progress["stage"] == "service" and any(
+        choice.type == "service_confirmation" for choice in response.choices
+    )):
+        return await chat.process_message(ChatRequest(
+            choice={"type": "service_confirmation"}, session_id=session))
+    return response
 
 
 @pytest.mark.asyncio
@@ -135,9 +147,10 @@ async def test_exact_shinjuku_booking_recovers_from_error_and_creates_once(
     assert (datetime.combine(booking.booking_date, booking.end_time)
             - datetime.combine(booking.booking_date, booking.start_time)).total_seconds() == 3600
     assert booking.number_of_people == 1
-    assert booking.status == "Booked"
+    assert booking.status == "PENDING_PAYMENT"
     assert booked.booking_progress["active"] is False
     assert booking.booking_code in booked.message
+    assert booked.data["invoiceUrl"] == f"/bookings/{booking.id}/pay"
     repeated = await send(chat, "yes", session_id)
     assert repeated.phase == ConversationPhase.BOOKING_COMPLETE
     assert Booking.query.count() == 1
@@ -251,7 +264,7 @@ async def test_vietnamese_confirmation_and_staff_preference_reach_flask(
     booked = await send(chat, "vâng")
 
     assert booked.phase == ConversationPhase.BOOKING_COMPLETE
-    assert "Đã xác nhận" in booked.message
+    assert "giữ chỗ tạm thời" in booked.message
     posts = [call for call in calls if call[:2] == ("POST", "/api/bookings")]
     assert len(posts) == 1 and posts[0][3] == 201
     assert posts[0][2]["therapistPreferenceType"] == "gender"
@@ -285,6 +298,10 @@ async def test_draft_service_then_staff_changes_create_latest_flask_booking(
     changed = await chat.process_message(ChatRequest(
         session_id="chat-contract", choice={"type": "service", "courseId": sample_courses[1].id,
                                              "duration": 30},
+    ))
+    assert changed.booking_progress["stage"] == "service"
+    changed = await chat.process_message(ChatRequest(
+        session_id="chat-contract", choice={"type": "service_confirmation"},
     ))
     assert changed.phase == ConversationPhase.SEARCHING_SLOTS
     assert any("available-slots" in path for _, path, _, _ in calls)
@@ -327,6 +344,11 @@ async def test_verified_chat_edit_and_cancel_use_flask_ownership(
         "bookingDate": booking_date, "startTime": "10:00", "duration": 60,
         "numberOfPeople": 1, "courseId": sample_courses[0].id,
     }).get_json()["data"]
+    assert app.test_client().post(
+        f"/api/bookings/{created['bookingId']}/payment/simulate",
+        json={"outcome": "success"},
+        headers={"X-Payment-Token": created["paymentToken"]},
+    ).status_code == 200
     code = created["bookingCode"]
 
     challenge = await send(chat, f"Modify my booking {code} 0901234567")
@@ -343,7 +365,7 @@ async def test_verified_chat_edit_and_cancel_use_flask_ownership(
     await send(chat, f"Cancel my booking {code} 0901234567")
     pending_cancel = await send(chat, "yes")
     assert pending_cancel.phase == ConversationPhase.ACTION_COMPLETE
-    assert Booking.query.one().status == "Cancelled"
+    assert Booking.query.one().status == "CANCELLED"
     writes = [(method, path) for method, path, _, _ in calls if method == "PATCH"]
     checks = [call for call in calls if call[:2] == (
         "GET", f"/api/bookings/{created['bookingId']}/available-slots")]
@@ -366,6 +388,7 @@ async def test_group_courses_and_addon_survive_chat_confirmation(
         therapist.qualified_courses.append(addon)
     db.session.commit()
     chat, _, calls = make_chat(app)
+    chat._rate_limiter.check = lambda _session_id: None
     booking_date = (datetime.utcnow().date() + timedelta(days=7)).isoformat()
 
     await send(chat, f"Book a massage for 2 people on {booking_date} at 10am")
@@ -466,5 +489,5 @@ async def test_verified_other_phone_cannot_cancel_booking(
     denied = await send(chat, sent_codes[-1])
 
     assert "couldn't find" in denied.message
-    assert Booking.query.one().status == "Booked"
+    assert Booking.query.one().status == "PENDING_PAYMENT"
     assert not [call for call in calls if call[0] == "PATCH"]

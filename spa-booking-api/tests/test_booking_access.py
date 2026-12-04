@@ -19,7 +19,7 @@ def _headers(token):
     return {'Authorization': f'Bearer {token}'}
 
 
-def _create(client, shop, course, phone='0901234567', guests=1):
+def _create(client, shop, course, phone='0901234567', guests=1, confirm_payment=True):
     response = client.post('/api/bookings', json={
         'phoneNumber': phone, 'shopId': shop.id,
         'bookingDate': (datetime.utcnow().date() + timedelta(days=7)).isoformat(),
@@ -27,7 +27,16 @@ def _create(client, shop, course, phone='0901234567', guests=1):
         'numberOfPeople': guests, 'courseId': course.id,
     })
     assert response.status_code == 201, response.get_json()
-    return response.get_json()['data']['bookingId']
+    data = response.get_json()['data']
+    booking_id = data['bookingId']
+    if confirm_payment:
+        pay = client.post(
+            f'/api/bookings/{booking_id}/payment/simulate',
+            json={'outcome': 'success'},
+            headers={'X-Payment-Token': data['paymentToken']},
+        )
+        assert pay.status_code == 200, pay.get_json()
+    return booking_id
 
 
 class FakeRedis:
@@ -227,7 +236,13 @@ def test_verified_customer_edit_and_cancel_preserve_booking_on_rejection(
         'notes': 'Keep this request',
     })
     assert created.status_code == 201, created.get_json()
-    booking_id = created.get_json()['data']['bookingId']
+    created_data = created.get_json()['data']
+    booking_id = created_data['bookingId']
+    assert client.post(
+        f'/api/bookings/{booking_id}/payment/simulate',
+        json={'outcome': 'success'},
+        headers={'X-Payment-Token': created_data['paymentToken']},
+    ).status_code == 200
     occupied = client.post('/api/bookings', json={
         'phoneNumber': '0901234568', 'shopId': sample_shop.id,
         'bookingDate': booking_date, 'startTime': '11:00', 'duration': 60,
@@ -286,7 +301,7 @@ def test_verified_customer_edit_and_cancel_preserve_booking_on_rejection(
 
     cancelled = client.patch(f'{detail_url}/cancel', headers=customer)
     assert cancelled.status_code == 200
-    assert client.get(detail_url, headers=customer).get_json()['data']['status'] == 'Cancelled'
+    assert client.get(detail_url, headers=customer).get_json()['data']['status'] == 'CANCELLED'
     assert client.patch(detail_url, headers=customer, json={'startTime': '12:00'}).get_json()['error']['code'] == 'INVALID_MODIFY_STATUS'
     repeated = client.patch(f'{detail_url}/cancel', headers=customer)
     assert repeated.status_code == 422

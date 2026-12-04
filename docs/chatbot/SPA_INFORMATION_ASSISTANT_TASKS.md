@@ -104,3 +104,25 @@ Audit, contract, identifiers, validation, and limitations: [interactive booking 
 | Regression coverage | Chat choice, text, payload, Flask create/availability, hook synchronization, component interaction, and responsive browser tests added. | [x] |
 
 Verification: `venv/bin/python -m pytest chatbot/tests -q --disable-warnings -p no:cacheprovider` — 569 passed; `PYTHONPATH=.. ../venv/bin/python -m pytest tests -q --disable-warnings -p no:cacheprovider` in `spa-booking-api` — 142 passed, 9 skipped; `npm test -- --runInBand` in `spa-booking-frontend` — 123 passed; `npx tsc --noEmit` and targeted ESLint — passed; `npx playwright test e2e/service-selection-compact.spec.ts --reporter=line` against the local Next.js server with mocked chat choices — 2 passed at 390px and 1280px. The browser test does not exercise a live Redis-backed chatbot session.
+
+## Unified service confirmation and detail rendering (2026-12-04)
+
+| Task | Result | Status |
+| --- | --- | --- |
+| Service step | The saved booking draft keeps the progress indicator on service while the customer changes the primary or optional add-ons. A typed or text confirmation rechecks Flask catalog options before asking for a date. | [x] |
+| Shared state | Service buttons and text update the same `selected_course_options`; the new confirmation choice is a control over that draft. No browser-side service selection state was added. | [x] |
+| Detail layout | Compact cards render the authored full catalog description in an expanding block, or the catalog short description when no full description exists. The expanded text now flows below the title with natural wrapping and spacing. | [x] |
+| Backend review | Flask already supports zero to many add-ons per guest, identical group selections, summed duration, therapist qualification and availability for all selected course IDs, and catalog-validated options. No Flask contract change was needed. | [x] |
+| Regression checks | Chat choice, stale catalog, Flask booking contract, React, and responsive browser checks cover service confirmation, optional add-ons, pricing, duration, payload, and description layout. | [x] |
+
+Verification: `venv/bin/python -m pytest chatbot/tests -q --disable-warnings -p no:cacheprovider` — **573 passed**; `PYTHONPATH=.. ../venv/bin/python -m pytest tests -q --disable-warnings -p no:cacheprovider` in `spa-booking-api` — **142 passed, 9 skipped**; `npm test -- --runInBand` in `spa-booking-frontend` — **123 passed**; `./node_modules/.bin/tsc --noEmit` and targeted ESLint — **passed**; `PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 ./node_modules/.bin/playwright test e2e/service-selection-compact.spec.ts --reporter=line` — **4 passed** at 390px and 1280px. Browser responses were mocked; the Flask booking contract was tested separately. Nine Flask tests require optional external services or environment configuration and remained skipped.
+
+## Service catalog visibility after confirmation (2026-12-04)
+
+| Check | Result | Status |
+|---|---|---|
+| Workflow visibility | The saved service step is the sole condition for offering and rendering primary services, add-ons, and the service confirmation action. Date, time, therapist, contact, and booking confirmation steps do not expose those controls; selected services remain in the progress summary. | [x] |
+| Reopen and reconfirm | “Đổi” in the service summary and chat commands such as “change service” and “đổi dịch vụ” reopen the same selected draft and current Flask catalog. Confirming again closes the picker and advances to the next step. A prior requested time and therapist preference remain provisional and are rechecked against Flask. | [x] |
+| Regression coverage | Server choice and session tests cover all later phases, text and UI reopen paths, retained add-ons, and reconfirmation. React tests reject stale catalog choices in later progress stages; responsive browser tests cover close, reopen, summary retention, and close again. | [x] |
+
+Verification: chatbot **580 passed**; Flask **142 passed, 9 skipped**; frontend Jest **129 passed**; `npx tsc --noEmit --pretty false` and targeted ESLint **passed**; responsive Playwright **4 passed** at 390px and 1280px. The browser test uses mocked chat responses; backend session behavior and Flask booking contracts were exercised separately.

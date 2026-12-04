@@ -213,6 +213,7 @@ async def test_addon_text_fallback_when_structured_controls_fail(monkeypatch):
     state = ConversationState(phase=ConversationPhase.COLLECTING_INFO)
     ctx = state.booking_context
     ctx.shop_id, ctx.course_id, ctx.course_name, ctx.duration = 12, 7, course().courseName, 60
+    ctx.service_selection_confirmed = False
     ctx.catalog_courses = [item.model_dump(mode="json") for item in addons()]
     ctx.selected_course_options = [{"courseId": 7, "courseName": course().courseName,
                                     "courseType": "main", "duration": 60, "price": 500000}]
@@ -237,6 +238,145 @@ async def test_branch_then_service_choice_uses_saved_ids_and_published_price():
     assert saved.booking_context.shop_id == 12
     assert saved.booking_context.selected_course_options[0]["price"] == 500000
     assert saved.booking_context.duration == 60
+
+
+@pytest.mark.asyncio
+async def test_primary_selection_waits_for_service_confirmation_before_date():
+    state = ConversationState(phase=ConversationPhase.SEARCHING_COURSES,
+        last_tool_result=SearchCoursesResponse(success=True, data=addons(), message="ok").model_dump(mode="json"))
+    state.booking_context.shop_id = 12
+    endpoint, session = endpoint_with_state(state, courses=addons())
+    primary = await endpoint.process_message(ChatRequest(session_id="choice-test", choice=ServiceChoice(
+        type="service", courseId=7, duration=60, price=500000)))
+    assert primary.booking_progress["stage"] == "service"
+    assert primary.booking_progress["details"]["price_per_guest"] == 500000
+    assert "date" not in primary.message.lower()
+    assert any(item.type == "addon" and not item.disabled for item in primary.choices)
+    assert any(item.type == "service_confirmation" for item in primary.choices)
+    assert ConversationState.model_validate(session.conversation_state).booking_context.date is None
+
+
+@pytest.mark.asyncio
+async def test_service_confirmation_is_shared_by_text_and_ui_with_optional_addons():
+    for confirm_by_ui in (False, True):
+        state = ConversationState(phase=ConversationPhase.SEARCHING_COURSES,
+            last_tool_result=SearchCoursesResponse(success=True, data=addons(), message="ok").model_dump(mode="json"))
+        state.booking_context.shop_id = 12
+        endpoint, session = endpoint_with_state(state, courses=addons())
+        primary = await endpoint.process_message(ChatRequest(session_id="choice-test", choice={
+            "type": "service", "courseId": 7, "duration": 60, "price": 500000}))
+        assert primary.booking_progress["stage"] == "service"
+        assert not primary.booking_progress["details"].get("add_ons")
+        if confirm_by_ui:
+            confirmed = await endpoint.process_message(ChatRequest(session_id="choice-test", choice={
+                "type": "service_confirmation"}))
+        else:
+            confirmed = await endpoint.process_message(ChatRequest(session_id="choice-test", message="Xác nhận dịch vụ"))
+        assert confirmed.phase == ConversationPhase.COLLECTING_INFO
+        assert confirmed.booking_progress["stage"] == "details"
+        assert "date" in confirmed.message.lower() or "ngày" in confirmed.message.lower()
+        assert ConversationState.model_validate(session.conversation_state).booking_context.service_selection_confirmed is True
+
+
+@pytest.mark.parametrize("phase", [
+    ConversationPhase.COLLECTING_INFO,
+    ConversationPhase.SEARCHING_SLOTS,
+    ConversationPhase.SELECTING_THERAPIST,
+    ConversationPhase.COLLECTING_PHONE,
+    ConversationPhase.CONFIRMING_ACTION,
+])
+def test_confirmed_service_catalog_is_not_offered_in_later_steps(phase):
+    state = ConversationState(phase=phase)
+    ctx = state.booking_context
+    ctx.shop_id, ctx.shop_name = 12, shop().shopName
+    ctx.course_id, ctx.course_name = 7, course().courseName
+    ctx.catalog_courses = [item.model_dump(mode="json") for item in addons()]
+    ctx.selected_course_options = [
+        {"courseId": 7, "courseName": course().courseName, "courseType": "main", "duration": 60, "price": 500000},
+        {"courseId": 8, "courseName": "Massage tinh dầu", "courseType": "addon", "duration": 15, "price": 100000},
+    ]
+    ctx.addon_ids, ctx.duration = [8], 75
+    ctx.service_selection_confirmed = True
+    offered = choices_for_state(state)
+    assert not any(item.type in {"service", "addon", "service_confirmation"} for item in offered)
+    assert state.booking_progress()["details"]["service"] == course().courseName
+    assert state.booking_progress()["details"]["add_ons"] == "Massage tinh dầu"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("message", ["change service", "đổi dịch vụ"])
+async def test_service_change_reopens_catalog_and_confirming_closes_it_again(message):
+    state = ConversationState(phase=ConversationPhase.COLLECTING_INFO)
+    ctx = state.booking_context
+    ctx.shop_id, ctx.shop_name = 12, shop().shopName
+    ctx.course_id, ctx.course_name = 7, course().courseName
+    ctx.catalog_courses = [item.model_dump(mode="json") for item in addons()]
+    ctx.selected_course_options = [
+        {"courseId": 7, "courseName": course().courseName, "courseType": "main", "duration": 60, "price": 500000},
+        {"courseId": 8, "courseName": "Massage tinh dầu", "courseType": "addon", "duration": 15, "price": 100000},
+    ]
+    ctx.addon_ids, ctx.duration = [8], 75
+    ctx.service_selection_confirmed = True
+    endpoint, session = endpoint_with_state(state, courses=addons())
+    reopened = await endpoint.process_message(ChatRequest(session_id="choice-test", message=message))
+    assert reopened.booking_progress["stage"] == "service"
+    assert any(item.type == "service" for item in reopened.choices)
+    assert any(item.type == "addon" for item in reopened.choices)
+    assert any(item.type == "service_confirmation" for item in reopened.choices)
+    assert reopened.booking_progress["details"]["add_ons"] == "Massage tinh dầu"
+    confirmed = await endpoint.process_message(ChatRequest(session_id="choice-test", choice={"type": "service_confirmation"}))
+    assert confirmed.booking_progress["stage"] == "details"
+    assert not any(item.type in {"service", "addon", "service_confirmation"} for item in confirmed.choices)
+    assert confirmed.booking_progress["details"]["add_ons"] == "Massage tinh dầu"
+    assert ConversationState.model_validate(session.conversation_state).booking_context.addon_ids == [8]
+
+
+@pytest.mark.asyncio
+async def test_service_confirmation_rejects_stale_catalog_price():
+    state = ConversationState(phase=ConversationPhase.SEARCHING_COURSES,
+        last_tool_result=SearchCoursesResponse(success=True, data=addons(), message="ok").model_dump(mode="json"))
+    state.booking_context.shop_id = 12
+    endpoint, session = endpoint_with_state(state, courses=addons())
+    await endpoint.process_message(ChatRequest(session_id="choice-test", choice={
+        "type": "service", "courseId": 7, "duration": 60, "price": 500000}))
+    changed = [CourseInfo.model_validate({**course().model_dump(),
+                "durations": [{"duration": 60, "price": 550000}]}), *addons()[1:]]
+    endpoint._tool_registry.get.side_effect = lambda _name: MagicMock(execute=AsyncMock(
+        return_value=SearchCoursesResponse(success=True, data=changed, message="ok")))
+    rejected = await endpoint.process_message(ChatRequest(session_id="choice-test", choice={
+        "type": "service_confirmation"}))
+    assert not rejected.success
+    assert rejected.booking_progress["stage"] == "service"
+    assert ConversationState.model_validate(session.conversation_state).booking_context.service_selection_confirmed is False
+
+
+@pytest.mark.asyncio
+async def test_unified_service_step_tracks_multiple_addons_and_primary_changes():
+    catalog = addons() + [CourseInfo(courseId=10, courseName="Massage chân", courseType="main",
+                                     status="Active", durations=[{"duration": 30, "price": 200000}])]
+    state = ConversationState(phase=ConversationPhase.SEARCHING_COURSES,
+        last_tool_result=SearchCoursesResponse(success=True, data=catalog, message="ok").model_dump(mode="json"))
+    state.booking_context.shop_id = 12
+    state.booking_context.number_of_people = 2
+    endpoint, session = endpoint_with_state(state, courses=catalog)
+    await endpoint.process_message(ChatRequest(session_id="choice-test", choice={
+        "type": "service", "courseId": 7, "duration": 60, "price": 500000}))
+    await endpoint.process_message(ChatRequest(session_id="choice-test", choice={
+        "type": "addon", "courseId": 8, "duration": 15, "price": 100000, "action": "add"}))
+    added = await endpoint.process_message(ChatRequest(session_id="choice-test", message="Thêm Chăm sóc đầu"))
+    assert added.booking_progress["stage"] == "service"
+    assert added.booking_progress["details"]["duration"] == 95
+    assert added.booking_progress["details"]["total_price"] == 1440000
+    assert {item.courseId for item in added.choices if item.type == "addon" and item.selected} == {8, 9}
+    changed = await endpoint.process_message(ChatRequest(session_id="choice-test", choice={
+        "type": "service", "courseId": 10, "duration": 30, "price": 200000}))
+    assert changed.booking_progress["stage"] == "service"
+    assert changed.booking_progress["details"]["duration"] == 65
+    assert [item["courseId"] for item in ConversationState.model_validate(session.conversation_state).booking_context.selected_course_options] == [10, 8, 9]
+    removed = await endpoint.process_message(ChatRequest(session_id="choice-test", message="Bỏ dịch vụ bổ sung"))
+    assert removed.booking_progress["details"]["duration"] == 30
+    assert removed.booking_progress["details"]["total_price"] == 400000
+    assert removed.booking_progress["stage"] == "service"
 
 
 @pytest.mark.asyncio
@@ -304,7 +444,7 @@ async def test_addon_choice_requires_primary_service():
 
 
 @pytest.mark.asyncio
-async def test_changing_primary_keeps_addon_and_invalidates_old_time():
+async def test_changing_primary_keeps_addon_and_marks_old_time_for_recheck():
     catalog = addons() + [CourseInfo(courseId=10, courseName="Massage chân", courseType="main",
                                      status="Active", durations=[{"duration": 30, "price": 200000}])]
     state = ConversationState(phase=ConversationPhase.SEARCHING_COURSES,
@@ -320,7 +460,8 @@ async def test_changing_primary_keeps_addon_and_invalidates_old_time():
     saved = ConversationState.model_validate(session.conversation_state)
     assert [item["courseId"] for item in saved.booking_context.selected_course_options] == [10, 8]
     assert saved.booking_context.duration == 45
-    assert saved.booking_context.start_time is None
+    assert saved.booking_context.start_time == "10:00"
+    assert not saved.slot_confirmed
     assert changed.booking_progress["details"]["service"] == "Massage chân"
 
 
@@ -352,6 +493,7 @@ async def test_selected_addon_can_be_removed_after_catalog_price_changes():
     ctx = state.booking_context
     ctx.shop_id, ctx.course_id, ctx.course_name, ctx.duration = 12, 7, course().courseName, 75
     ctx.catalog_courses = [item.model_dump(mode="json") for item in updated]
+    ctx.service_selection_confirmed = False
     ctx.selected_course_options = [
         {"courseId": 7, "courseName": course().courseName, "courseType": "main", "duration": 60, "price": 500000},
         {"courseId": 8, "courseName": "Massage tinh dầu", "courseType": "addon", "duration": 15, "price": 100000},
@@ -602,3 +744,87 @@ async def test_change_and_cancel_choices_never_create_booking(action, phase):
     assert answer.success and answer.phase == phase
     assert ConversationState.model_validate(session.conversation_state).pending_action is None
     endpoint._tool_registry.get.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("locale", ["en", "vi"])
+async def test_confirmed_addons_are_not_repeated_in_date_guest_time_staff_or_phone_prompts(locale):
+    day = local_today() + timedelta(days=2)
+    state = ConversationState(
+        phase=ConversationPhase.SEARCHING_COURSES,
+        last_tool_result=SearchCoursesResponse(success=True, data=addons(), message="ok").model_dump(mode="json"),
+    )
+    state.booking_context.shop_id = 12
+    state.booking_context.shop_name = shop().shopName
+    endpoint, session = endpoint_with_state(state, courses=addons(), slots=staff_slots())
+
+    await endpoint.process_message(ChatRequest(
+        session_id="choice-test", locale=locale,
+        choice={"type": "service", "courseId": 7, "duration": 60, "price": 500000},
+    ))
+    await endpoint.process_message(ChatRequest(
+        session_id="choice-test", locale=locale,
+        choice={"type": "addon", "courseId": 8, "duration": 15, "price": 100000, "action": "add"},
+    ))
+    date_prompt = await endpoint.process_message(ChatRequest(
+        session_id="choice-test", locale=locale,
+        choice={"type": "service_confirmation"},
+    ))
+    assert date_prompt.booking_progress["stage"] == "details"
+    assert date_prompt.booking_progress["details"]["service"] == "Massage toàn thân"
+    assert date_prompt.booking_progress["details"]["add_ons"] == "Massage tinh dầu"
+    assert date_prompt.booking_progress["details"]["duration"] == 75
+    for forbidden in ("Dịch vụ bổ sung", "Additional services", "Massage tinh dầu", "Chăm sóc đầu"):
+        assert forbidden not in date_prompt.message
+
+    guest_or_time_prompt = await endpoint.process_message(ChatRequest(
+        session_id="choice-test", locale=locale, message=day.isoformat(),
+    ))
+    for forbidden in ("Dịch vụ bổ sung", "Additional services", "Massage tinh dầu", "Chăm sóc đầu"):
+        assert forbidden not in guest_or_time_prompt.message
+
+    time_prompt = await endpoint.process_message(ChatRequest(
+        session_id="choice-test", locale=locale,
+        choice=GuestsChoice(type="guests", numberOfPeople=1),
+    ))
+    for forbidden in ("Dịch vụ bổ sung", "Additional services", "Massage tinh dầu", "Chăm sóc đầu"):
+        assert forbidden not in time_prompt.message
+
+    slot_offer = await endpoint.process_message(ChatRequest(
+        session_id="choice-test", locale=locale,
+        choice=TimeChoice(type="time", date=day, startTime=time(12, 0)),
+    ))
+    for forbidden in ("Dịch vụ bổ sung", "Additional services", "Massage tinh dầu", "Chăm sóc đầu"):
+        assert forbidden not in slot_offer.message
+
+    staff_prompt = await endpoint.process_message(ChatRequest(
+        session_id="choice-test", locale=locale,
+        choice=TimeChoice(type="time", date=day, startTime=time(12, 0)),
+    ))
+    assert staff_prompt.phase == ConversationPhase.SELECTING_THERAPIST
+    for forbidden in ("Dịch vụ bổ sung", "Additional services", "Massage tinh dầu", "Chăm sóc đầu"):
+        assert forbidden not in staff_prompt.message
+
+    phone_prompt = await endpoint.process_message(ChatRequest(
+        session_id="choice-test", locale=locale,
+        choice=StaffChoice(type="staff", preferenceType="specific", preferenceValue=1),
+    ))
+    assert phone_prompt.phase == ConversationPhase.COLLECTING_PHONE
+    for forbidden in ("Dịch vụ bổ sung", "Additional services", "Massage tinh dầu", "Chăm sóc đầu"):
+        assert forbidden not in phone_prompt.message
+
+    confirmation = await endpoint.process_message(ChatRequest(
+        session_id="choice-test", locale=locale, message="0901234567",
+    ))
+    assert confirmation.phase == ConversationPhase.CONFIRMING_ACTION
+    assert confirmation.booking_progress["stage"] == "confirmation"
+    assert confirmation.booking_progress["details"]["service"] == "Massage toàn thân"
+    assert confirmation.booking_progress["details"]["add_ons"] == "Massage tinh dầu"
+    assert confirmation.booking_progress["details"]["duration"] == 75
+    assert confirmation.booking_progress["details"]["total_price"] == 600000
+    assert "Massage toàn thân" in confirmation.message
+    assert "Massage tinh dầu" in confirmation.message
+    saved = ConversationState.model_validate(session.conversation_state)
+    assert [item["courseName"] for item in saved.booking_context.selected_course_options] == [
+        "Massage toàn thân", "Massage tinh dầu",
+    ]

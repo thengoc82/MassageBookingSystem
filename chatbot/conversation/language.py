@@ -107,6 +107,10 @@ def canonicalize_vietnamese(message: str) -> str:
 
 
 VI_REPLIES = {
+    "Review your services and total duration, add any extras if you like, then confirm services to continue.": "Vui lòng xem lại dịch vụ và tổng thời lượng, thêm dịch vụ bổ sung nếu muốn, rồi xác nhận dịch vụ để tiếp tục.",
+    "Choose a primary service before confirming services.": "Vui lòng chọn dịch vụ chính trước khi xác nhận dịch vụ.",
+    "I couldn't verify the current services. Please try again.": "Chưa thể kiểm tra dịch vụ hiện tại. Vui lòng thử lại.",
+    "A selected service changed. Please choose its current duration and price.": "Một dịch vụ đã thay đổi. Vui lòng chọn thời lượng và giá hiện tại.",
     "What start time would you like? You can choose the guest count first to see available times.": "Bạn muốn bắt đầu lúc mấy giờ? Bạn có thể chọn số khách trước để xem giờ còn trống.",
     "That choice is no longer offered for this step. Please choose a current option.": "Lựa chọn này không còn phù hợp với bước hiện tại. Vui lòng chọn phương án đang hiển thị.",
     "That branch is no longer available. Please choose another branch.": "Chi nhánh này không còn khả dụng. Vui lòng chọn chi nhánh khác.",
@@ -222,6 +226,12 @@ VI_REPLIES.update({
     "Assigned staff members: ": "Các nhân viên được phân: ",
     "Booking ID: ": "Mã nội bộ lịch hẹn: ",
     "Status: ": "Trạng thái: ",
+    "Your appointment slot is temporarily reserved. Code: ": "Lịch hẹn của bạn đã được giữ chỗ tạm thời. Mã: ",
+    "Please complete the simulated QR payment on the invoice page within 10 minutes.": "Vui lòng hoàn tất thanh toán QR mô phỏng trên trang hóa đơn trong vòng 10 phút.",
+    "PENDING_PAYMENT.": "Chờ thanh toán.",
+    "CONFIRMED.": "Đã xác nhận.",
+    "EXPIRED.": "Đã hết hạn.",
+    "CANCELLED.": "Đã hủy.",
     "Booked.": "Đã đặt lịch.",
     "CheckedIn.": "Đã nhận khách.",
     "CheckedOut.": "Đã hoàn tất.",

@@ -314,7 +314,12 @@ async def test_course_reply_keeps_booking_flow(reply: str, duration: int | None)
     assert state.booking_context.course_id == 1
     assert state.booking_context.course_name == "Full Body Massage"
     assert state.booking_context.duration == duration
-    assert ("duration" if duration is None else "date") in response.message.lower()
+    assert ("duration" if duration is None else "confirm services") in response.message.lower()
+    if duration is not None:
+        assert response.booking_progress["stage"] == "service"
+        confirmed = await endpoint.process_message(ChatRequest(
+            choice={"type": "service_confirmation"}, session_id="s1"))
+        assert "date" in confirmed.message.lower()
 
 
 @pytest.mark.asyncio
@@ -331,7 +336,10 @@ async def test_duration_reply_after_course_selection() -> None:
     assert response.phase == ConversationPhase.COLLECTING_INFO
     assert state.booking_context.course_id == 1
     assert state.booking_context.duration == 15
-    assert "date" in response.message.lower()
+    assert response.booking_progress["stage"] == "service"
+    confirmed = await endpoint.process_message(ChatRequest(
+        choice={"type": "service_confirmation"}, session_id="s1"))
+    assert "date" in confirmed.message.lower()
 
 
 @pytest.mark.asyncio
@@ -420,7 +428,10 @@ async def test_remaining_details_reach_slot_search() -> None:
     course = await endpoint.process_message(
         ChatRequest(message="full body massage 15m", session_id="s1")
     )
-    assert "date" in course.message.lower()
+    assert course.booking_progress["stage"] == "service"
+    confirmed = await endpoint.process_message(ChatRequest(
+        choice={"type": "service_confirmation"}, session_id="s1"))
+    assert "date" in confirmed.message.lower()
 
     booking_date = await endpoint.process_message(ChatRequest(message="tomorrow", session_id="s1"))
     assert "start time" in booking_date.message.lower()
@@ -469,6 +480,7 @@ async def test_five_pm_reply_fetches_full_day_for_preference_matching() -> None:
     )
     await endpoint.process_message(ChatRequest(message="Shinjuku Store", session_id="s1"))
     await endpoint.process_message(ChatRequest(message="Full Body Massage 15m", session_id="s1"))
+    await endpoint.process_message(ChatRequest(choice={"type": "service_confirmation"}, session_id="s1"))
     await endpoint.process_message(ChatRequest(message="tomorrow", session_id="s1"))
     response = await endpoint.process_message(ChatRequest(message="5pm", session_id="s1"))
 
