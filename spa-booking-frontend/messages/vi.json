@@ -778,5 +778,15 @@
   "Package created. Confirm the money when it arrives.": "Đã tạo gói. Hãy xác nhận khi đã nhận tiền.",
   "Upload a photo": "Tải ảnh lên",
   "Uploading...": "Đang tải ảnh...",
-  "Could not upload the photo.": "Không tải được ảnh."
+  "Could not upload the photo.": "Không tải được ảnh.",
+  "Payment received. Thank you!": "Đã nhận được thanh toán. Cảm ơn bạn!",
+  "Payment received. Your package is now active.": "Đã nhận được thanh toán. Gói của bạn đã được kích hoạt.",
+  "Waiting for the payment to arrive. This page updates by itself once the transfer is received.": "Đang chờ tiền về. Trang sẽ tự cập nhật khi nhận được chuyển khoản.",
+  "Bank transfers": "Chuyển khoản ngân hàng",
+  "Every transfer the bank reported. Wrong-amount and unmatched ones need you: find the booking or package and confirm it by hand.": "Mọi khoản tiền ngân hàng báo về. Khoản sai số tiền hoặc không khớp cần bạn xử lý: tìm đặt lịch hoặc gói tương ứng rồi xác nhận tay.",
+  "Matched": "Đã khớp",
+  "Wrong amount": "Sai số tiền",
+  "No matching bill": "Không khớp hóa đơn",
+  "Filter": "Lọc",
+  "All": "Tất cả"
 }

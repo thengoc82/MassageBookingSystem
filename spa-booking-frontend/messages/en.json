@@ -778,5 +778,15 @@
   "Package created. Confirm the money when it arrives.": "Package created. Confirm the money when it arrives.",
   "Upload a photo": "Upload a photo",
   "Uploading...": "Uploading...",
-  "Could not upload the photo.": "Could not upload the photo."
+  "Could not upload the photo.": "Could not upload the photo.",
+  "Payment received. Thank you!": "Payment received. Thank you!",
+  "Payment received. Your package is now active.": "Payment received. Your package is now active.",
+  "Waiting for the payment to arrive. This page updates by itself once the transfer is received.": "Waiting for the payment to arrive. This page updates by itself once the transfer is received.",
+  "Bank transfers": "Bank transfers",
+  "Every transfer the bank reported. Wrong-amount and unmatched ones need you: find the booking or package and confirm it by hand.": "Every transfer the bank reported. Wrong-amount and unmatched ones need you: find the booking or package and confirm it by hand.",
+  "Matched": "Matched",
+  "Wrong amount": "Wrong amount",
+  "No matching bill": "No matching bill",
+  "Filter": "Filter",
+  "All": "All"
 }

@@ -1,3 +1,4 @@
+from app.models.bank_transaction import BankTransaction
 from app.models.bed import Bed
 from app.models.booking import Booking, BookingAddon, BookingService, BookingTherapist, BookingWriteOperation
 from app.models.course import Course
@@ -12,6 +13,7 @@ from app.models.therapist_shift import TherapistShift
 from app.models.user import User
 
 __all__ = [
+    'BankTransaction',
     'User',
     'Customer',
     'Shop',

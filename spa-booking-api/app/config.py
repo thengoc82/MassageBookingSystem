@@ -43,6 +43,10 @@ class Config:
     # Simulated bank webhook. Disabled unless a secret is set; development sets a demo one.
     PAYMENT_WEBHOOK_SECRET = os.getenv('PAYMENT_WEBHOOK_SECRET')
 
+    # Real bank notifications via SePay (https://sepay.vn). Endpoint stays off until the key is set.
+    SEPAY_API_KEY = os.getenv('SEPAY_API_KEY')
+    SEPAY_ACCOUNT_NUMBER = os.getenv('SEPAY_ACCOUNT_NUMBER')
+
     POS_API_BASE_URL = os.getenv('POS_API_BASE_URL')
     POS_API_KEY = os.getenv('POS_API_KEY')
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocale } from '@/contexts/LocaleContext';
 import { api } from '@/lib/api';
 import { formatVnd } from '@/lib/money';
@@ -60,6 +60,25 @@ export default function PaymentPanel({ bookingId, customerView, onChanged }: Pro
   // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch of the bill; load() sets state after the await
   useEffect(() => { void load(); }, [load]);
 
+  // A bank transfer is confirmed by the bank's notification, not by this page: check again while we wait,
+  // and tell the customer the moment the money is recognised.
+  const [justPaid, setJustPaid] = useState(false);
+  const lastStatus = useRef<string | null>(null);
+  const waitingForBank = bill?.status === 'pending' && bill.payment?.method !== 'cash';
+  useEffect(() => {
+    if (!waitingForBank) return;
+    const id = setInterval(() => { void load(); }, 4000);
+    return () => clearInterval(id);
+  }, [waitingForBank, load]);
+  useEffect(() => {
+    const status = bill?.status ?? null;
+    if (lastStatus.current === 'pending' && status === 'paid') {
+      setJustPaid(true);
+      onChanged?.();
+    }
+    lastStatus.current = status;
+  }, [bill?.status, onChanged]);
+
   const canPay = bill && bill.booking.status !== 'Cancelled' && (bill.status === 'unpaid' || bill.status === 'pending');
 
   useEffect(() => {
@@ -109,6 +128,7 @@ export default function PaymentPanel({ bookingId, customerView, onChanged }: Pro
 
   return (
     <div className={cardClass} data-testid="payment-panel">
+      {justPaid && <p role="status" data-testid="payment-success" className="mb-3 rounded-2xl bg-free-soft p-3 text-sm font-semibold text-espresso">{t('Payment received. Thank you!')}</p>}
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-xs font-semibold uppercase tracking-wider text-bronze">
@@ -150,7 +170,7 @@ export default function PaymentPanel({ bookingId, customerView, onChanged }: Pro
         <Row label={t('Account holder')} value={bank.accountHolder} />
         <Row label={t('Transfer note')} value={bank.transferContent} />
         <Row label={t('Amount')} value={money(bank.amount)} />
-        <p className="mt-3 text-sm text-ink-soft">{t('Waiting for staff to confirm the payment. You can choose another method below.')}</p>
+        <p className="mt-3 text-sm text-ink-soft">{t('Waiting for the payment to arrive. This page updates by itself once the transfer is received.')}</p>
       </div>}
       {pendingCash && <p className="mt-4 rounded-2xl bg-nobed-soft p-3 text-sm text-espresso print:hidden">{t('You will pay at the counter after your visit.')}</p>}
 
