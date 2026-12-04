@@ -214,11 +214,13 @@ export interface BillLine {
 
 export interface BankDetails {
   bankName: string;
+  bankCode?: string;
   accountNumber: string;
   accountHolder: string;
   transferContent: string;
   amount: number;
-  qrImageUrl?: string;
+  qrImageUrl?: string | null;
+  isTestVa?: boolean;
 }
 
 export interface Bill {
@@ -282,8 +284,11 @@ export interface PaymentInvoice {
   hold: AppointmentHold | null;
   payment: PaymentAttempt | null;
   paymentHistory: PaymentAttempt[];
+  paymentProvider?: string;
+  paymentEnvironment?: string;
+  bank?: BankDetails | null;
   simulated: boolean;
-  disclaimer: string;
+  disclaimer: string | null;
   idempotentReplay?: boolean;
 }
 

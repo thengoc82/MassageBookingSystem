@@ -340,8 +340,17 @@ def on_booking_cancelled(booking_id):
 
 def _qr_url(payment):
     cfg = current_app.config
+    account = str(cfg.get('SEPAY_ACCOUNT_NUMBER') or cfg['PAYMENT_BANK_ACCOUNT'])
+    sepay_bank = str(cfg.get('SEPAY_BANK_CODE') or '')
+    if cfg.get('PAYMENT_PROVIDER', 'sepay') == 'sepay' and sepay_bank:
+        qr_bank = str(cfg.get('PAYMENT_BANK_BIN', '970436')) if sepay_bank == '0000000001' else sepay_bank
+        return (
+            f"https://qr.sepay.vn/img?acc={url_quote(account)}"
+            f"&bank={url_quote(qr_bank)}"
+            f"&amount={payment.amount}&des={url_quote(payment.reference)}"
+        )
     return (
-        f"https://img.vietqr.io/image/{cfg['PAYMENT_BANK_BIN']}-{cfg['PAYMENT_BANK_ACCOUNT']}-compact2.png"
+        f"https://img.vietqr.io/image/{cfg['PAYMENT_BANK_BIN']}-{account}-compact2.png"
         f"?amount={payment.amount}&addInfo={url_quote(payment.reference)}"
         f"&accountName={url_quote(cfg['PAYMENT_BANK_HOLDER'])}"
     )

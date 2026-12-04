@@ -35,6 +35,10 @@ class Config:
     STRIPE_SECRET_KEY = os.getenv('STRIPE_SECRET_KEY')
     STRIPE_WEBHOOK_SECRET = os.getenv('STRIPE_WEBHOOK_SECRET')
 
+    # Payment provider & environment ('sepay' | 'simulated', 'test' | 'live')
+    PAYMENT_PROVIDER = os.getenv('PAYMENT_PROVIDER', 'sepay')
+    PAYMENT_ENVIRONMENT = os.getenv('PAYMENT_ENVIRONMENT', 'test')
+
     # Bank account shown on the QR / bank-transfer screen. Replace the demo values in the environment.
     PAYMENT_BANK_BIN = os.getenv('PAYMENT_BANK_BIN', '970436')
     PAYMENT_BANK_NAME = os.getenv('PAYMENT_BANK_NAME', 'Vietcombank')
@@ -43,9 +47,14 @@ class Config:
     # Simulated bank webhook. Disabled unless a secret is set; development sets a demo one.
     PAYMENT_WEBHOOK_SECRET = os.getenv('PAYMENT_WEBHOOK_SECRET')
 
-    # Real bank notifications via SePay (https://sepay.vn). Endpoint stays off until the key is set.
+    # Real bank notifications via SePay (https://sepay.vn).
+    # Primary: HMAC-SHA256 webhook secret (X-SePay-Signature + X-SePay-Timestamp).
+    SEPAY_WEBHOOK_SECRET = os.getenv('SEPAY_WEBHOOK_SECRET')
+    SEPAY_WEBHOOK_PATH = os.getenv('SEPAY_WEBHOOK_PATH', '/api/payments/sepay')
+    SEPAY_WEBHOOK_TOLERANCE_SECONDS = int(os.getenv('SEPAY_WEBHOOK_TOLERANCE_SECONDS', 300))
     SEPAY_API_KEY = os.getenv('SEPAY_API_KEY')
     SEPAY_ACCOUNT_NUMBER = os.getenv('SEPAY_ACCOUNT_NUMBER')
+    SEPAY_BANK_CODE = os.getenv('SEPAY_BANK_CODE')
 
     POS_API_BASE_URL = os.getenv('POS_API_BASE_URL')
     POS_API_KEY = os.getenv('POS_API_KEY')

@@ -1,7 +1,9 @@
 import json
 import secrets
 from datetime import datetime
+from urllib.parse import quote as url_quote
 
+from flask import current_app
 from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
@@ -20,7 +22,43 @@ class PaymentService:
     @staticmethod
     def _generate_transaction_ref(booking_code, attempt_number):
         token = secrets.token_hex(4).upper()
+        if current_app.config.get('PAYMENT_PROVIDER', 'sepay') == 'sepay':
+            return f'SP{booking_code}{attempt_number:02d}{token}'
         return f'SIM-{booking_code}-{attempt_number:02d}-{token}'
+
+    @staticmethod
+    def _sepay_bank_details(transfer_content, amount):
+        cfg = current_app.config
+        account = str(cfg.get('SEPAY_ACCOUNT_NUMBER') or cfg.get('PAYMENT_BANK_ACCOUNT', ''))
+        sepay_bank = str(cfg.get('SEPAY_BANK_CODE') or '')
+        is_test_va = sepay_bank == '0000000001' or account.upper().startswith('SBSEPAY')
+        if sepay_bank:
+            # qr.sepay.vn/img rejects sandbox bank code '0000000001'; use PAYMENT_BANK_BIN (e.g. 970436)
+            # so SePay still generates a valid image/png QR for the Test VA account.
+            qr_bank = str(cfg.get('PAYMENT_BANK_BIN', '970436')) if sepay_bank == '0000000001' else sepay_bank
+            qr_image_url = (
+                f"https://qr.sepay.vn/img?acc={url_quote(account)}"
+                f"&bank={url_quote(qr_bank)}"
+                f"&amount={amount}&des={url_quote(transfer_content)}"
+            )
+            bank_name = cfg.get('PAYMENT_BANK_NAME', 'SePay')
+        else:
+            qr_image_url = (
+                f"https://img.vietqr.io/image/{cfg.get('PAYMENT_BANK_BIN', '970436')}-{url_quote(account)}-compact2.png"
+                f"?amount={amount}&addInfo={url_quote(transfer_content)}"
+                f"&accountName={url_quote(cfg.get('PAYMENT_BANK_HOLDER', ''))}"
+            )
+            bank_name = cfg.get('PAYMENT_BANK_NAME', 'Vietcombank')
+        return {
+            'bankName': bank_name,
+            'bankCode': sepay_bank or str(cfg.get('PAYMENT_BANK_BIN', '')),
+            'accountNumber': account,
+            'accountHolder': cfg.get('PAYMENT_BANK_HOLDER', ''),
+            'transferContent': transfer_content,
+            'amount': amount,
+            'qrImageUrl': qr_image_url,
+            'isTestVa': is_test_va,
+        }
 
     @staticmethod
     def _build_qr_payload(booking, transaction_ref, amount, currency, expires_at):
@@ -127,13 +165,28 @@ class PaymentService:
             history = PaymentAttempt.query.filter_by(booking_id=booking.id).order_by(PaymentAttempt.attempt_number.asc()).all()
         if payment is None and history:
             payment = next((p for p in reversed(history) if p.status == 'PENDING'), history[-1])
+        provider = current_app.config.get('PAYMENT_PROVIDER', 'sepay')
+        environment = current_app.config.get('PAYMENT_ENVIRONMENT', 'test')
+        is_simulated = provider == 'simulated'
+        bank = (
+            PaymentService._sepay_bank_details(payment.transaction_ref, payment.amount)
+            if payment and payment.status == 'PENDING' and not is_simulated
+            else None
+        )
         return {
             'booking': booking_dict,
             'hold': hold.to_dict() if hold else None,
             'payment': payment.to_dict() if payment else None,
             'paymentHistory': [p.to_dict() for p in history],
-            'simulated': True,
-            'disclaimer': 'SIMULATED PAYMENT - NOT A REAL TRANSACTION',
+            'paymentProvider': provider,
+            'paymentEnvironment': environment,
+            'bank': bank,
+            'simulated': is_simulated,
+            'disclaimer': (
+                'SIMULATED PAYMENT - NOT A REAL TRANSACTION'
+                if is_simulated
+                else ('SEPAY TEST MODE - SANDBOX TRANSACTION' if environment == 'test' else None)
+            ),
         }
 
     @staticmethod
@@ -219,6 +272,82 @@ class PaymentService:
             db.session.add(attempt)
             db.session.commit()
             return PaymentService._invoice_payload(booking, hold=hold, payment=attempt)
+        except APIError:
+            db.session.rollback()
+            raise
+
+    @staticmethod
+    def confirm_attempt_from_sepay(attempt_id, actor='sepay_hmac', now=None):
+        """Confirm a pending PaymentAttempt and its AppointmentHold from a verified SePay webhook."""
+        current = now or utc_now()
+        try:
+            attempt = db.session.get(PaymentAttempt, attempt_id)
+            if not attempt:
+                raise ResourceNotFound('PaymentAttempt')
+            shop, booking = PaymentService._lock_shop_and_booking(attempt.booking_id)
+            if not booking:
+                raise ResourceNotFound('Booking')
+            attempt = db.session.get(PaymentAttempt, attempt_id)
+            if attempt.status == 'PAID':
+                db.session.commit()
+                return attempt
+            HoldService.expire_stale_holds(shop_id=shop.id, booking_date=booking.booking_date, now=current)
+            hold = db.session.get(AppointmentHold, attempt.hold_id) if attempt.hold_id else None
+            if (
+                booking.status != 'PENDING_PAYMENT'
+                or attempt.status != 'PENDING'
+                or attempt.expires_at <= current
+                or not hold
+                or hold.status != 'ACTIVE'
+                or hold.expires_at <= current
+            ):
+                if hold and hold.status == 'ACTIVE' and hold.expires_at <= current:
+                    HoldService._mark_hold_expired(hold, current)
+                db.session.commit()
+                raise BusinessRuleViolation('HOLD_EXPIRED', 'Appointment hold or payment attempt has expired')
+
+            PaymentService._revalidate_hold_capacity(booking)
+
+            attempt.status = 'PAID'
+            attempt.processed_at = current
+            attempt.failure_reason = None
+            hold.status = 'CONVERTED'
+            hold.converted_at = current
+            booking.status = 'CONFIRMED'
+            booking.payment_method = 'QR'
+
+            from app.models.payment import Payment
+            from app.services import loyalty_service, payment_service as UnifiedPaymentService
+            open_payment = next((p for p in booking.payments if p.status in ('pending', 'paid')), None)
+            if open_payment is not None and open_payment.status == 'pending':
+                open_payment.status = 'cancelled'
+                db.session.flush()
+                open_payment = None
+            if open_payment is None:
+                tier = loyalty_service.current_tier(booking.customer_id, current)
+                synced_payment = Payment(
+                    booking_id=booking.id,
+                    customer_id=booking.customer_id,
+                    method='qr',
+                    status='paid',
+                    subtotal=attempt.amount,
+                    tier_name=tier['name'],
+                    tier_discount=0,
+                    points_used=0,
+                    points_discount=0,
+                    amount=attempt.amount,
+                    reference=attempt.transaction_ref,
+                    bill_number=UnifiedPaymentService._next_bill_number(current),
+                    confirmed_by=actor,
+                    paid_at=current,
+                )
+                db.session.add(synced_payment)
+
+            from app.services.booking_service import BookingService
+            BookingService._call_pos_api(booking)
+
+            db.session.commit()
+            return attempt
         except APIError:
             db.session.rollback()
             raise
@@ -406,6 +535,82 @@ class PaymentService:
 
             db.session.commit()
             return PaymentService._invoice_payload(booking, hold=hold, payment=attempt)
+        except APIError:
+            db.session.rollback()
+            raise
+
+    @staticmethod
+    def confirm_attempt_from_sepay(attempt_id, actor='sepay_hmac', now=None):
+        """Confirm a pending PaymentAttempt and its AppointmentHold from a verified SePay webhook."""
+        current = now or utc_now()
+        try:
+            attempt = db.session.get(PaymentAttempt, attempt_id)
+            if not attempt:
+                raise ResourceNotFound('PaymentAttempt')
+            shop, booking = PaymentService._lock_shop_and_booking(attempt.booking_id)
+            if not booking:
+                raise ResourceNotFound('Booking')
+            attempt = db.session.get(PaymentAttempt, attempt_id)
+            if attempt.status == 'PAID':
+                db.session.commit()
+                return attempt
+            HoldService.expire_stale_holds(shop_id=shop.id, booking_date=booking.booking_date, now=current)
+            hold = db.session.get(AppointmentHold, attempt.hold_id) if attempt.hold_id else None
+            if (
+                booking.status != 'PENDING_PAYMENT'
+                or attempt.status != 'PENDING'
+                or attempt.expires_at <= current
+                or not hold
+                or hold.status != 'ACTIVE'
+                or hold.expires_at <= current
+            ):
+                if hold and hold.status == 'ACTIVE' and hold.expires_at <= current:
+                    HoldService._mark_hold_expired(hold, current)
+                db.session.commit()
+                raise BusinessRuleViolation('HOLD_EXPIRED', 'Appointment hold or payment attempt has expired')
+
+            PaymentService._revalidate_hold_capacity(booking)
+
+            attempt.status = 'PAID'
+            attempt.processed_at = current
+            attempt.failure_reason = None
+            hold.status = 'CONVERTED'
+            hold.converted_at = current
+            booking.status = 'CONFIRMED'
+            booking.payment_method = 'QR'
+
+            from app.models.payment import Payment
+            from app.services import loyalty_service, payment_service as UnifiedPaymentService
+            open_payment = next((p for p in booking.payments if p.status in ('pending', 'paid')), None)
+            if open_payment is not None and open_payment.status == 'pending':
+                open_payment.status = 'cancelled'
+                db.session.flush()
+                open_payment = None
+            if open_payment is None:
+                tier = loyalty_service.current_tier(booking.customer_id, current)
+                synced_payment = Payment(
+                    booking_id=booking.id,
+                    customer_id=booking.customer_id,
+                    method='qr',
+                    status='paid',
+                    subtotal=attempt.amount,
+                    tier_name=tier['name'],
+                    tier_discount=0,
+                    points_used=0,
+                    points_discount=0,
+                    amount=attempt.amount,
+                    reference=attempt.transaction_ref,
+                    bill_number=UnifiedPaymentService._next_bill_number(current),
+                    confirmed_by=actor,
+                    paid_at=current,
+                )
+                db.session.add(synced_payment)
+
+            from app.services.booking_service import BookingService
+            BookingService._call_pos_api(booking)
+
+            db.session.commit()
+            return attempt
         except APIError:
             db.session.rollback()
             raise

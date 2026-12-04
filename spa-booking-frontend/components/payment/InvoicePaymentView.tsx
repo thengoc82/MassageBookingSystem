@@ -30,6 +30,7 @@ export default function InvoicePaymentView({ bookingId, initialInvoice = null }:
   const [loading, setLoading] = useState(!initialInvoice);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [qrImgFailed, setQrImgFailed] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const loadInvoice = useCallback(async () => {
@@ -71,6 +72,17 @@ export default function InvoicePaymentView({ bookingId, initialInvoice = null }:
     }, 1000);
     return () => clearInterval(timer);
   }, [expiresAt, bookingStatus, loadInvoice]);
+
+  const waitingForSepay = Boolean(
+    invoice?.bank && bookingStatus === 'PENDING_PAYMENT' && paymentStatus === 'PENDING'
+  );
+  useEffect(() => {
+    if (!waitingForSepay) return;
+    const poll = setInterval(() => {
+      void loadInvoice();
+    }, 4000);
+    return () => clearInterval(poll);
+  }, [waitingForSepay, loadInvoice]);
 
   async function handleSimulate(outcome: 'success' | 'failure') {
     if (!invoice || submitting) return;
@@ -149,7 +161,9 @@ export default function InvoicePaymentView({ bookingId, initialInvoice = null }:
       <div className="rounded-2xl border border-line bg-ivory p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-bronze">{t('Simulated Payment Invoice')}</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-bronze">
+              {invoice.simulated ? t('Simulated Payment Invoice') : (invoice.paymentEnvironment === 'test' ? 'SePay Test Mode' : t('Payment'))}
+            </p>
             <h1 className="mt-1 font-display text-2xl font-bold text-espresso">{booking.bookingCode}</h1>
             <p className="text-sm text-ink-soft">{booking.shopName}</p>
           </div>
@@ -228,7 +242,9 @@ export default function InvoicePaymentView({ bookingId, initialInvoice = null }:
 
       {isConfirmed && (
         <div className="rounded-2xl border border-free/40 bg-free-soft p-6 text-center shadow-sm">
-          <p className="text-xs font-bold uppercase tracking-wider text-free">{t('Simulated payment successful')}</p>
+          <p className="text-xs font-bold uppercase tracking-wider text-free">
+            {invoice.simulated ? t('Simulated payment successful') : t('Payment received. Thank you!')}
+          </p>
           <h2 className="mt-1 text-2xl font-bold text-espresso">{t('Booking confirmed')}</h2>
           <p className="mt-2 text-sm text-espresso">{t('Points are credited after payment and your massage is completed.')}</p>
           {payment && (
@@ -293,18 +309,75 @@ export default function InvoicePaymentView({ bookingId, initialInvoice = null }:
 
       {isPending && payment && (
         <div className="grid gap-5 md:grid-cols-2">
-          <SimulatedQrCode
-            payload={payment.qrPayload}
-            transactionRef={payment.transactionRef}
-            bookingCode={booking.bookingCode}
-            amount={totalAmount}
-            currency={currency}
-          />
+          {invoice.bank ? (
+            <div className="rounded-2xl border border-line bg-white p-5 shadow-sm" data-testid="sepay-qr-panel">
+              {invoice.bank.qrImageUrl && !qrImgFailed ? (
+                <>
+                  <p className="mb-3 text-sm text-ink-soft">
+                    {t('Scan this code in your banking app. Keep the transfer note exactly as shown.')}
+                  </p>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={invoice.bank.qrImageUrl}
+                    alt={t('Payment QR code')}
+                    onError={() => setQrImgFailed(true)}
+                    className="mx-auto mb-4 h-56 w-56 rounded-xl border border-line object-contain"
+                  />
+                </>
+              ) : (
+                <div className="mb-4">
+                  <SimulatedQrCode
+                    payload={`SEPAY|${invoice.bank.accountNumber}|${invoice.bank.amount}|${invoice.bank.transferContent}`}
+                    transactionRef={invoice.bank.transferContent}
+                    bookingCode={booking.bookingCode}
+                    amount={invoice.bank.amount}
+                    currency={currency}
+                  />
+                </div>
+              )}
+              <dl className="space-y-1.5 text-sm">
+                <div className="flex justify-between gap-2">
+                  <dt className="text-ink-soft">{t('Bank')}</dt>
+                  <dd className="font-semibold text-espresso">{invoice.bank.bankName}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-ink-soft">{t('Account number')}</dt>
+                  <dd className="font-mono font-semibold text-espresso">{invoice.bank.accountNumber}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-ink-soft">{t('Account holder')}</dt>
+                  <dd className="font-semibold text-espresso">{invoice.bank.accountHolder}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-ink-soft">{t('Transfer note')}</dt>
+                  <dd className="font-mono font-bold text-bronze-deep">{invoice.bank.transferContent}</dd>
+                </div>
+                <div className="flex justify-between gap-2 border-t border-line pt-2">
+                  <dt className="text-ink-soft">{t('Amount')}</dt>
+                  <dd className="font-bold text-espresso">{formatCurrency(invoice.bank.amount, locale, currency)}</dd>
+                </div>
+              </dl>
+            </div>
+          ) : (
+            <SimulatedQrCode
+              payload={payment.qrPayload}
+              transactionRef={payment.transactionRef}
+              bookingCode={booking.bookingCode}
+              amount={totalAmount}
+              currency={currency}
+            />
+          )}
           <div className="flex flex-col justify-between rounded-2xl border border-line bg-ivory p-5 shadow-sm">
             <div>
-              <h2 className="text-lg font-bold text-espresso">{t('Complete simulated payment')}</h2>
+              <h2 className="text-lg font-bold text-espresso">
+                {invoice.bank
+                  ? (invoice.paymentEnvironment === 'test' ? 'SePay Test Mode' : t('Scan QR code'))
+                  : t('Complete simulated payment')}
+              </h2>
               <p className="mt-1 text-sm text-ink-soft">
-                {t('Your slot is temporarily reserved. Complete the simulated payment before the hold expires.')}
+                {invoice.bank
+                  ? t('Waiting for the payment to arrive. This page updates by itself once the transfer is received.')
+                  : t('Your slot is temporarily reserved. Complete the simulated payment before the hold expires.')}
               </p>
               {remainingMs !== null && (
                 <div className="mt-4 rounded-xl bg-cream p-3 text-center">
@@ -315,24 +388,37 @@ export default function InvoicePaymentView({ bookingId, initialInvoice = null }:
                 </div>
               )}
             </div>
-            <div className="mt-5 space-y-2.5">
-              <button
-                type="button"
-                onClick={() => void handleSimulate('success')}
-                disabled={submitting}
-                className="w-full rounded-xl bg-espresso px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-espresso-2 disabled:opacity-50"
-              >
-                {t(submitting ? 'Processing...' : 'Simulate Payment')}
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleSimulate('failure')}
-                disabled={submitting}
-                className="w-full rounded-xl border border-booked/50 px-5 py-2.5 text-xs font-semibold text-booked-deep transition-colors hover:bg-booked-soft disabled:opacity-50"
-              >
-                {t('Simulate Payment Failure')}
-              </button>
-            </div>
+            {invoice.simulated ? (
+              <div className="mt-5 space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => void handleSimulate('success')}
+                  disabled={submitting}
+                  className="w-full rounded-xl bg-espresso px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-espresso-2 disabled:opacity-50"
+                >
+                  {t(submitting ? 'Processing...' : 'Simulate Payment')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSimulate('failure')}
+                  disabled={submitting}
+                  className="w-full rounded-xl border border-booked/50 px-5 py-2.5 text-xs font-semibold text-booked-deep transition-colors hover:bg-booked-soft disabled:opacity-50"
+                >
+                  {t('Simulate Payment Failure')}
+                </button>
+              </div>
+            ) : (
+              <div className="mt-5">
+                <button
+                  type="button"
+                  onClick={() => void loadInvoice()}
+                  disabled={submitting}
+                  className="w-full rounded-xl border border-bronze px-5 py-2.5 text-sm font-semibold text-bronze-deep transition-colors hover:bg-bronze-soft disabled:opacity-50"
+                >
+                  {t('Payment')}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
