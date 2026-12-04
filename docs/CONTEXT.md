@@ -146,7 +146,9 @@ Each per-guest `BookingTherapist` row carries the `bedId` the guest occupies.
 | cancelledAt       | When the booking was cancelled (optional)     |
 | lateCancel        | True when cancelled less than 2 hours before the start |
 | totalAmount       | Price snapshot (VND) taken when the booking is created or its services change |
-| paymentStatus     | unpaid / pending / paid / refunded (derived from Payment rows) |
+| paymentStatus     | unpaid / pending / paid / refunded (derived from Payment rows), or package when prepaid by a package |
+| packageId         | Membership package covering this visit (optional) |
+| packageKind       | daily (fixed slot) or ticket (bonus ticket) |
 
 ### Customer Restriction
 
@@ -251,6 +253,12 @@ Customer booking dates and start times use the Asia/Ho_Chi_Minh clock. Elapsed s
 - Two measures: **Reward Points** (spendable, 100 points = 10,000 VND, expire 12 months after earning, used oldest first) and **Tier spend** (money really paid in the rolling last 12 months).
 - Ranks by tier spend: Bronze (default), Silver 10M, Gold 30M, Platinum 60M VND. Member discount 0/5/10/15%; earn multiplier 1/1.2/1.5/2 (10,000 VND = 1 base point, rounded down).
 - Order of calculation: member discount, then Reward Points (at most 30% of the discounted bill), then earn on the amount actually paid. Refunds reverse earned points and restore redeemed ones.
+
+### Membership Package
+- Plans: 30 / 90 / 180 / 365 days of one 60-minute full-body massage per day at a fixed time, base 300,000 VND per day, discount 20 / 25 / 30 / 35%, bonus tickets 1 / 5 / 15 / 40. Prepaid; starts when an admin confirms payment. No Reward Points, no member discount on top.
+- Each covered day is a Booking (`packageKind = daily`) created 14 days ahead; unbookable days are reported, not failed. Package bookings cost 0.
+- A day cancelled at least 2 hours ahead moves to the end of the term; a late cancel or no-show uses the day.
+- Cancel: refund = price − used days × per-day price (100% if unused); bonus tickets are gifts, never deducted, lost on cancel. Hold: up to 60 days total. Transfer: once. Bonus tickets: one flexible 60-minute visit each, expire with the package.
 
 ### Therapist Assignment
 - **1-person booking:** Can request a therapist via `therapistPreferenceType` + `therapistPreferenceValue`

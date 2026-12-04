@@ -117,7 +117,7 @@ export interface Booking {
   lateCancel?: boolean;
 }
 
-export type PaymentStatus = 'unpaid' | 'pending' | 'paid' | 'refunded';
+export type PaymentStatus = 'unpaid' | 'pending' | 'paid' | 'refunded' | 'package';
 export type PaymentMethod = 'cash' | 'qr' | 'bank_transfer';
 
 export interface BillLine {
@@ -218,3 +218,51 @@ export interface BookingFormData {
 }
 
 export type TherapistPreferenceType = 'no_preference' | 'specific' | 'gender';
+
+export interface PackagePlan {
+  days: number;
+  discountPercent: number;
+  bonusTickets: number;
+  baseDayPrice: number;
+  price: number;
+  dayPrice: number;
+  sessionMinutes: number;
+}
+
+export interface PackageBooking {
+  bookingId: number; bookingCode: string; bookingDate: string; startTime: string;
+  status: Booking['status']; kind: 'daily' | 'ticket' | null; lateCancel: boolean;
+}
+
+export interface MembershipPackage {
+  packageId: number;
+  code: string;
+  phoneNumber: string;
+  shopId: number;
+  courseId: number;
+  courseName: string | null;
+  planDays: number;
+  slotTime: string;
+  therapistId: number | null;
+  therapistGender: string | null;
+  startDate: string;
+  endDate: string;
+  discountPercent: number;
+  price: number;
+  dayPrice: number;
+  status: 'pending' | 'active' | 'cancelled' | 'completed';
+  paid: boolean;
+  paymentMethod: PaymentMethod | null;
+  bonusTicketsTotal: number;
+  bonusTicketsLeft: number;
+  holdDaysUsed: number;
+  holdDaysLeft: number;
+  canTransfer: boolean;
+  usedDays: number;
+  remainingDays: number;
+  refundAmount: number | null;
+  refundIfCancelledNow?: number;
+  skippedDates: string[];
+  bank?: BankDetails;
+  bookings?: PackageBooking[];
+}

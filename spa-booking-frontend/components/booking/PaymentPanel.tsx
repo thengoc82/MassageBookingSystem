@@ -13,11 +13,11 @@ const METHODS: { value: PaymentMethod; label: string }[] = [
   { value: 'bank_transfer', label: 'Bank transfer' },
 ];
 const STATUS_LABEL = {
-  unpaid: 'Unpaid', pending: 'Awaiting confirmation', paid: 'Paid', refunded: 'Refunded',
+  unpaid: 'Unpaid', pending: 'Awaiting confirmation', paid: 'Paid', refunded: 'Refunded', package: 'Covered by package',
 } as const;
 const STATUS_CLASS = {
   unpaid: 'bg-nobed-soft text-espresso', pending: 'bg-nobed-soft text-espresso',
-  paid: 'bg-free-soft text-espresso', refunded: 'bg-off text-espresso',
+  paid: 'bg-free-soft text-espresso', refunded: 'bg-off text-espresso', package: 'bg-free-soft text-espresso',
 } as const;
 
 function Row({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
@@ -112,7 +112,7 @@ export default function PaymentPanel({ bookingId, customerView, onChanged }: Pro
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-xs font-semibold uppercase tracking-wider text-bronze">
-            {t(bill.provisional ? 'Provisional bill' : 'Receipt')}
+            {t(bill.status === 'package' ? 'Package visit' : bill.provisional ? 'Provisional bill' : 'Receipt')}
           </h3>
           {bill.billNumber && <p className="mt-1 font-display text-xl font-semibold text-espresso">{t('Bill no.')} {bill.billNumber}</p>}
         </div>

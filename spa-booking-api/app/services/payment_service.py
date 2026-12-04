@@ -286,6 +286,8 @@ def serialize_payment(payment):
 
 def payment_status(booking):
     """unpaid / pending / paid / refunded, from the booking's payments."""
+    if booking.package_id is not None:
+        return 'package'
     payments = booking.payments
     open_payment = next((p for p in payments if p.status in ('pending', 'paid')), None)
     if open_payment:
@@ -306,7 +308,8 @@ def bill(booking):
             'subtotal': payment.subtotal, 'tier': payment.tier_name, 'tierDiscount': payment.tier_discount,
             'pointsUsed': payment.points_used, 'pointsDiscount': payment.points_discount, 'amount': payment.amount,
         }
-    elif booking.status == 'Cancelled':
+    elif booking.status == 'Cancelled' or booking.package_id is not None:
+        # A package visit was prepaid with the package, so there is nothing to charge.
         money = {'subtotal': booking_total(booking), 'tier': None, 'tierDiscount': 0,
                  'pointsUsed': 0, 'pointsDiscount': 0, 'amount': 0}
     else:
@@ -324,7 +327,7 @@ def bill(booking):
         }
     return {
         'status': status,
-        'provisional': status != 'paid',
+        'provisional': status not in ('paid', 'package'),
         'billNumber': payment.bill_number if payment else None,
         'booking': {
             'bookingId': booking.id,

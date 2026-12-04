@@ -160,6 +160,21 @@ export const api = {
     }).then(handleResponse),
   },
 
+  packages: {
+    plans: () => fetch(`${API_BASE_URL}/packages/plans`).then(handleResponse),
+    list: (phone: string) => fetch(`${API_BASE_URL}/packages?phone=${encodeURIComponent(phone)}`, {
+      headers: customerBookingHeaders()
+    }).then(handleResponse),
+    get: (id: number) => fetch(`${API_BASE_URL}/packages/${id}`, { headers: customerBookingHeaders() }).then(handleResponse),
+    create: (data: Record<string, unknown>) => fetch(`${API_BASE_URL}/packages`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...customerBookingHeaders() }, body: JSON.stringify(data)
+    }).then(handleResponse),
+    action: (id: number, action: 'hold' | 'cancel' | 'transfer' | 'tickets' | 'sync', data: Record<string, unknown> = {}) =>
+      fetch(`${API_BASE_URL}/packages/${id}/${action}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...customerBookingHeaders() }, body: JSON.stringify(data)
+      }).then(handleResponse),
+  },
+
   auth: {
     login: (username: string, password: string) => fetch(`${API_BASE_URL}/auth/login`, {
       method: 'POST',
@@ -181,6 +196,8 @@ export const api = {
     checkinBooking: (id: number) => authFetch(`${API_BASE_URL}/admin/bookings/${id}/checkin`, { method: 'PATCH' }),
     checkoutBooking: (id: number) => authFetch(`${API_BASE_URL}/admin/bookings/${id}/checkout`, { method: 'PATCH' }),
     confirmPayment: (id: number) => authFetch(`${API_BASE_URL}/admin/payments/${id}/confirm`, { method: 'PATCH' }),
+    getPackages: (status?: string) => authFetch(`${API_BASE_URL}/admin/packages${status ? `?status=${status}` : ''}`),
+    confirmPackage: (id: number) => authFetch(`${API_BASE_URL}/admin/packages/${id}/confirm`, { method: 'PATCH' }),
 
     getShops: (params?: any) => {
       const queryString = params ? new URLSearchParams(params).toString() : '';

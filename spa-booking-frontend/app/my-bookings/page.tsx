@@ -11,7 +11,7 @@ import { normalizePhone, validatePhone, type FieldError } from '@/lib/validation
 import type { Booking } from '@/types';
 
 const PAYMENT_STATUS_LABEL = {
-  unpaid: 'Unpaid', pending: 'Awaiting confirmation', paid: 'Paid', refunded: 'Refunded',
+  unpaid: 'Unpaid', pending: 'Awaiting confirmation', paid: 'Paid', refunded: 'Refunded', package: 'Covered by package',
 } as const;
 
 const inputClass ='rounded-xl border border-line bg-white px-4 py-3 text-espresso placeholder:text-ink-soft/60';

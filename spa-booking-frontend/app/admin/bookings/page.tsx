@@ -72,7 +72,7 @@ function BookingCard({ b, onAction, onOpen }: { b: any; onAction: (id: number, a
         <div className="text-ink-soft">#{b.bookingCode}{b.bookingDate ? `, ${b.bookingDate}` : ''}</div>
         {b.status !== 'Cancelled' && b.paymentStatus && (
           <div className="mt-0.5 text-xs text-ink-soft" data-testid="booking-payment">
-            {t(({ unpaid: 'Unpaid', pending: 'Awaiting confirmation', paid: 'Paid', refunded: 'Refunded' } as Record<string, string>)[b.paymentStatus] || 'Unpaid')}
+            {t(({ unpaid: 'Unpaid', pending: 'Awaiting confirmation', paid: 'Paid', refunded: 'Refunded', package: 'Covered by package' } as Record<string, string>)[b.paymentStatus] || 'Unpaid')}
             {typeof b.totalAmount === 'number' && b.totalAmount > 0 ? ` · ${b.totalAmount.toLocaleString('vi-VN')}đ` : ''}
           </div>
         )}

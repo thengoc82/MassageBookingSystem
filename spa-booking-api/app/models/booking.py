@@ -25,6 +25,9 @@ class Booking(db.Model):
     total_amount = db.Column(db.Integer, nullable=True)
     cancelled_at = db.Column(db.DateTime, nullable=True)
     late_cancel = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    # Set when the visit is covered by a membership package: 'daily' (fixed slot) or 'ticket' (bonus).
+    package_id = db.Column(db.Integer, db.ForeignKey('membership_packages.id'), nullable=True, index=True)
+    package_kind = db.Column(db.String(10), nullable=True)
     preferences_json = db.Column(db.Text, nullable=True)
     created_by = db.Column(db.String(20), default='customer')
     created_at = db.Column(db.DateTime, default=datetime.utcnow)

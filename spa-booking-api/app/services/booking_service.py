@@ -16,8 +16,8 @@ from app.models.course import Course
 from app.models.shop import Shop
 from app.services.bed_service import BedService
 from app.services.booking_access import canonical_phone
+from app.services import package_service, pricing_service
 from app.services import payment_service as PaymentService
-from app.services import pricing_service
 from app.services.customer_service import CustomerService
 from app.services.slot_service import SlotService
 from app.services.therapist_service import TherapistService
@@ -841,6 +841,7 @@ class BookingService:
             response_extra={'lateCancel': late},
         )
         PaymentService.on_booking_cancelled(booking_id)
+        package_service.on_booking_cancelled(booking_id)
         if late:
             BookingService._restrict_repeat_late_cancellers(result.phone_number)
         return result
@@ -936,6 +937,8 @@ class BookingService:
             result['lateCancel'] = bool(booking.late_cancel)
         result['totalAmount'] = booking.total_amount
         result['paymentStatus'] = PaymentService.payment_status(booking)
+        result['packageId'] = booking.package_id
+        result['packageKind'] = booking.package_kind
 
         if booking.therapist:
             result['therapistId'] = booking.therapist.id
