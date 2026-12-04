@@ -23,6 +23,28 @@ function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]?.toUpperCase()).join('');
 }
 
+function PhotoPicker({ onUploaded, label }: { onUploaded: (url: string) => void; label: string }) {
+  const { t } = useLocale();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function pick(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setBusy(true); setError('');
+    try { onUploaded((await api.admin.uploadStaffPhoto(file)).data.photoUrl); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not upload the photo.'); }
+    finally { setBusy(false); }
+  }
+  return (
+    <label className="block text-sm text-espresso">{label}
+      <input type="file" accept="image/jpeg,image/png,image/webp" onChange={pick} disabled={busy} className="mt-1 block w-full text-sm" />
+      {busy && <span className="text-xs text-ink-soft">{t('Uploading...')}</span>}
+      {error && <span role="alert" className="block text-xs text-booked-deep">{t(error)}</span>}
+    </label>
+  );
+}
+
 function Avatar({ url, name, size = 56 }: { url?: string | null; name: string; size?: number }) {
   const style = { width: size, height: size };
   if (url) {
@@ -144,6 +166,7 @@ function AdminTherapists() {
           <input placeholder={t("Username (login)")} value={form.username} onChange={e => setForm({ ...form, username: e.target.value })} className={inputClass} required />
           <input placeholder={t("Password")} type="password" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} className={inputClass} required />
           <input placeholder={t("Photo URL")} value={form.photoUrl} onChange={e => setForm({ ...form, photoUrl: e.target.value })} className={inputClass} />
+          <PhotoPicker label={t("Upload a photo")} onUploaded={url => setForm(current => ({ ...current, photoUrl: url }))} />
           <input placeholder={t("Years of experience")} type="number" min="0" value={form.experienceYears} onChange={e => setForm({ ...form, experienceYears: e.target.value })} className={inputClass} />
           <input placeholder={t("Specialties")} value={form.specialties} onChange={e => setForm({ ...form, specialties: e.target.value })} className={inputClass} />
           <input placeholder={t("Languages")} value={form.languages} onChange={e => setForm({ ...form, languages: e.target.value })} className={inputClass} />
@@ -202,6 +225,7 @@ function AdminTherapists() {
                       </label>
                       <Avatar url={draft.photoUrl.trim() || null} name={draft.name || th.name} />
                     </div>
+                    <PhotoPicker label={translate('Upload a photo')} onUploaded={url => patchDraft({ photoUrl: url })} />
                     <label className="text-sm text-espresso">{translate('Languages')}
                       <input value={draft.languages} onChange={e => patchDraft({ languages: e.target.value })} className={`${inputClass} mt-1 block w-full`} placeholder="Tiếng Việt, English" />
                     </label>

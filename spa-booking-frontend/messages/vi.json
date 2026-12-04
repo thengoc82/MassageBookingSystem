@@ -775,5 +775,8 @@
   "Time each day": "Giờ mỗi ngày",
   "Payment method": "Hình thức thanh toán",
   "Sell package": "Bán gói",
-  "Package created. Confirm the money when it arrives.": "Đã tạo gói. Hãy xác nhận khi đã nhận tiền."
+  "Package created. Confirm the money when it arrives.": "Đã tạo gói. Hãy xác nhận khi đã nhận tiền.",
+  "Upload a photo": "Tải ảnh lên",
+  "Uploading...": "Đang tải ảnh...",
+  "Could not upload the photo.": "Không tải được ảnh."
 }

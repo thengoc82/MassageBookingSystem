@@ -775,5 +775,8 @@
   "Time each day": "Time each day",
   "Payment method": "Payment method",
   "Sell package": "Sell package",
-  "Package created. Confirm the money when it arrives.": "Package created. Confirm the money when it arrives."
+  "Package created. Confirm the money when it arrives.": "Package created. Confirm the money when it arrives.",
+  "Upload a photo": "Upload a photo",
+  "Uploading...": "Uploading...",
+  "Could not upload the photo.": "Could not upload the photo."
 }

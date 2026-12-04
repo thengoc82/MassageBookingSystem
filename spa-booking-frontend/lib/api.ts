@@ -214,6 +214,12 @@ export const api = {
     decideStaffTransfer: (id: number, action: 'approve' | 'reject' | 'cancel') =>
       authFetch(`${API_BASE_URL}/admin/staff-transfers/${id}/${action}`, { method: 'PATCH' }),
     getPackages: (status?: string) => authFetch(`${API_BASE_URL}/admin/packages${status ? `?status=${status}` : ''}`),
+    uploadStaffPhoto: (file: File) => {
+      const body = new FormData();
+      body.append('file', file);
+      // No JSON content type here: the browser must set the multipart boundary itself.
+      return fetch(`${API_BASE_URL}/admin/uploads/staff-photo`, { method: 'POST', headers: authHeaders(), body }).then(handleResponse);
+    },
     createPackage: (data: Record<string, unknown>) => authFetch(`${API_BASE_URL}/packages`, { method: 'POST', body: JSON.stringify(data) }),
     getProfile: (phone: string) => authFetch(`${API_BASE_URL}/admin/profile?phone=${encodeURIComponent(phone)}`),
     unlinkPhone: (phoneNumber: string) => authFetch(`${API_BASE_URL}/admin/profile/links`, {
