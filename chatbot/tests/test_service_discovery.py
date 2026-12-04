@@ -34,7 +34,9 @@ async def test_chat_catalog_rejects_addon_as_main_and_preserves_group_options():
     await send('book a massage')
     listed = await send('Shinjuku Store')
     assert listed.message == 'Which service would you like? Please choose a main service below!'
-    assert {item.courseName for item in listed.choices} == {'Main Massage', 'Second Massage'}
+    assert {item.courseName for item in listed.choices if item.type == 'service'} == {'Main Massage', 'Second Massage'}
+    assert {item.courseName for item in listed.choices if item.type == 'addon'} == {'Head Extra'}
+    assert all(item.disabled for item in listed.choices if item.type == 'addon')
     assert 'Invalid Extra' not in listed.message
     rejected = await send('Head Extra')
     assert 'add-on' in rejected.message

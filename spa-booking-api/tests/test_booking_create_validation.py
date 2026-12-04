@@ -176,3 +176,33 @@ def test_create_preserves_multi_main_and_addon_contract(client, booking_payload,
     assert len(booking.services) == 4
     assert len(booking.addons) == 2
     assert len(booking.booking_therapists) == 2
+
+
+def test_create_validates_two_addons_for_each_guest_and_combined_duration(
+    client, booking_payload, sample_courses
+):
+    addons = [Course(shop_id=booking_payload['shopId'], name=name, duration=minutes,
+                     price=price, course_type='addon')
+              for name, minutes, price in [('Aroma', 15, 1000), ('Head', 20, 1200)]]
+    db.session.add_all(addons)
+    db.session.commit()
+    for therapist in Therapist.query.all():
+        therapist.qualified_courses.extend(addons)
+    db.session.commit()
+    payload = {
+        **booking_payload, 'duration': 95, 'numberOfPeople': 2,
+        'services': [{'personIndex': person, 'courseId': sample_courses[0].id} for person in (1, 2)],
+        'addOns': [{'personIndex': person, 'courseId': addon.id}
+                   for person in (1, 2) for addon in addons],
+        'selectedCourses': [{'courseId': sample_courses[0].id, 'duration': 60, 'price': 6000}]
+                           + [{'courseId': addon.id, 'duration': addon.duration, 'price': addon.price}
+                              for addon in addons],
+    }
+    wrong = client.post('/api/bookings', json={**payload, 'duration': 90})
+    assert wrong.status_code == 400
+    created = client.post('/api/bookings', json=payload)
+    assert created.status_code == 201, created.get_json()
+    booking = db.session.get(Booking, created.get_json()['data']['bookingId'])
+    assert len(booking.services) == 2
+    assert len(booking.addons) == 4
+    assert booking.end_time.strftime('%H:%M') == '11:35'

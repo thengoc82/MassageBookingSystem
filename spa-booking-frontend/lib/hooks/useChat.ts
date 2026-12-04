@@ -30,7 +30,8 @@ type ChatResponse = {
 
 export type ChatChoice =
   | { type: "branch"; branchId: number }
-  | { type: "service"; courseId: number; duration: number }
+  | { type: "service"; courseId: number; duration: number; price?: number }
+  | { type: "addon"; courseId: number; duration: number; price: number; action: "add" | "remove" }
   | { type: "date"; date: string }
   | { type: "time"; date: string; startTime: string }
   | { type: "guests"; numberOfPeople: number }
@@ -45,6 +46,9 @@ export type ChatChoiceOption = ChatChoice & {
   closeTime?: string;
   courseName?: string;
   description?: string;
+  fullDescription?: string;
+  courseType?: "main" | "addon";
+  disabled?: boolean;
   price?: number;
 };
 
@@ -59,7 +63,7 @@ export type BookingProgress = {
   active: boolean;
   stage: string | null;
   details: Partial<Record<
-    "shop" | "service" | "date" | "duration" | "people" | "time" |
+    "shop" | "service" | "add_ons" | "date" | "duration" | "people" | "time" |
     "time_preference" | "therapist" | "phone" | "booking_code" | "status" | "total_price", string | number
   >>;
   missing: string[];
@@ -241,13 +245,14 @@ export const useChat = (userId: string | null) => {
   const sendChoice = useCallback((option: ChatChoiceOption) => {
     const { type } = option;
     const choice: ChatChoice = type === "branch" ? { type, branchId: option.branchId } :
-      type === "service" ? { type, courseId: option.courseId, duration: option.duration } :
+      type === "service" ? { type, courseId: option.courseId, duration: option.duration, price: option.price } :
+      type === "addon" ? { type, courseId: option.courseId, duration: option.duration, price: option.price, action: option.action } :
       type === "date" ? { type, date: option.date } :
       type === "time" ? { type, date: option.date, startTime: option.startTime } :
       type === "guests" ? { type, numberOfPeople: option.numberOfPeople } :
       type === "staff" ? { type, preferenceType: option.preferenceType, preferenceValue: option.preferenceValue ?? null } :
       { type: "confirmation", action: option.action };
-    const display = option.type === "service" ? `${option.courseName} · ${option.label}` :
+    const display = option.type === "service" || option.type === "addon" ? `${option.type === "addon" && option.action === "remove" ? t("Remove") + " " : ""}${option.courseName} · ${option.label}` :
       option.type === "guests" ? `${option.numberOfPeople} ${t("guests")}` : t(option.label);
     return sendRequest({ choice }, display);
   }, [sendRequest, t]);

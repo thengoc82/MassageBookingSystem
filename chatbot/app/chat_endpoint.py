@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from chatbot.app.chat_choices import (
     BranchChoice, ChatChoiceOption, ChatChoiceRequest, ConfirmationChoice,
-    DateChoice, GuestsChoice, ServiceChoice, StaffChoice, TimeChoice, choices_for_state,
+    AddonChoice, DateChoice, GuestsChoice, ServiceChoice, StaffChoice, TimeChoice, choices_for_state,
 )
 
 from chatbot.app.config import Settings
@@ -419,6 +419,19 @@ def _course_selection(message: str, courses: list[CourseInfo]) -> tuple[CourseIn
     return None, "unrelated"
 
 
+def _is_course_change_request(message: str, state: ConversationState) -> bool:
+    normalized = unaccent(message).casefold()
+    if not state.booking_context.course_id or not re.match(
+        r"^\s*(?:add|include|remove|them|bo)\b", normalized
+    ):
+        return False
+    if re.search(r"\b(?:booking|appointment|reservation)\b", normalized):
+        return False
+    return bool(re.search(r"\b(?:service|course|treatment|massage|addon|add.?on|dich vu|lieu trinh)\b", normalized)
+                or any(unaccent(item.get("courseName", "")).casefold() in normalized
+                       for item in state.booking_context.catalog_courses if item.get("courseName")))
+
+
 def _welcome_message() -> str:
     return (
         "Welcome! I'm your AI massage booking assistant. I can help you book a massage, "
@@ -656,7 +669,8 @@ class ChatEndpoint:
         """Check an offered answer against Flask, then hand it to the normal dialogue path."""
         offered = await self._response_choices(state)
         if not any(option.type == choice.type and all(
-            getattr(option, key) == value for key, value in choice.model_dump().items() if key != "type"
+            getattr(option, key) == value for key, value in choice.model_dump().items()
+            if key != "type" and value is not None
         ) for option in offered):
             raise ValueError("That choice is no longer offered for this step. Please choose a current option.")
         assert self._tool_registry is not None
@@ -671,21 +685,37 @@ class ChatEndpoint:
                 return shop.shopName, shop.shopName
             state.last_tool_result = fresh.model_dump(mode="json")
             return f"shop id {shop.shopId}", shop.shopName
-        if isinstance(choice, ServiceChoice):
+        if isinstance(choice, (ServiceChoice, AddonChoice)):
             shop_id = state.booking_context.shop_id
             if shop_id is None:
                 raise ValueError("Please choose a branch first.")
+            if isinstance(choice, AddonChoice) and not state.booking_context.course_id:
+                raise ValueError("Choose a primary service before adding an add-on.")
+            if isinstance(choice, AddonChoice) and choice.action == "remove":
+                selected = next((item for item in state.booking_context.selected_course_options
+                                 if item.get("courseType") == "addon" and item.get("courseId") == choice.courseId
+                                 and item.get("duration") == choice.duration and item.get("price") == choice.price), None)
+                if selected is None:
+                    raise ValueError("That add-on is no longer selected.")
+                return f"remove service {choice.courseId}", f"remove {selected['courseName']}"
             fresh = await self._tool_registry.get("searchCourses").execute(SearchCoursesRequest(shopId=shop_id))
+            kind = "addon" if isinstance(choice, AddonChoice) else "main"
             course = next((item for item in fresh.data if item.courseId == choice.courseId
-                           and item.courseType == "main" and (item.status or "").casefold() != "inactive"), None) if fresh.success else None
-            option = next((item for item in _valid_course_options(course) if item.duration == choice.duration), None) if course else None
+                           and item.courseType == kind and (item.status or "").casefold() != "inactive"), None) if fresh.success else None
+            matching = [item for item in _valid_course_options(course) if item.duration == choice.duration
+                        and (choice.price is None or item.price == choice.price)] if course else []
+            option = matching[0] if len(matching) == 1 else None
             if option is None:
                 raise ValueError("That service or duration is no longer available at this branch.")
-            displayed = next((item for item in offered if item.type == "service" and item.courseId == choice.courseId
-                              and item.duration == choice.duration), None)
+            displayed = next((item for item in offered if item.type == ("addon" if kind == "addon" else "service")
+                              and item.courseId == choice.courseId and item.duration == choice.duration
+                              and item.price == option.price), None)
             if displayed is None or displayed.price != option.price:
                 raise ValueError("That service price changed. Please choose the updated option.")
             state.last_tool_result = fresh.model_dump(mode="json")
+            if isinstance(choice, AddonChoice):
+                verb = "add" if choice.action == "add" else "remove"
+                return f"{verb} service {choice.courseId} {choice.duration} min {option.price:,} VND", f"{verb} {course.courseName} · {choice.duration} min"
             words = (f"service {choice.courseId} " if state.phase == ConversationPhase.SEARCHING_COURSES else "")
             return f"{words}{choice.duration} min {option.price:,} VND", f"{course.courseName} · {choice.duration} min"
         if isinstance(choice, StaffChoice):
@@ -901,6 +931,15 @@ class ChatEndpoint:
                 response_data = response.data
                 response_success = response.success
                 metrics.incr("go_back_total")
+            elif isinstance(request.choice, ServiceChoice) and state.phase != ConversationPhase.SEARCHING_COURSES:
+                response = await self._select_primary_from_choice(request.choice, state, conversation)
+                state, response_message, response_data, response_success = (
+                    response.state, response.message, response.data, response.success)
+            elif isinstance(request.choice, AddonChoice) or _is_course_change_request(message, state):
+                response = await self._handle_extra_course_reply(message, state, conversation)
+                assert response is not None
+                state, response_message, response_data, response_success = (
+                    response.state, response.message, response.data, response.success)
             else:
                 classified = self._classify_intent(message)
                 info_intent = classify_information(message, state)
@@ -1856,28 +1895,83 @@ class ChatEndpoint:
         if price_match:
             ctx.primary_price = int(price_match.group(1).replace(",", ""))
 
+    async def _select_primary_from_choice(
+        self, choice: ServiceChoice, state: ConversationState, conversation: Conversation
+    ) -> IntentResponse:
+        ctx = state.booking_context
+        catalog = SearchCoursesResponse.model_validate(state.last_tool_result).data
+        course = next(item for item in catalog if item.courseId == choice.courseId and item.courseType == "main")
+        option = next(item for item in _valid_course_options(course)
+                      if item.duration == choice.duration and (choice.price is None or item.price == choice.price))
+        retained = [item for item in ctx.selected_course_options if item.get("courseType") == "addon"
+                    and any(candidate.courseId == item["courseId"] and candidate.courseType == "addon"
+                            and any(opt.duration == item["duration"] and opt.price == item["price"]
+                                    for opt in _valid_course_options(candidate)) for candidate in catalog)]
+        self._set_primary_course(state, course, catalog)
+        ctx.selected_course_options = [{"courseId": course.courseId, "courseName": course.courseName,
+                                         "courseType": "main", "duration": option.duration,
+                                         "price": option.price}, *retained]
+        ctx.addon_ids = [item["courseId"] for item in retained]
+        ctx.primary_price = option.price
+        ctx.duration = sum(item["duration"] for item in ctx.selected_course_options)
+        ctx.start_time = ctx.time_preference = None
+        ctx.therapist_id = ctx.therapist_preference_type = ctx.therapist_preference_value = None
+        state.invalidate_availability()
+        state.phase = ConversationPhase.COLLECTING_INFO
+        return await self._advance_booking_details(state, conversation)
+
     async def _handle_extra_course_reply(
         self, message: str, state: ConversationState, conversation: Conversation
     ) -> IntentResponse | None:
-        if not re.match(r"^\s*(?:add|include)\b", message, re.IGNORECASE):
+        normalized = unaccent(message).casefold()
+        action = re.match(r"^\s*(add|include|them|remove|bo)\b", normalized)
+        if not action or not _is_course_change_request(message, state):
             return None
         if state.phase not in {
             ConversationPhase.COLLECTING_INFO, ConversationPhase.SEARCHING_SLOTS,
-            ConversationPhase.COLLECTING_PHONE, ConversationPhase.CONFIRMING_ACTION,
+            ConversationPhase.SELECTING_THERAPIST, ConversationPhase.COLLECTING_PHONE,
+            ConversationPhase.CONFIRMING_ACTION,
         } or not state.booking_context.course_id:
             return None
         ctx = state.booking_context
-        catalog = [CourseInfo.model_validate(item) for item in ctx.catalog_courses]
-        course, _ = _course_selection(message, catalog)
-        if course is None:
-            msg = "Please name a listed course or add-on to add."
-        elif course.courseId == ctx.course_id or any(item['courseId'] == course.courseId for item in ctx.selected_course_options):
-            msg = "That course is already selected. Choose a different course or add-on."
+        removing = action.group(1) in {"remove", "bo"}
+        if removing:
+            catalog = [CourseInfo.model_validate(item) for item in ctx.catalog_courses]
+        else:
+            try:
+                fresh = await self._tool_registry.get("searchCourses").execute(SearchCoursesRequest(shopId=ctx.shop_id))
+                if not fresh.success:
+                    raise ValueError("Catalog lookup failed")
+                catalog = [item for item in fresh.data if item.courseType in {"main", "addon"}
+                           and (item.status or "").casefold() != "inactive" and _valid_course_options(item)]
+            except (ChatbotError, ValueError):
+                msg = "I couldn't verify the current add-ons. Please try again."
+                conversation.add_message("assistant", msg)
+                return IntentResponse(False, msg, state, conversation)
+            ctx.catalog_courses = [item.model_dump(mode="json") for item in catalog]
+        course, _ = _course_selection(message, [item for item in catalog if item.courseType == "addon"]
+                                       if removing else catalog)
+        selected_addons = [item for item in ctx.selected_course_options if item.get("courseType") == "addon"]
+        if removing:
+            generic = re.fullmatch(r"\s*(?:remove|bo)\s+(?:all\s+)?(?:add.?ons?|additional services?|dich vu bo sung)\s*[.!?]*", normalized)
+            id_match = re.search(r"\bservice\s+(\d+)\b", normalized)
+            ids = ({item["courseId"] for item in selected_addons} if generic else
+                   {course.courseId} if course else
+                   {int(id_match.group(1))} if id_match else set())
+            if not ids or not any(item["courseId"] in ids for item in selected_addons):
+                msg = "Please name a selected add-on to remove." if selected_addons else "No add-ons are selected."
+            else:
+                ctx.selected_course_options = [item for item in ctx.selected_course_options
+                                               if item.get("courseType") != "addon" or item["courseId"] not in ids]
+                ctx.addon_ids = [item["courseId"] for item in ctx.selected_course_options if item.get("courseType") == "addon"]
+                return await self._after_course_selection_change(state, conversation)
+        elif course is None:
+            msg = "Please name a listed add-on to add."
         elif not ctx.selected_course_options:
-            msg = "Choose the main course duration first, then add another course or add-on."
+            msg = "Choose the main service duration first, then add an add-on."
         else:
             options = _valid_course_options(course)
-            duration_match = re.search(r"\b(\d+)\s*(?:m|min|minutes)\b", message.casefold())
+            duration_match = re.search(r"\b(\d+)\s*(?:m|min|minutes|phut)\b", normalized)
             price_match = re.search(r"\b([\d,]+)\s*(?:vnd|đ)\b", message.casefold())
             duration = int(duration_match.group(1)) if duration_match else None
             price = int(price_match.group(1).replace(",", "")) if price_match else None
@@ -1885,21 +1979,28 @@ class ChatEndpoint:
                        and (price is None or option.price == price)]
             if len(choices) != 1:
                 labels = ", ".join(f"{item.duration} min at {item.price:,} VND" for item in options)
-                msg = f"Choose one option for {course.courseName}: {labels}. Say 'add {course.courseName} 15 min 100,000 VND', using an option shown."
+                msg = f"Choose one option for {course.courseName}: {labels}."
             else:
                 option = choices[0]
+                ctx.selected_course_options = [item for item in ctx.selected_course_options
+                                               if item.get("courseId") != course.courseId]
                 ctx.selected_course_options.append({
                     'courseId': course.courseId, 'courseName': course.courseName,
                     'courseType': course.courseType, 'duration': option.duration, 'price': option.price,
                 })
-                ctx.duration = sum(item['duration'] for item in ctx.selected_course_options)
-                ctx.start_time = None
-                ctx.time_preference = None
-                state.invalidate_availability()
-                state.phase = ConversationPhase.COLLECTING_INFO
-                return await self._advance_booking_details(state, conversation)
+                ctx.addon_ids = [item["courseId"] for item in ctx.selected_course_options if item.get("courseType") == "addon"]
+                return await self._after_course_selection_change(state, conversation)
         conversation.add_message("assistant", msg)
         return IntentResponse(False, msg, state, conversation)
+
+    async def _after_course_selection_change(self, state: ConversationState, conversation: Conversation) -> IntentResponse:
+        ctx = state.booking_context
+        ctx.duration = sum(item["duration"] for item in ctx.selected_course_options)
+        ctx.start_time = ctx.time_preference = None
+        ctx.therapist_id = ctx.therapist_preference_type = ctx.therapist_preference_value = None
+        state.invalidate_availability()
+        state.phase = ConversationPhase.COLLECTING_INFO
+        return await self._advance_booking_details(state, conversation)
 
     async def _handle_course_reply(
         self, message: str, state: ConversationState, conversation: Conversation
@@ -2964,6 +3065,13 @@ class ChatEndpoint:
             msg = "What phone number should we use for the booking?"
         else:
             return await self._run_search_slots(state, conversation, get_metrics())
+        if ctx.course_id and ctx.catalog_courses and not any(
+            choice.type == "addon" for choice in choices_for_state(state)
+        ):
+            addons = [CourseInfo.model_validate(item) for item in ctx.catalog_courses
+                      if item.get("courseType") == "addon"]
+            if addons:
+                msg += "\n" + _service_fallback(addons)
         conversation.add_message("assistant", msg)
         return IntentResponse(True, msg, state, conversation)
 

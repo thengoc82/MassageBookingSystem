@@ -72,7 +72,12 @@ export default function ChatWindow({ onClose }: Props) {
       (groups[choice.courseId] ??= []).push(choice);
       return groups;
     }, {});
-  const otherChoices = choices.filter((choice) => choice.type !== "service");
+  const addonGroups = choices.filter((choice) => choice.type === "addon")
+    .reduce<Record<number, ChatChoiceOption[]>>((groups, choice) => {
+      (groups[choice.courseId] ??= []).push(choice);
+      return groups;
+    }, {});
+  const otherChoices = choices.filter((choice) => choice.type !== "service" && choice.type !== "addon");
   const timeChoices = Array.from(otherChoices.filter((choice): choice is ChatChoiceOption & { type: "time"; date: string; startTime: string } => choice.type === "time")
     .reduce((unique, choice) => {
       const key = `${choice.date}-${choice.startTime}`;
@@ -109,10 +114,10 @@ export default function ChatWindow({ onClose }: Props) {
       ref={index === 0 ? firstChoiceRef : undefined}
       type="button"
       onClick={() => sendChoice(choice)}
-      disabled={isLoading}
+      disabled={isLoading || choice.disabled}
       aria-pressed={choice.selected ?? false}
-      aria-label={choice.type === "service" ? `${choice.courseName}, ${choiceLabel(choice)}` : choiceLabel(choice)}
-      className={`min-h-11 rounded-[10px] border px-3 py-2 text-left text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze-deep disabled:cursor-not-allowed disabled:opacity-50 ${choice.selected ? "border-bronze-deep bg-bronze-soft font-semibold" : "border-bronze bg-ivory text-bronze-deep hover:bg-bronze-soft"}`}
+      aria-label={choice.type === "addon" ? `${choice.action === "remove" ? t("Remove") : t("Add")} ${choice.courseName}, ${choiceLabel(choice)}` : choice.type === "service" ? `${choice.courseName}, ${choiceLabel(choice)}` : choiceLabel(choice)}
+      className={`${choice.type === "service" || choice.type === "addon" ? "min-h-9 rounded-md px-2.5 py-1 text-xs sm:text-sm" : "min-h-11 rounded-[10px] px-3 py-2 text-sm"} border text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze-deep disabled:cursor-not-allowed disabled:opacity-50 ${choice.selected ? "border-bronze-deep bg-bronze-soft font-semibold" : "border-bronze bg-ivory text-bronze-deep hover:bg-bronze-soft"}`}
     >
       {choiceLabel(choice)}
     </button>
@@ -212,6 +217,7 @@ export default function ChatWindow({ onClose }: Props) {
               <dl className="mt-3 divide-y divide-line rounded-lg bg-cream px-3">
               {Object.entries(bookingProgress.details).map(([key, value]) => {
                 const label = key === "total_price" ? t("Total price") :
+                  key === "add_ons" ? t("Additional services (Add-ons)") :
                   key === "booking_code" ? t("booking code") :
                   key === "phone" ? t("Phone Number") :
                   key === "time" && bookingProgress.requires_confirmation ? t("Checked time") :
@@ -262,16 +268,39 @@ export default function ChatWindow({ onClose }: Props) {
         </form>}
 
         {choices.length > 0 && (
-          <div aria-label={t("Booking choices")} className="space-y-3 rounded-xl border border-line bg-white p-3">
-            {Object.entries(serviceGroups).map(([courseId, options]) => (
-              <div key={courseId} className="rounded-lg bg-cream p-3">
-                <p className="font-semibold text-espresso">{options[0].courseName}</p>
-                {options[0].description && <p className="mt-1 text-xs text-ink-soft">{options[0].description}</p>}
-                <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={options[0].courseName}>
-                  {options.map((option, index) => choiceButton(option, index))}
+          <div aria-label={t("Booking choices")} className="space-y-2 rounded-xl border border-line bg-white p-2 sm:p-2.5">
+            {Object.keys(serviceGroups).length > 0 && <section aria-label={t("Primary service")} className="space-y-1.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{t("Primary service")}</h3>
+              {Object.entries(serviceGroups).map(([courseId, options]) => (
+                <div key={courseId} className={`rounded-md border px-2.5 py-2 ${options.some(option => option.selected) ? "border-bronze-deep bg-bronze-soft/40" : "border-line bg-cream"}`}>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="min-w-0 text-sm font-semibold leading-5 text-espresso">{options[0].courseName}</p>
+                    {options[0].fullDescription && <details className="shrink-0 text-xs text-ink-soft"><summary className="cursor-pointer text-bronze-deep">{t("Details")}</summary><p className="pt-1">{options[0].fullDescription}</p></details>}
+                  </div>
+                  {options[0].description && <p className="truncate text-xs leading-4 text-ink-soft" title={options[0].description}>{options[0].description}</p>}
+                  <div className="mt-1 flex flex-wrap gap-1.5" role="group" aria-label={options[0].courseName}>
+                    {options.map((option, index) => choiceButton(option, index))}
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </section>}
+            {Object.keys(addonGroups).length > 0 && <section aria-label={t("Additional services (Add-ons)")} className="space-y-1.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{t("Additional services (Add-ons)")}</h3>
+              {Object.values(addonGroups).some(options => options.some(option => option.disabled)) &&
+                <p className="text-xs text-ink-soft">{t("Choose a primary service to add extras.")}</p>}
+              {Object.entries(addonGroups).map(([courseId, options]) => (
+                <div key={courseId} className={`rounded-md border px-2.5 py-2 ${options.some(option => option.selected) ? "border-bronze-deep bg-bronze-soft/40" : "border-line bg-cream"}`}>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="min-w-0 text-sm font-semibold leading-5 text-espresso">{options[0].courseName}</p>
+                    {options[0].fullDescription && <details className="shrink-0 text-xs text-ink-soft"><summary className="cursor-pointer text-bronze-deep">{t("Details")}</summary><p className="pt-1">{options[0].fullDescription}</p></details>}
+                  </div>
+                  {options[0].description && <p className="truncate text-xs leading-4 text-ink-soft" title={options[0].description}>{options[0].description}</p>}
+                  <div className="mt-1 flex flex-wrap gap-1.5" role="group" aria-label={options[0].courseName}>
+                    {options.map((option, index) => choiceButton(option, index))}
+                  </div>
+                </div>
+              ))}
+            </section>}
             {regularChoices.length > 0 && (
               <div className="flex flex-wrap gap-2" role="group" aria-label={t("Available choices")}>
                 {regularChoices.map((choice, index) => choice.type === "branch" ? (

@@ -157,6 +157,39 @@ it("sends a typed service choice and keeps later text replies working", async ()
   } finally { global.fetch = originalFetch; }
 });
 
+it("uses server progress and choices after add-on clicks and text removal", async () => {
+  const addon = { type: "addon" as const, courseId: 8, courseName: "Massage tinh dầu",
+    duration: 15, price: 100000, action: "add" as const, label: "15 min · 100,000đ" };
+  const selected = { ...addon, action: "remove" as const, selected: true };
+  const progress = (duration: number, price: number, add_ons?: string) => ({
+    active: true, stage: "details", details: { service: "Massage", duration, total_price: price, add_ons },
+    missing: ["date"], requires_confirmation: false,
+  });
+  const fetchMock = jest.fn()
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, session_id: "s1", message: "Choose add-ons",
+      choices: [addon], booking_progress: progress(60, 500000) }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, session_id: "s1", message: "What date?",
+      choices: [selected], booking_progress: progress(75, 600000, "Massage tinh dầu") }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, session_id: "s1", message: "What date?",
+      choices: [addon], booking_progress: progress(60, 500000) }) });
+  const originalFetch = global.fetch;
+  global.fetch = fetchMock as typeof fetch;
+  try {
+    const { result } = renderHook(() => useChat(null));
+    await act(async () => { await result.current.sendMessage("Book"); });
+    await act(async () => { await result.current.sendChoice(result.current.choices[0]); });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).choice).toEqual({
+      type: "addon", courseId: 8, duration: 15, price: 100000, action: "add",
+    });
+    expect(result.current.bookingProgress?.details).toMatchObject({ duration: 75, total_price: 600000,
+      add_ons: "Massage tinh dầu" });
+    expect(result.current.choices[0]).toMatchObject({ selected: true, action: "remove" });
+    await act(async () => { await result.current.sendMessage("Bỏ dịch vụ bổ sung"); });
+    expect(result.current.bookingProgress?.details).toMatchObject({ duration: 60, total_price: 500000 });
+    expect(result.current.choices[0]).toMatchObject({ action: "add" });
+  } finally { global.fetch = originalFetch; }
+});
+
 it("submits a staff preference through the same chat endpoint", async () => {
   const staff = { type: "staff" as const, preferenceType: "specific" as const,
     preferenceValue: 1, label: "Aiko Tanaka" };

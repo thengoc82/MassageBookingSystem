@@ -93,3 +93,14 @@ Audit, contract, identifiers, validation, and limitations: [interactive booking 
 | Final confirmation | Complete server-derived progress summary and confirm/change/cancel choices; existing checkpoint and Flask idempotency guard the write. | [x] |
 | Accessibility and regression tests | Responsive cards, selected/loading/error states, keyboard focus, bilingual mocked end-to-end chat journeys and an information-only inquiry. | [x] |
 | Live browser-to-Redis-to-Flask acceptance | Chromium passed Vietnamese and English mixed-turn bookings and an information-only branch inquiry against a disposable SQLite database. Row counts increased by exactly one for each confirmed booking and zero for the inquiry. | [x] |
+
+## Compact service selection and add-ons (2026-12-04)
+
+| Task | Result | Status |
+| --- | --- | --- |
+| Compact service picker | Primary and add-on options use short one-line summaries, small duration-price buttons, and expandable full descriptions. Add-ons are visible but disabled until a primary service is chosen. Mobile and desktop browser measurements check card height and horizontal overflow. | [x] |
+| Shared add-on selection | Typed add/remove choices and Vietnamese/English text update the saved conversation draft; selected add-ons and totals return in booking progress. | [x] |
+| Booking validation | Combined duration and all course IDs are sent to Flask availability; final `services`, `addOns`, and `selectedCourses` include every guest and selected option. Flask rejects duration mismatches and checks course qualifications. | [x] |
+| Regression coverage | Chat choice, text, payload, Flask create/availability, hook synchronization, component interaction, and responsive browser tests added. | [x] |
+
+Verification: `venv/bin/python -m pytest chatbot/tests -q --disable-warnings -p no:cacheprovider` — 569 passed; `PYTHONPATH=.. ../venv/bin/python -m pytest tests -q --disable-warnings -p no:cacheprovider` in `spa-booking-api` — 142 passed, 9 skipped; `npm test -- --runInBand` in `spa-booking-frontend` — 123 passed; `npx tsc --noEmit` and targeted ESLint — passed; `npx playwright test e2e/service-selection-compact.spec.ts --reporter=line` against the local Next.js server with mocked chat choices — 2 passed at 390px and 1280px. The browser test does not exercise a live Redis-backed chatbot session.

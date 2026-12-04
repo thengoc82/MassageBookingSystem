@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from chatbot.conversation.state import ConversationPhase, ConversationState
 from chatbot.conversation.catalog import valid_course_options
 from chatbot.conversation.booking_details import local_today
-from chatbot.models import SearchCoursesResponse, SearchShopsResponse, SearchAvailableSlotsResponse
+from chatbot.models import CourseInfo, SearchCoursesResponse, SearchShopsResponse, SearchAvailableSlotsResponse
 
 
 def short_description(description: str | None) -> str | None:
@@ -31,6 +31,15 @@ class ServiceChoice(_Choice):
     type: Literal["service"]
     courseId: int = Field(gt=0)
     duration: int = Field(gt=0)
+    price: int | None = Field(default=None, ge=0)
+
+
+class AddonChoice(_Choice):
+    type: Literal["addon"]
+    courseId: int = Field(gt=0)
+    duration: int = Field(gt=0)
+    price: int = Field(ge=0)
+    action: Literal["add", "remove"]
 
 
 class DateChoice(_Choice):
@@ -73,13 +82,13 @@ class ConfirmationChoice(_Choice):
 
 
 ChatChoiceRequest = Annotated[
-    BranchChoice | ServiceChoice | DateChoice | TimeChoice | GuestsChoice | StaffChoice | ConfirmationChoice,
+    BranchChoice | ServiceChoice | AddonChoice | DateChoice | TimeChoice | GuestsChoice | StaffChoice | ConfirmationChoice,
     Field(discriminator="type"),
 ]
 
 
 class ChatChoiceOption(_Choice):
-    type: Literal["branch", "service", "date", "time", "guests", "staff", "confirmation"]
+    type: Literal["branch", "service", "addon", "date", "time", "guests", "staff", "confirmation"]
     label: str
     branchId: int | None = None
     address: str | None = None
@@ -87,7 +96,9 @@ class ChatChoiceOption(_Choice):
     closeTime: str | None = None
     courseId: int | None = None
     courseName: str | None = None
+    courseType: Literal["main", "addon"] | None = None
     description: str | None = None
+    fullDescription: str | None = None
     duration: int | None = None
     price: int | None = None
     date: Date | None = None
@@ -95,14 +106,16 @@ class ChatChoiceOption(_Choice):
     numberOfPeople: int | None = None
     preferenceType: Literal["no_preference", "gender", "specific"] | None = None
     preferenceValue: int | Literal["Male", "Female"] | None = None
-    action: Literal["confirm", "change", "cancel"] | None = None
+    action: Literal["confirm", "change", "cancel", "add", "remove"] | None = None
     selected: bool = False
+    disabled: bool = False
 
     @model_validator(mode="after")
     def complete_for_type(self):
         required = {
             "branch": ("branchId",),
             "service": ("courseId", "duration", "price"),
+            "addon": ("courseId", "duration", "price", "action"),
             "date": ("date",),
             "time": ("date", "startTime"),
             "guests": ("numberOfPeople",),
@@ -140,26 +153,32 @@ def choices_for_state(state: ConversationState) -> list[ChatChoiceOption]:
             courses = None
         if courses and courses.success:
             for course in courses.data:
-                if course.courseType != "main" or (course.status or "").casefold() == "inactive":
+                if course.courseType not in {"main", "addon"} or (course.status or "").casefold() == "inactive":
                     continue
                 for option in valid_course_options(course):
                     result.append(ChatChoiceOption(
-                        type="service", label=f"{option.duration} min · {option.price:,}đ",
+                        type="service" if course.courseType == "main" else "addon",
+                        label=f"{option.duration} min · {option.price:,}đ",
                         courseId=course.courseId, courseName=course.courseName,
-                        description=short_description(course.description), duration=option.duration, price=option.price,
+                        courseType=course.courseType, description=short_description(course.description),
+                        fullDescription=course.description,
+                        duration=option.duration, price=option.price,
+                        action="add" if course.courseType == "addon" else None,
+                        disabled=course.courseType == "addon",
                     ))
     elif state.phase == ConversationPhase.COLLECTING_INFO:
         if ctx.course_id and ctx.duration is None:
             for raw in ctx.catalog_courses:
                 if raw.get("courseId") != ctx.course_id:
                     continue
-                from chatbot.models import CourseInfo
                 course = CourseInfo.model_validate(raw)
                 for option in valid_course_options(course):
                     result.append(ChatChoiceOption(
                         type="service", label=f"{option.duration} min · {option.price:,}đ",
                         courseId=course.courseId, courseName=course.courseName,
-                        description=short_description(course.description), duration=option.duration, price=option.price,
+                        courseType="main", description=short_description(course.description),
+                        fullDescription=course.description,
+                        duration=option.duration, price=option.price,
                     ))
         elif ctx.date and ctx.duration and ctx.number_of_people is None:
             result.extend(ChatChoiceOption(type="guests", label=f"{n} guest" if n == 1 else f"{n} guests", numberOfPeople=n)
@@ -217,4 +236,45 @@ def choices_for_state(state: ConversationState) -> list[ChatChoiceOption]:
     elif state.phase == ConversationPhase.CONFIRMING_ACTION and state.pending_action and state.pending_action.tool_name == "createBooking" and state.pending_action.status == "pending":
         result.extend(ChatChoiceOption(type="confirmation", label=label, action=action)
                       for action, label in (("confirm", "Confirm booking"), ("change", "Change details"), ("cancel", "Cancel")))
+    # The saved draft is the only selection state. Keep the catalog controls
+    # available while later booking details are collected so text and clicks
+    # always reflect the same current services.
+    if ctx.shop_id and ctx.course_id and state.phase in {
+        ConversationPhase.COLLECTING_INFO, ConversationPhase.SEARCHING_SLOTS,
+        ConversationPhase.SELECTING_THERAPIST, ConversationPhase.COLLECTING_PHONE,
+    }:
+        try:
+            catalog = [CourseInfo.model_validate(item) for item in ctx.catalog_courses]
+        except (ValueError, TypeError):
+            catalog = []
+        selected = {item.get("courseId"): item for item in ctx.selected_course_options}
+        result = [item for item in result if item.type != "service"]
+        for course in catalog:
+            if (course.status or "").casefold() == "inactive":
+                continue
+            for option in valid_course_options(course):
+                chosen = selected.get(course.courseId)
+                is_selected = bool(chosen and chosen.get("duration") == option.duration
+                                   and chosen.get("price") == option.price)
+                common = dict(courseId=course.courseId, courseName=course.courseName,
+                              courseType=course.courseType, description=short_description(course.description),
+                              fullDescription=course.description,
+                              duration=option.duration, price=option.price,
+                              label=f"{option.duration} min · {option.price:,}đ", selected=is_selected)
+                if course.courseType == "main":
+                    result.append(ChatChoiceOption(type="service", **common))
+                elif course.courseType == "addon":
+                    result.append(ChatChoiceOption(type="addon", action="remove" if is_selected else "add", **common))
+        for item in ctx.selected_course_options:
+            if item.get("courseType") != "addon" or any(
+                choice.type == "addon" and choice.courseId == item.get("courseId") and choice.selected
+                for choice in result
+            ):
+                continue
+            if all(isinstance(item.get(key), int) for key in ("courseId", "duration", "price")):
+                result.append(ChatChoiceOption(
+                    type="addon", courseId=item["courseId"], courseName=item.get("courseName"),
+                    courseType="addon", duration=item["duration"], price=item["price"],
+                    label=f"{item['duration']} min · {item['price']:,}đ", action="remove", selected=True,
+                ))
     return result

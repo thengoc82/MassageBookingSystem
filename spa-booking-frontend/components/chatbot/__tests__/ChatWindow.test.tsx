@@ -341,4 +341,59 @@ describe("ChatWindow", () => {
     expect(screen.getByRole("button", { name: "Massage, 30 min · 300,000đ" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Massage, 60 min · 500,000đ" })).toBeDisabled();
   });
+
+  it("renders compact primary and add-on sections with selected and removable options", async () => {
+    const sendChoice = jest.fn();
+    const choices = [
+      { type: "service", courseId: 7, courseName: "Massage toàn thân", duration: 60, price: 500000,
+        label: "60 min · 500,000đ", selected: true, description: "Thư giãn toàn thân.",
+        fullDescription: "Thư giãn toàn thân. Mô tả chi tiết về liệu trình." },
+      { type: "service", courseId: 10, courseName: "Massage chân", duration: 30, price: 200000,
+        label: "30 min · 200,000đ", selected: false },
+      { type: "addon", courseId: 8, courseName: "Massage tinh dầu", duration: 15, price: 100000,
+        label: "15 min · 100,000đ", selected: true, action: "remove" },
+      { type: "addon", courseId: 9, courseName: "Chăm sóc đầu", duration: 20, price: 120000,
+        label: "20 min · 120,000đ", selected: false, action: "add" },
+    ];
+    mockUseChat.mockReturnValue({ messages: [], input: "", setInput: mockSetInput,
+      sendMessage: mockSendMessage, sendChoice, isLoading: false, error: null,
+      pendingConfirmation: false, choices, confirm: jest.fn(), cancel: jest.fn(),
+      bookingProgress: { active: true, stage: "details", missing: ["date"], requires_confirmation: false,
+        details: { service: "Massage toàn thân", add_ons: "Massage tinh dầu", duration: 75, total_price: 1200000 } },
+    });
+    render(<ChatWindow onClose={() => {}} />);
+    const primary = screen.getByRole("region", { name: "Primary service" });
+    const addons = screen.getByRole("region", { name: "Additional services (Add-ons)" });
+    expect(within(primary).getAllByRole("button")).toHaveLength(2);
+    expect(within(addons).getAllByRole("button")).toHaveLength(2);
+    const selected = screen.getByRole("button", { name: "Remove Massage tinh dầu, 15 min · 100,000đ" });
+    expect(selected).toHaveAttribute("aria-pressed", "true");
+    expect(selected.className).toContain("min-h-9");
+    expect(screen.getByText("Thư giãn toàn thân.").className).toContain("truncate");
+    expect(screen.getByText("Details")).toBeInTheDocument();
+    expect(screen.getByLabelText("Booking progress")).toHaveTextContent("75 min");
+    expect(screen.getByLabelText("Booking progress")).toHaveTextContent("1,200,000");
+    await userEvent.click(selected);
+    expect(sendChoice).toHaveBeenCalledWith(choices[2]);
+    await userEvent.click(screen.getByRole("button", { name: "Add Chăm sóc đầu, 20 min · 120,000đ" }));
+    expect(sendChoice).toHaveBeenCalledWith(choices[3]);
+    expect(screen.getByLabelText("Booking choices").className).toContain("sm:p-2.5");
+  });
+
+  it("shows catalog add-ons before primary selection without allowing an early add", () => {
+    mockUseChat.mockReturnValue({ messages: [], input: "", setInput: mockSetInput,
+      sendMessage: mockSendMessage, sendChoice: jest.fn(), isLoading: false, error: null,
+      pendingConfirmation: false, confirm: jest.fn(), cancel: jest.fn(),
+      choices: [
+        { type: "service", courseId: 7, courseName: "Massage", duration: 60, price: 500000,
+          label: "60 min · 500,000đ" },
+        { type: "addon", courseId: 8, courseName: "Massage tinh dầu", duration: 15,
+          price: 100000, action: "add", disabled: true, label: "15 min · 100,000đ" },
+      ],
+    });
+    render(<ChatWindow onClose={() => {}} />);
+    expect(screen.getByRole("region", { name: "Additional services (Add-ons)" })).toBeInTheDocument();
+    expect(screen.getByText("Choose a primary service to add extras.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add Massage tinh dầu, 15 min · 100,000đ" })).toBeDisabled();
+  });
 });

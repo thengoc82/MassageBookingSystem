@@ -281,6 +281,8 @@ class ConversationState(BaseModel):
         fields = {
             "shop": ctx.shop_name,
             "service": ctx.course_name,
+            "add_ons": ", ".join(item["courseName"] for item in ctx.selected_course_options
+                                    if item.get("courseType") == "addon") or None,
             "date": ctx.date,
             "duration": ctx.duration,
             "people": ctx.number_of_people,
