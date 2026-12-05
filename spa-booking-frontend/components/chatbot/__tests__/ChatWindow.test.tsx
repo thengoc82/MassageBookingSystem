@@ -519,4 +519,37 @@ describe("ChatWindow", () => {
     expect(screen.getByText("Choose a primary service to add extras.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add Massage tinh dầu, 15 min · 100,000đ" })).toBeDisabled();
   });
+
+  it("renders SePay bank-transfer payment card without simulated wording and links to payment page", () => {
+    const syncPaymentStatus = jest.fn();
+    mockUseChat.mockReturnValue({
+      messages: [],
+      input: "",
+      setInput: mockSetInput,
+      sendMessage: mockSendMessage,
+      sendChoice: jest.fn(),
+      isLoading: false,
+      error: null,
+      pendingConfirmation: false,
+      confirm: jest.fn(),
+      cancel: jest.fn(),
+      pendingPayment: {
+        bookingId: 42,
+        bookingCode: "BK-2026-0042",
+        status: "PENDING_PAYMENT",
+        totalAmount: 650000,
+        currency: "VND",
+        invoiceUrl: "/bookings/42/pay",
+        transactionRef: "SPBK2026004201ABCD",
+      },
+      syncPaymentStatus,
+    });
+    render(<ChatWindow onClose={() => {}} />);
+    expect(screen.getByText("SePay bank transfer")).toBeInTheDocument();
+    expect(screen.getByText(/BK-2026-0042/)).toBeInTheDocument();
+    expect(screen.getByText("SPBK2026004201ABCD")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Proceed to Payment" })).toHaveAttribute("href", "/bookings/42/pay");
+    expect(screen.queryByText(/SIMULATED PAYMENT/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Simulated/i)).not.toBeInTheDocument();
+  });
 });

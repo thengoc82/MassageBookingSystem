@@ -1477,11 +1477,28 @@ class ChatEndpoint:
             state.set_write_status("committed")
             state.finish_booking(result.bookingCode, result.bookingId)
             if result.status == "PENDING_PAYMENT":
-                msg = (
-                    f"Your appointment slot is temporarily reserved. Code: {result.bookingCode}. "
-                    f"Status: PENDING_PAYMENT. Booking ID: {result.bookingId}. "
-                    f"Please complete the simulated QR payment on the invoice page within 10 minutes."
+                payment_data = self._build_pending_payment_data(
+                    booking_id=result.bookingId,
+                    booking_code=result.bookingCode,
+                    status=result.status,
+                    total_amount=result.totalAmount,
+                    currency=result.currency,
+                    hold=result.hold,
+                    payment=result.payment,
+                    payment_token=result.paymentToken,
+                    invoice_url=result.invoiceUrl,
                 )
+                msg = self._format_pending_payment_message(
+                    booking_code=result.bookingCode,
+                    status_text=" Status: PENDING_PAYMENT.",
+                    booking_id_text=f" Booking ID: {result.bookingId}.",
+                    price_text="",
+                    assigned="",
+                    payment=result.payment,
+                    invoice_url=payment_data["invoiceUrl"],
+                )
+                conversation.add_message("assistant", msg)
+                return IntentResponse(True, msg, state, conversation, data=payment_data)
             else:
                 msg = f"Flask confirmed your booking. Code: {result.bookingCode}. Status: {result.status or 'Booked'}. Booking ID: {result.bookingId}."
         else:
@@ -3273,27 +3290,77 @@ class ChatEndpoint:
             else:
                 price_text = f" Total: {int(booking['totalAmount']):,} VND."
         if booking.get("status") == "PENDING_PAYMENT":
-            msg = (
-                f"Your appointment slot is temporarily reserved. Code: {booking['bookingCode']}."
-                f"{status_text}{booking_id}{price_text}{assigned} "
-                "Please complete the simulated QR payment on the invoice page within 10 minutes."
+            payment_data = self._build_pending_payment_data(
+                booking_id=booking.get("bookingId"),
+                booking_code=booking.get("bookingCode"),
+                status=booking.get("status"),
+                total_amount=booking.get("totalAmount"),
+                currency=booking.get("currency"),
+                hold=booking.get("hold"),
+                payment=booking.get("payment"),
+                payment_token=booking.get("paymentToken"),
+                invoice_url=booking.get("invoiceUrl"),
             )
-            payment_data = {
-                "bookingId": booking.get("bookingId"),
-                "bookingCode": booking.get("bookingCode"),
-                "status": booking.get("status"),
-                "totalAmount": booking.get("totalAmount"),
-                "currency": booking.get("currency"),
-                "hold": booking.get("hold"),
-                "payment": booking.get("payment"),
-                "paymentToken": booking.get("paymentToken"),
-                "invoiceUrl": booking.get("invoiceUrl") or f"/bookings/{booking.get('bookingId')}/pay",
-            }
+            msg = self._format_pending_payment_message(
+                booking_code=booking["bookingCode"],
+                status_text=status_text,
+                booking_id_text=booking_id,
+                price_text=price_text,
+                assigned=assigned,
+                payment=booking.get("payment"),
+                invoice_url=payment_data["invoiceUrl"],
+            )
             conversation.add_message("assistant", msg)
             return IntentResponse(True, msg, state, conversation, data=payment_data)
         msg = f"Flask confirmed your booking. Code: {booking['bookingCode']}.{status_text}{booking_id}{price_text}{assigned}"
         conversation.add_message("assistant", msg)
         return IntentResponse(True, msg, state, conversation)
+
+    @staticmethod
+    def _build_pending_payment_data(
+        *,
+        booking_id: int | None,
+        booking_code: str | None,
+        status: str | None,
+        total_amount: int | float | None,
+        currency: str | None,
+        hold: dict | None,
+        payment: dict | None,
+        payment_token: str | None,
+        invoice_url: str | None,
+    ) -> dict:
+        """Build the structured payment payload returned with PENDING_PAYMENT responses."""
+        return {
+            "bookingId": booking_id,
+            "bookingCode": booking_code,
+            "status": status,
+            "totalAmount": total_amount,
+            "currency": currency,
+            "hold": hold,
+            "payment": payment,
+            "paymentToken": payment_token,
+            "invoiceUrl": invoice_url or f"/bookings/{booking_id}/pay",
+        }
+
+    @staticmethod
+    def _format_pending_payment_message(
+        *,
+        booking_code: str,
+        status_text: str,
+        booking_id_text: str,
+        price_text: str,
+        assigned: str,
+        payment: dict | None,
+        invoice_url: str,
+    ) -> str:
+        """Format the SePay bank-transfer payment prompt for a temporarily reserved booking."""
+        tx_ref = payment.get("transactionRef") if isinstance(payment, dict) else None
+        ref_text = f" Transfer reference: {tx_ref}." if tx_ref else ""
+        return (
+            f"Your appointment slot is temporarily reserved. Code: {booking_code}."
+            f"{status_text}{booking_id_text}{price_text}{assigned}{ref_text} "
+            f"Please complete the bank transfer via QR on the payment page ({invoice_url}) within 10 minutes."
+        )
 
     async def _advance_booking_details(
         self, state: ConversationState, conversation: Conversation, invalid_duration: bool = False

@@ -499,9 +499,9 @@ export default function ChatWindow({ onClose }: Props) {
         )}
 
         {pendingPayment && (
-          <div aria-label={t("Simulated payment")} className="rounded-xl border border-bronze/40 bg-white p-3 text-sm text-espresso">
+          <div aria-label={t("Bank transfer payment")} className="rounded-xl border border-bronze/40 bg-white p-3 text-sm text-espresso">
             <p className="text-[11px] font-bold uppercase tracking-wider text-bronze-deep">
-              SIMULATED PAYMENT - NOT A REAL TRANSACTION
+              {t("SePay bank transfer")}
             </p>
             <p className="mt-1 font-semibold">
               {pendingPayment.bookingCode} · {t(pendingPayment.status)}
@@ -511,13 +511,23 @@ export default function ChatWindow({ onClose }: Props) {
                 {t("Total price")}: {new Intl.NumberFormat(locale === "vi" ? "vi-VN" : "en-US", { style: "currency", currency: pendingPayment.currency || "VND", maximumFractionDigits: 0 }).format(pendingPayment.totalAmount)}
               </p>
             )}
+            {pendingPayment.transactionRef && (
+              <p className="text-xs text-ink-soft">
+                {t("Transfer note")}: <span className="font-mono font-semibold text-espresso">{pendingPayment.transactionRef}</span>
+              </p>
+            )}
+            {pendingPayment.status === "PENDING_PAYMENT" && (
+              <p className="mt-1 text-xs text-ink-soft">
+                {t("Scan the QR code or complete the bank transfer on the payment page within 10 minutes.")}
+              </p>
+            )}
             <div className="mt-2.5 flex flex-wrap gap-2">
               {pendingPayment.status === "PENDING_PAYMENT" && (
                 <a
                   href={pendingPayment.invoiceUrl}
                   className="inline-flex min-h-9 items-center rounded-lg bg-espresso px-3 py-1.5 text-xs font-semibold text-white hover:bg-espresso-2"
                 >
-                  {t("Proceed to Simulated Payment")}
+                  {t("Proceed to Payment")}
                 </a>
               )}
               <button

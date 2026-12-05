@@ -13,6 +13,7 @@ export interface PendingChatPayment {
   currency?: string;
   invoiceUrl: string;
   paymentStatus?: string;
+  transactionRef?: string;
   expiresAt?: string;
 }
 
@@ -238,7 +239,7 @@ export const useChat = (userId: string | null) => {
             savePaymentToken(rawData.bookingId, rawData.paymentToken);
           }
           const hold = rawData.hold as { expiresAt?: string } | undefined;
-          const payment = rawData.payment as { status?: string; expiresAt?: string } | undefined;
+          const payment = rawData.payment as { status?: string; expiresAt?: string; transactionRef?: string } | undefined;
           setPendingPayment({
             bookingId: rawData.bookingId,
             bookingCode: String(rawData.bookingCode || ""),
@@ -247,6 +248,7 @@ export const useChat = (userId: string | null) => {
             currency: typeof rawData.currency === "string" ? rawData.currency : "VND",
             invoiceUrl: typeof rawData.invoiceUrl === "string" ? rawData.invoiceUrl : `/bookings/${rawData.bookingId}/pay`,
             paymentStatus: payment?.status,
+            transactionRef: typeof payment?.transactionRef === "string" ? payment.transactionRef : undefined,
             expiresAt: hold?.expiresAt || payment?.expiresAt,
           });
         }
@@ -333,7 +335,7 @@ export const useChat = (userId: string | null) => {
       if (nextStatus === "CONFIRMED" || nextPayStatus === "PAID") {
         addMessage({
           role: "assistant",
-          content: t("Simulated payment confirmed for booking {code}. Status: CONFIRMED.", { code: pendingPayment.bookingCode }),
+          content: t("Payment confirmed for booking {code}. Status: CONFIRMED.", { code: pendingPayment.bookingCode }),
         });
       } else if (nextStatus === "EXPIRED" || nextPayStatus === "EXPIRED") {
         addMessage({

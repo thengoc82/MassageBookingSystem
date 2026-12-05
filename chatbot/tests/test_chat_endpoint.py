@@ -315,3 +315,44 @@ async def test_close_when_not_initialized() -> None:
     endpoint = ChatEndpoint()
     await endpoint.close()
     assert endpoint._initialized is False
+
+
+def test_pending_payment_message_uses_sepay_flow_without_simulated_wording() -> None:
+    from chatbot.conversation.language import localize_reply
+
+    payment = {"transactionRef": "SPBK00901ABCD", "status": "PENDING"}
+    data = ChatEndpoint._build_pending_payment_data(
+        booking_id=9,
+        booking_code="BK009",
+        status="PENDING_PAYMENT",
+        total_amount=500000,
+        currency="VND",
+        hold={"expiresAt": "2026-12-05T03:00:00Z"},
+        payment=payment,
+        payment_token="tok-123",
+        invoice_url=None,
+    )
+    assert data["invoiceUrl"] == "/bookings/9/pay"
+    assert data["paymentToken"] == "tok-123"
+    assert data["payment"] == payment
+
+    en_msg = ChatEndpoint._format_pending_payment_message(
+        booking_code="BK009",
+        status_text=" Status: PENDING_PAYMENT.",
+        booking_id_text=" Booking ID: 9.",
+        price_text=" Total: 500,000 VND.",
+        assigned="",
+        payment=payment,
+        invoice_url=data["invoiceUrl"],
+    )
+    assert "simulated" not in en_msg.lower()
+    assert "/bookings/9/pay" in en_msg
+    assert "SPBK00901ABCD" in en_msg
+    assert "bank transfer" in en_msg.lower()
+
+    vi_msg = localize_reply(en_msg, "vi")
+    assert "mô phỏng" not in vi_msg.lower()
+    assert "simulated" not in vi_msg.lower()
+    assert "/bookings/9/pay" in vi_msg
+    assert "SPBK00901ABCD" in vi_msg
+    assert "chuyển khoản ngân hàng" in vi_msg.lower()
