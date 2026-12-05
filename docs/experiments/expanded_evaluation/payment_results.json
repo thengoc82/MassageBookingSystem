@@ -1,0 +1,27 @@
+{
+  "suite": [
+    "tests/test_sepay_hmac.py",
+    "tests/test_payments_and_loyalty.py",
+    "tests/test_payment_and_holds.py",
+    "tests/test_packages.py"
+  ],
+  "total_tests": 81,
+  "passed": 78,
+  "failed": 3,
+  "elapsed_sec": 40.55,
+  "environment": "Flask test_client + SQLite (SePay Test Mode)",
+  "discovered_failures": [
+    {
+      "test": "tests/test_sepay_hmac.py::test_sepay_hmac_rejects_empty_or_null_external_id[   ]",
+      "finding": "Whitespace-only external_id ('   ') was not stripped/rejected and inserted a BankTransaction row with external_id='   '."
+    },
+    {
+      "test": "tests/test_sepay_hmac.py::test_sepay_hmac_concurrent_duplicate_webhook_race",
+      "finding": "10 concurrent duplicate webhooks with identical external_id triggered an unhandled SQLAlchemy IntegrityError on bank_transactions.external_id instead of gracefully returning 200 idempotently."
+    },
+    {
+      "test": "tests/test_sepay_hmac.py::test_sepay_hmac_package_activation_retried_after_transient_error",
+      "finding": "If PackageService.activate_package_from_attempt fails after BankTransaction is committed, a subsequent retry of the same webhook is treated as a duplicate BankTransaction (200) and leaves MembershipPackage in 'pending' state."
+    }
+  ]
+}

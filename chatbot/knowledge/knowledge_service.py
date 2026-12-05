@@ -6,7 +6,9 @@ metadata-aware reranking, and section deduplication.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
+import math
 from threading import Lock
 from typing import Any, List
 
@@ -98,6 +100,10 @@ class KnowledgeService:
         self._embedding_service = embedding_service or vector_store.get_embedding_service()
         self._min_score = min_score
         self._query_lock = Lock()
+        self._bm25_cache_key: tuple[str, ...] | None = None
+        self._bm25_docs: dict[str, tuple[Counter[str], set[str], set[str], int]] = {}
+        self._bm25_df: Counter[str] = Counter()
+        self._bm25_avgdl: float = 1.0
 
     @property
     def vector_store(self) -> VectorStore:
@@ -136,7 +142,7 @@ class KnowledgeService:
             return []
 
         query_vector = np.asarray(query_embeddings[0], dtype=float).tolist()
-        candidate_k = max(top_k * 3, 15)
+        candidate_k = max(top_k * 5, 25)
         vector_results = (
             self._vector_store.search(query_vector, candidate_k, filter)
             if filter
@@ -162,25 +168,76 @@ class KnowledgeService:
         inferred_cats = set(infer_query_categories(raw_query))
         query_terms = _meaningful_terms(raw_query)
 
+        # Compute Okapi BM25 scores using cached chunk token statistics.
+        bm25_scores: dict[str, float] = {}
+        if query_terms and len(candidates) > 1:
+            cache_key = tuple(sorted(candidates.keys()))
+            if self._bm25_cache_key != cache_key:
+                docs_map: dict[str, tuple[Counter[str], set[str], set[str], int]] = {}
+                df: Counter[str] = Counter()
+                total_len = 0
+                for cid, (ch, _) in candidates.items():
+                    h_set = _meaningful_terms(ch.heading or "")
+                    b_set = _meaningful_terms(ch.content or "")
+                    h_toks = list(h_set)
+                    b_toks = list(b_set)
+                    toks = h_toks * 2 + b_toks
+                    doc_cnt = Counter(toks)
+                    dl = sum(doc_cnt.values())
+                    total_len += dl
+                    docs_map[cid] = (doc_cnt, h_set, b_set, dl)
+                    for t in doc_cnt:
+                        df[t] += 1
+                self._bm25_docs = docs_map
+                self._bm25_df = df
+                self._bm25_avgdl = total_len / max(1, len(docs_map))
+                self._bm25_cache_key = cache_key
+
+            n_docs = len(self._bm25_docs)
+            avgdl = self._bm25_avgdl
+            k1, b_param = 1.5, 0.75
+            max_bm25 = 0.0
+            for cid in candidates:
+                doc_cnt, _, _, dl = self._bm25_docs[cid]
+                s = 0.0
+                for t in query_terms:
+                    tf = doc_cnt.get(t, 0)
+                    if tf == 0:
+                        continue
+                    n_t = self._bm25_df.get(t, 0)
+                    idf = math.log(1.0 + (n_docs - n_t + 0.5) / (n_t + 0.5))
+                    s += idf * (tf * (k1 + 1.0)) / (tf + k1 * (1.0 - b_param + b_param * dl / max(1.0, avgdl)))
+                bm25_scores[cid] = s
+                if s > max_bm25:
+                    max_bm25 = s
+            if max_bm25 > 0.0:
+                for cid in bm25_scores:
+                    bm25_scores[cid] /= max_bm25
+
         reranked: list[tuple[TextChunk, float]] = []
-        for chunk, vec_score in candidates.values():
-            lex = _lexical_score(raw_query, query_terms, chunk)
-            if vec_score > 0.0:
-                if lex > 0.0:
-                    base_score = 0.65 * vec_score + 0.35 * lex
-                else:
-                    base_score = 0.90 * vec_score
+        for cid, (chunk, vec_score) in candidates.items():
+            lex = bm25_scores.get(cid, _lexical_score(raw_query, query_terms, chunk))
+            cached = self._bm25_docs.get(cid)
+            if cached is not None:
+                _, h_terms, b_terms, _ = cached
             else:
-                # Lexical-only candidate (e.g. unaccented Vietnamese outside vector top-k).
-                base_score = 0.65 * lex
+                h_terms = _meaningful_terms(chunk.heading or "")
+                b_terms = _meaningful_terms(chunk.content or "")
+            h_cov = len(query_terms & h_terms) / max(1, len(query_terms))
+            b_cov = len(query_terms & b_terms) / max(1, len(query_terms))
+
+            if vec_score > 0.0:
+                base_score = 0.45 * vec_score + 0.30 * lex + 0.15 * h_cov + 0.10 * b_cov
+            else:
+                base_score = 0.65 * lex + 0.20 * h_cov + 0.15 * b_cov
 
             # Only apply soft metadata boosts when there is real semantic or lexical signal.
             boost = 0.0
             if base_score >= max(0.25, self._min_score * 0.7):
                 if chunk.language == query_lang:
-                    boost += 0.06
-                if chunk.category and chunk.category in inferred_cats:
                     boost += 0.05
+                if chunk.category and chunk.category in inferred_cats:
+                    boost += 0.04
 
             final_score = min(1.0, base_score + boost)
             if final_score >= self._min_score:

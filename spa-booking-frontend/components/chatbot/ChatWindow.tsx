@@ -181,7 +181,13 @@ export default function ChatWindow({ onClose }: Props) {
   ].filter(Boolean).join(" · ");
   const nextAction = editingDate ? t("Choose a date") :
     bookingProgress?.stage === "shop" ? t("Choose a branch") :
-    bookingProgress?.stage === "service" ? t("Choose services") :
+    bookingProgress?.stage === "service" ? (
+      bookingProgress.details.service && bookingProgress.details.duration
+        ? t("Confirm services")
+        : bookingProgress.details.service
+          ? t("Choose a duration")
+          : t("Choose services")
+    ) :
     bookingProgress?.stage === "details" ? (
       bookingProgress.missing.includes("duration") ? t("Choose a duration") :
       bookingProgress.missing.includes("date") ? t("Choose a date") :

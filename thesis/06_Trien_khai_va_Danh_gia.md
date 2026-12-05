@@ -8,8 +8,8 @@
   - `BookingService` và `HoldService` sử dụng `BEGIN IMMEDIATE` trên SQLite trước khi đọc/ghi khả dụng để ngăn ngừa xung đột đặt KTV cuối cùng hoặc giường cuối cùng.
   - Hỗ trợ `idempotency_key` trên `bookings` và `booking_write_operations` để chống lặp thao tác khi gửi lại yêu cầu.
 - **Tích hợp Thanh toán & Khách hàng thân thiết**:
-  - `QrPaymentService` sinh payload VietQR và quản lý `AppointmentHold` + `PaymentAttempt` có thời hạn (`expires_at`).
-  - `POST /api/payments/sepay` xác thực webhook SePay bằng `SEPAY_API_KEY`, ghi nhận `BankTransaction`, đối soát theo mã tham chiếu và tự động kích hoạt `PaymentService.confirm` / `PackageService.confirm` cùng cộng điểm `LoyaltyService`.
+  - `QrPaymentService` sinh URL ảnh VietQR động từ SePay (`qr.sepay.vn/img`) và quản lý `AppointmentHold` + `PaymentAttempt` có thời hạn (`expires_at`).
+  - `POST /api/payments/sepay` xác thực webhook SePay bằng chữ ký **HMAC-SHA256** (`X-SePay-Signature` và `X-SePay-Timestamp` với cửa sổ 300 giây), hỗ trợ đối soát cả tài khoản chính (`accountNumber`) và tài khoản ảo (`subAccount`), ghi nhận `BankTransaction`, và tự động kích hoạt `QrPaymentService.confirm_attempt_from_sepay` / `PaymentService.confirm` / `PackageService.confirm` cùng cộng điểm `LoyaltyService`.
 
 ### 6.1.2. Frontend (`spa-booking-frontend`)
 - **App Router & TypeScript**: Giao diện phân tách theo vai trò gồm luồng Khách hàng (`/shops`, `/dashboard`, `/reservation`, `/booking`, `/my-bookings`, `/packages`), Quản trị viên (`/admin/*`) và Kỹ thuật viên (`/therapist/*`).
@@ -26,9 +26,22 @@ Các bộ kiểm thử tự động đã được chạy trực tiếp trên mã
 
 | Thành phần | Công cụ & Lệnh kiểm thử | Kết quả quan sát được | Ghi chú |
 | --- | --- | --- | --- |
+| **Thanh toán & SePay HMAC** | `pytest` (`test_sepay_hmac.py`, `test_payments_and_loyalty.py`, `test_payment_and_holds.py`, `test_packages.py`) | **61 / 61 passed** (0 failed) | Kiểm chứng đầy đủ HMAC-SHA256, chống phát lại timestamp, khớp `subAccount` VA, hết hạn hold, trùng lặp giao dịch và gói thành viên. |
 | **Chatbot AI** | `pytest` (`chatbot/tests`) | **590 passed, 13 failed** (tổng 603 test cases) | 13 test thất bại tập trung ở một số kịch bản sửa dịch vụ/lựa chọn và `async` coroutine trong `test_chat_choices.py`, `test_confirmation_gate.py`, `test_phase2_conversation.py`, `test_booking_modification_flow.py`, `test_customer_experience.py`, `test_service_discovery.py`. |
-| **Frontend** | `jest --runInBand` (`spa-booking-frontend`) | **38/39 test suites passed; 141/143 tests passed** | 1 suite thất bại (`app/packages/page.test.tsx`, 2 tests) do thiếu mock `useRouter` của Next.js App Router trong môi trường Jest. |
-| **Backend API** | `pytest` (`spa-booking-api/tests`) | **Lỗi thu thập (21–22 collection errors)** | Gặp `ModuleNotFoundError: No module named 'tests.conftest'` khi chạy trực tiếp từ cấu hình hiện tại; các kết quả chạy toàn bộ luồng sống trước đây được lưu tham khảo trong `docs/internal/progress/task-12.md`. |
+| **Frontend** | `jest --runInBand` (`spa-booking-frontend`) | **38/39 test suites passed; 141/143 tests passed** | `InvoicePaymentView.test.tsx` đạt **3/3 passed**; 1 suite thất bại (`app/packages/page.test.tsx`, 2 tests) do thiếu mock `useRouter` của Next.js App Router trong môi trường Jest. |
+| **Backend API (Toàn bộ)** | `pytest` (`spa-booking-api/tests`) | Cần cấu hình `PYTHONPATH=.` khi chạy | Tránh xung đột với gói `tests` trong `site-packages`; đã bổ sung `spa-booking-api/tests/__init__.py` để chạy trực tiếp các suite thanh toán. |
+
+### 6.2.1. Kết quả Thực nghiệm Mở rộng (`docs/experiments/expanded_evaluation/`)
+
+Để tăng tính tổng quát và độ tin cậy thống kê trước Hội đồng, bộ thực nghiệm mở rộng (đã kiểm tra **0 trùng lặp / rò rỉ** giữa tập phát triển và blind holdout) được thực thi trực tiếp trên mã nguồn:
+
+| Phân hệ mở rộng | Quy mô | Kết quả đo được | Ghi chú & Giới hạn trung thực |
+| --- | --- | --- | --- |
+| **NLU (non-LLM)** | `250` mẫu (`50` reg / `100` dev / `100` holdout) | Holdout lượt đầu: **29.0% intent**, **82.0% full-turn slot** (`86%`/`96%` trên regression) | Bộ phân loại intent từ khóa bị overfit vào `nlu_v1`, trong khi trích xuất slot bằng regex ổn định. |
+| **RAG (`pgvector`)** | `150` câu (`50` dev sweep / `100` holdout) | Holdout (`0.35`): **80.6% Recall@5**, **82.2% Hit@5**, **0.640 MRR**, **51.1% coverage**, **p50 27.9 ms** | `BAAI/bge-m3` truy xuất tốt, nhưng Evidence Gate từ khóa còn 49 FP trên tập non-LLM. |
+| **E2E & Workload** | `40` E2E + `100` runs (`10×10`) | **40/40** E2E (`0` unconfirmed writes); **100/100** workload (**p50 17.75 ms**, **p95 39.40 ms**, **49.25 runs/s**) | Chạy trên Flask mock; test Redis+Flask thật gặp `503 VERIFICATION_UNAVAILABLE` do OTP chưa cấu hình trong `TestingConfig`. |
+| **Concurrency (SQLite)** | `400` requests (`4 × 100` luồng) | **4/4** bất biến đạt (**0** trùng `idempotencyKey`, **0** trùng KTV, **0** trùng giường, **0** chồng lấn create/modify) | Chứng minh trên SQLite file-backed; chưa thay thế kiểm thử tải PostgreSQL. |
+| **Payment & SePay HMAC** | `81` tests (`62` cũ + `19` ca biên mới) | **78 / 81 passed** | Phát hiện 3 lỗi ca biên thực tế: `external_id` khoảng trắng `'   '`, `IntegrityError` khi 10 webhook trùng đồng thời, và retry kích hoạt gói sau lỗi tạm thời. |
 
 ## 6.3. Đánh giá và Hướng phát triển
 

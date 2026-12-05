@@ -3,6 +3,10 @@ import { LocaleProvider } from '@/contexts/LocaleContext';
 import { api, clearCustomerBookingAccess, getCustomerBookingAccess } from '@/lib/api';
 import PackagesPage from './page';
 
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), prefetch: jest.fn(), back: jest.fn() }),
+}));
+
 jest.mock('@/lib/api', () => ({
   api: {
     packages: { plans: jest.fn(), list: jest.fn(), create: jest.fn() },
@@ -17,7 +21,7 @@ beforeEach(() => {
   jest.mocked(getCustomerBookingAccess).mockReturnValue({ phone: '0987654321', token: 'expired-token' });
   jest.mocked(api.packages.plans).mockResolvedValue({ data: [{ days: 30, price: 7200000, dayPrice: 240000, baseDayPrice: 300000, discountPercent: 20, bonusTickets: 1 }] } as never);
   jest.mocked(api.packages.list).mockResolvedValue({ data: [] } as never);
-  jest.mocked(api.shops.getAll).mockResolvedValue({ data: [{ shopId: 1, name: 'Test Spa' }] } as never);
+  jest.mocked(api.shops.getAll).mockResolvedValue({ data: [{ shopId: 1, shopName: 'Test Spa', name: 'Test Spa' }] } as never);
   jest.mocked(api.shops.getCourses).mockResolvedValue({ data: [{ courseId: 5, courseName: 'Full body', durations: [{ duration: 60 }] }] } as never);
 });
 

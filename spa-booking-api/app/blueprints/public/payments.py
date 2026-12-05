@@ -5,6 +5,7 @@ import re
 import time
 
 from flask import current_app, jsonify, request
+from sqlalchemy.exc import IntegrityError
 
 from app.blueprints.public import public_bp
 from app.extensions import db
@@ -165,10 +166,15 @@ def sepay_webhook():
         )
         return jsonify({'success': True})
 
-    external_id = str(data.get('id') or data.get('referenceCode') or '')
+    external_id = str(data.get('id') or data.get('referenceCode') or '').strip()
     if not external_id:
         raise ValidationError('A transaction id is required')
-    if BankTransaction.query.filter_by(external_id=external_id).first() is not None:
+    existing = BankTransaction.query.filter_by(external_id=external_id).first()
+    if existing is not None:
+        if existing.result == 'matched' and existing.package_id:
+            pkg = db.session.get(MembershipPackage, existing.package_id)
+            if pkg is not None and pkg.status == 'pending':
+                PackageService.confirm(pkg.id, actor)
         return jsonify({'success': True})  # idempotent retry
 
     now = utc_now()
@@ -203,7 +209,11 @@ def sepay_webhook():
             row.package_id = target.id
 
     db.session.add(row)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({'success': True})  # concurrent duplicate webhook delivery
 
     if row.result == 'matched':
         try:

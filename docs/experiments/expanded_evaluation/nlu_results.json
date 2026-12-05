@@ -1,0 +1,3910 @@
+{
+  "git_commit": "621c05f",
+  "fixed_local_date": "2026-12-01",
+  "regression_v2": {
+    "dataset": "nlu_regression_v2.jsonl",
+    "split": "regression",
+    "fixed_local_date": "2026-12-01",
+    "sample_count": 50,
+    "intent_accuracy": 0.86,
+    "macro_f1": 0.8507936507936508,
+    "per_intent": {
+      "book_massage": {
+        "support": 9,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "cancel_booking": {
+        "support": 4,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "faq": {
+        "support": 12,
+        "precision": 0.8888888888888888,
+        "recall": 0.6666666666666666,
+        "f1": 0.761904761904762
+      },
+      "greeting": {
+        "support": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "lookup_booking": {
+        "support": 5,
+        "precision": 1.0,
+        "recall": 0.8,
+        "f1": 0.888888888888889
+      },
+      "modify_booking": {
+        "support": 4,
+        "precision": 1.0,
+        "recall": 0.75,
+        "f1": 0.8571428571428571
+      },
+      "search_courses": {
+        "support": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "search_shops": {
+        "support": 6,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "search_slots": {
+        "support": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "unknown": {
+        "support": 1,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      }
+    },
+    "confusion": [
+      {
+        "gold": "book_massage",
+        "predicted": "book_massage",
+        "count": 9
+      },
+      {
+        "gold": "cancel_booking",
+        "predicted": "cancel_booking",
+        "count": 4
+      },
+      {
+        "gold": "faq",
+        "predicted": "faq",
+        "count": 8
+      },
+      {
+        "gold": "faq",
+        "predicted": "unknown",
+        "count": 4
+      },
+      {
+        "gold": "greeting",
+        "predicted": "greeting",
+        "count": 3
+      },
+      {
+        "gold": "lookup_booking",
+        "predicted": "lookup_booking",
+        "count": 4
+      },
+      {
+        "gold": "lookup_booking",
+        "predicted": "unknown",
+        "count": 1
+      },
+      {
+        "gold": "modify_booking",
+        "predicted": "modify_booking",
+        "count": 3
+      },
+      {
+        "gold": "modify_booking",
+        "predicted": "unknown",
+        "count": 1
+      },
+      {
+        "gold": "search_courses",
+        "predicted": "search_courses",
+        "count": 3
+      },
+      {
+        "gold": "search_shops",
+        "predicted": "search_shops",
+        "count": 6
+      },
+      {
+        "gold": "search_slots",
+        "predicted": "search_slots",
+        "count": 3
+      },
+      {
+        "gold": "unknown",
+        "predicted": "faq",
+        "count": 1
+      }
+    ],
+    "entity_exact_pairs": {
+      "true_positive": 45,
+      "predicted": 47,
+      "actual": 45,
+      "precision": 0.9574468085106383,
+      "recall": 1.0,
+      "f1": 0.9782608695652174
+    },
+    "full_turn_slot_accuracy": 0.96,
+    "accumulated_slot_accuracy": 0.96,
+    "per_language": {
+      "en": {
+        "count": 17,
+        "intent_accuracy": 0.8823529411764706,
+        "intent_macro_f1": 0.8555555555555555,
+        "entity_exact_pairs": {
+          "true_positive": 15,
+          "predicted": 16,
+          "actual": 15,
+          "precision": 0.9375,
+          "recall": 1.0,
+          "f1": 0.967741935483871
+        },
+        "full_turn_slot_accuracy": 0.9411764705882353,
+        "accumulated_slot_accuracy": 0.9411764705882353
+      },
+      "mixed": {
+        "count": 1,
+        "intent_accuracy": 1.0,
+        "intent_macro_f1": 1.0,
+        "entity_exact_pairs": {
+          "true_positive": 1,
+          "predicted": 1,
+          "actual": 1,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "full_turn_slot_accuracy": 1.0,
+        "accumulated_slot_accuracy": 1.0
+      },
+      "vi": {
+        "count": 16,
+        "intent_accuracy": 0.8125,
+        "intent_macro_f1": 0.925925925925926,
+        "entity_exact_pairs": {
+          "true_positive": 15,
+          "predicted": 15,
+          "actual": 15,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "full_turn_slot_accuracy": 1.0,
+        "accumulated_slot_accuracy": 1.0
+      },
+      "vi_ascii": {
+        "count": 16,
+        "intent_accuracy": 0.875,
+        "intent_macro_f1": 0.9629629629629629,
+        "entity_exact_pairs": {
+          "true_positive": 14,
+          "predicted": 15,
+          "actual": 14,
+          "precision": 0.9333333333333333,
+          "recall": 1.0,
+          "f1": 0.9655172413793104
+        },
+        "full_turn_slot_accuracy": 0.9375,
+        "accumulated_slot_accuracy": 0.9375
+      }
+    },
+    "errors": [
+      {
+        "id": "vi04",
+        "language": "vi",
+        "intent": [
+          "faq",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "vi12",
+        "language": "vi",
+        "intent": [
+          "faq",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "vi_ascii04",
+        "language": "vi_ascii",
+        "intent": [
+          "faq",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "vi_ascii12",
+        "language": "vi_ascii",
+        "intent": [
+          "faq",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "reg46",
+        "language": "vi",
+        "intent": [
+          "modify_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "duration": 60
+          },
+          {
+            "duration": 60
+          }
+        ],
+        "draft": [
+          {
+            "duration": 60
+          },
+          {
+            "duration": 60
+          }
+        ]
+      },
+      {
+        "id": "reg47",
+        "language": "en",
+        "intent": [
+          "lookup_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02"
+          },
+          {
+            "date": "2026-12-02"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02"
+          },
+          {
+            "date": "2026-12-02"
+          }
+        ]
+      },
+      {
+        "id": "reg48",
+        "language": "vi_ascii",
+        "intent": [
+          "lookup_booking",
+          "lookup_booking"
+        ],
+        "slots": [
+          {},
+          {
+            "phone_number": "0901234567"
+          }
+        ],
+        "draft": [
+          {},
+          {
+            "phone_number": "0901234567"
+          }
+        ]
+      },
+      {
+        "id": "reg50",
+        "language": "en",
+        "intent": [
+          "unknown",
+          "faq"
+        ],
+        "slots": [
+          {},
+          {
+            "date": "2026-12-01"
+          }
+        ],
+        "draft": [
+          {},
+          {
+            "date": "2026-12-01"
+          }
+        ]
+      }
+    ]
+  },
+  "dev_v2": {
+    "dataset": "nlu_dataset_v2.jsonl",
+    "split": "dev",
+    "fixed_local_date": "2026-12-01",
+    "sample_count": 100,
+    "intent_accuracy": 0.58,
+    "macro_f1": 0.5573814214681088,
+    "per_intent": {
+      "book_massage": {
+        "support": 20,
+        "precision": 0.8125,
+        "recall": 0.65,
+        "f1": 0.7222222222222223
+      },
+      "cancel_booking": {
+        "support": 10,
+        "precision": 0.8571428571428571,
+        "recall": 0.6,
+        "f1": 0.7058823529411764
+      },
+      "faq": {
+        "support": 10,
+        "precision": 0.3333333333333333,
+        "recall": 0.3,
+        "f1": 0.3157894736842105
+      },
+      "greeting": {
+        "support": 4,
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6666666666666666
+      },
+      "lookup_booking": {
+        "support": 10,
+        "precision": 1.0,
+        "recall": 0.4,
+        "f1": 0.5714285714285715
+      },
+      "modify_booking": {
+        "support": 12,
+        "precision": 1.0,
+        "recall": 0.6666666666666666,
+        "f1": 0.8
+      },
+      "search_courses": {
+        "support": 10,
+        "precision": 1.0,
+        "recall": 0.4,
+        "f1": 0.5714285714285715
+      },
+      "search_shops": {
+        "support": 10,
+        "precision": 0.875,
+        "recall": 0.7,
+        "f1": 0.7777777777777777
+      },
+      "search_slots": {
+        "support": 10,
+        "precision": 0.875,
+        "recall": 0.7,
+        "f1": 0.7777777777777777
+      },
+      "unknown": {
+        "support": 4,
+        "precision": 0.125,
+        "recall": 1.0,
+        "f1": 0.2222222222222222
+      },
+      "view_loyalty": {
+        "support": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      }
+    },
+    "confusion": [
+      {
+        "gold": "book_massage",
+        "predicted": "book_massage",
+        "count": 13
+      },
+      {
+        "gold": "book_massage",
+        "predicted": "faq",
+        "count": 1
+      },
+      {
+        "gold": "book_massage",
+        "predicted": "search_slots",
+        "count": 1
+      },
+      {
+        "gold": "book_massage",
+        "predicted": "unknown",
+        "count": 5
+      },
+      {
+        "gold": "cancel_booking",
+        "predicted": "book_massage",
+        "count": 1
+      },
+      {
+        "gold": "cancel_booking",
+        "predicted": "cancel_booking",
+        "count": 6
+      },
+      {
+        "gold": "cancel_booking",
+        "predicted": "unknown",
+        "count": 3
+      },
+      {
+        "gold": "faq",
+        "predicted": "cancel_booking",
+        "count": 1
+      },
+      {
+        "gold": "faq",
+        "predicted": "faq",
+        "count": 3
+      },
+      {
+        "gold": "faq",
+        "predicted": "unknown",
+        "count": 4
+      },
+      {
+        "gold": "faq",
+        "predicted": "view_loyalty",
+        "count": 2
+      },
+      {
+        "gold": "greeting",
+        "predicted": "greeting",
+        "count": 2
+      },
+      {
+        "gold": "greeting",
+        "predicted": "search_shops",
+        "count": 1
+      },
+      {
+        "gold": "greeting",
+        "predicted": "unknown",
+        "count": 1
+      },
+      {
+        "gold": "lookup_booking",
+        "predicted": "book_massage",
+        "count": 2
+      },
+      {
+        "gold": "lookup_booking",
+        "predicted": "faq",
+        "count": 1
+      },
+      {
+        "gold": "lookup_booking",
+        "predicted": "lookup_booking",
+        "count": 4
+      },
+      {
+        "gold": "lookup_booking",
+        "predicted": "unknown",
+        "count": 3
+      },
+      {
+        "gold": "modify_booking",
+        "predicted": "modify_booking",
+        "count": 8
+      },
+      {
+        "gold": "modify_booking",
+        "predicted": "unknown",
+        "count": 4
+      },
+      {
+        "gold": "search_courses",
+        "predicted": "faq",
+        "count": 3
+      },
+      {
+        "gold": "search_courses",
+        "predicted": "search_courses",
+        "count": 4
+      },
+      {
+        "gold": "search_courses",
+        "predicted": "unknown",
+        "count": 3
+      },
+      {
+        "gold": "search_shops",
+        "predicted": "search_shops",
+        "count": 7
+      },
+      {
+        "gold": "search_shops",
+        "predicted": "unknown",
+        "count": 3
+      },
+      {
+        "gold": "search_slots",
+        "predicted": "faq",
+        "count": 1
+      },
+      {
+        "gold": "search_slots",
+        "predicted": "search_slots",
+        "count": 7
+      },
+      {
+        "gold": "search_slots",
+        "predicted": "unknown",
+        "count": 2
+      },
+      {
+        "gold": "unknown",
+        "predicted": "unknown",
+        "count": 4
+      }
+    ],
+    "entity_exact_pairs": {
+      "true_positive": 103,
+      "predicted": 110,
+      "actual": 114,
+      "precision": 0.9363636363636364,
+      "recall": 0.9035087719298246,
+      "f1": 0.9196428571428572
+    },
+    "full_turn_slot_accuracy": 0.85,
+    "accumulated_slot_accuracy": 0.85,
+    "per_language": {
+      "en": {
+        "count": 29,
+        "intent_accuracy": 0.5172413793103449,
+        "intent_macro_f1": 0.5322222222222223,
+        "entity_exact_pairs": {
+          "true_positive": 32,
+          "predicted": 33,
+          "actual": 33,
+          "precision": 0.9696969696969697,
+          "recall": 0.9696969696969697,
+          "f1": 0.9696969696969697
+        },
+        "full_turn_slot_accuracy": 0.9310344827586207,
+        "accumulated_slot_accuracy": 0.9310344827586207
+      },
+      "mixed": {
+        "count": 20,
+        "intent_accuracy": 0.8,
+        "intent_macro_f1": 0.8057142857142857,
+        "entity_exact_pairs": {
+          "true_positive": 22,
+          "predicted": 22,
+          "actual": 23,
+          "precision": 1.0,
+          "recall": 0.9565217391304348,
+          "f1": 0.9777777777777777
+        },
+        "full_turn_slot_accuracy": 0.95,
+        "accumulated_slot_accuracy": 0.95
+      },
+      "vi": {
+        "count": 30,
+        "intent_accuracy": 0.5333333333333333,
+        "intent_macro_f1": 0.5017748917748918,
+        "entity_exact_pairs": {
+          "true_positive": 26,
+          "predicted": 31,
+          "actual": 32,
+          "precision": 0.8387096774193549,
+          "recall": 0.8125,
+          "f1": 0.8253968253968254
+        },
+        "full_turn_slot_accuracy": 0.7333333333333333,
+        "accumulated_slot_accuracy": 0.7333333333333333
+      },
+      "vi_ascii": {
+        "count": 21,
+        "intent_accuracy": 0.5238095238095238,
+        "intent_macro_f1": 0.5085714285714286,
+        "entity_exact_pairs": {
+          "true_positive": 23,
+          "predicted": 24,
+          "actual": 26,
+          "precision": 0.9583333333333334,
+          "recall": 0.8846153846153846,
+          "f1": 0.9199999999999999
+        },
+        "full_turn_slot_accuracy": 0.8095238095238095,
+        "accumulated_slot_accuracy": 0.8095238095238095
+      }
+    },
+    "errors": [
+      {
+        "id": "dev001",
+        "language": "vi",
+        "intent": [
+          "book_massage",
+          "book_massage"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02",
+            "start_time": "10:00",
+            "duration": 60,
+            "number_of_people": 1
+          },
+          {
+            "date": "2026-12-02",
+            "duration": 60,
+            "start_time": "10:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02",
+            "start_time": "10:00",
+            "duration": 60,
+            "number_of_people": 1
+          },
+          {
+            "date": "2026-12-02",
+            "duration": 60,
+            "start_time": "10:00"
+          }
+        ]
+      },
+      {
+        "id": "dev002",
+        "language": "vi",
+        "intent": [
+          "book_massage",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-05",
+            "start_time": "14:30",
+            "number_of_people": 2
+          },
+          {
+            "date": "2026-12-05",
+            "number_of_people": 2,
+            "start_time": "14:30"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-05",
+            "start_time": "14:30",
+            "number_of_people": 2
+          },
+          {
+            "date": "2026-12-05",
+            "number_of_people": 2,
+            "start_time": "14:30"
+          }
+        ]
+      },
+      {
+        "id": "dev003",
+        "language": "vi",
+        "intent": [
+          "book_massage",
+          "book_massage"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-01",
+            "start_time": "19:00",
+            "duration": 90
+          },
+          {
+            "duration": 90,
+            "start_time": "19:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-01",
+            "start_time": "19:00",
+            "duration": 90
+          },
+          {
+            "duration": 90,
+            "start_time": "19:00"
+          }
+        ]
+      },
+      {
+        "id": "dev004",
+        "language": "vi",
+        "intent": [
+          "book_massage",
+          "book_massage"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02",
+            "duration": 45
+          },
+          {
+            "date": "2026-12-02",
+            "duration": 45,
+            "time_preference": "afternoon"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02",
+            "duration": 45
+          },
+          {
+            "date": "2026-12-02",
+            "duration": 45,
+            "time_preference": "afternoon"
+          }
+        ]
+      },
+      {
+        "id": "dev005",
+        "language": "vi",
+        "intent": [
+          "book_massage",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "number_of_people": 3,
+            "start_time": "16:00"
+          },
+          {
+            "date": "2026-12-04",
+            "start_time": "16:00"
+          }
+        ],
+        "draft": [
+          {
+            "number_of_people": 3,
+            "start_time": "16:00"
+          },
+          {
+            "date": "2026-12-04",
+            "start_time": "16:00"
+          }
+        ]
+      },
+      {
+        "id": "dev007",
+        "language": "vi_ascii",
+        "intent": [
+          "book_massage",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-06",
+            "start_time": "15:00",
+            "number_of_people": 2
+          },
+          {
+            "date": "2026-12-06",
+            "start_time": "15:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-06",
+            "start_time": "15:00",
+            "number_of_people": 2
+          },
+          {
+            "date": "2026-12-06",
+            "start_time": "15:00"
+          }
+        ]
+      },
+      {
+        "id": "dev009",
+        "language": "vi_ascii",
+        "intent": [
+          "book_massage",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02",
+            "start_time": "11:00",
+            "number_of_people": 4
+          },
+          {
+            "date": "2026-12-02",
+            "number_of_people": 4,
+            "start_time": "11:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02",
+            "start_time": "11:00",
+            "number_of_people": 4
+          },
+          {
+            "date": "2026-12-02",
+            "number_of_people": 4,
+            "start_time": "11:00"
+          }
+        ]
+      },
+      {
+        "id": "dev010",
+        "language": "vi_ascii",
+        "intent": [
+          "book_massage",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-01",
+            "start_time": "20:00",
+            "duration": 90
+          },
+          {
+            "duration": 90,
+            "start_time": "20:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-01",
+            "start_time": "20:00",
+            "duration": 90
+          },
+          {
+            "duration": 90,
+            "start_time": "20:00"
+          }
+        ]
+      },
+      {
+        "id": "dev015",
+        "language": "en",
+        "intent": [
+          "book_massage",
+          "faq"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-01",
+            "start_time": "19:30",
+            "duration": 45
+          },
+          {
+            "duration": 45,
+            "start_time": "19:30"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-01",
+            "start_time": "19:30",
+            "duration": 45
+          },
+          {
+            "duration": 45,
+            "start_time": "19:30"
+          }
+        ]
+      },
+      {
+        "id": "dev016",
+        "language": "mixed",
+        "intent": [
+          "book_massage",
+          "search_slots"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02",
+            "start_time": "10:00",
+            "number_of_people": 1
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "10:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02",
+            "start_time": "10:00",
+            "number_of_people": 1
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "10:00"
+          }
+        ]
+      },
+      {
+        "id": "dev022",
+        "language": "vi",
+        "intent": [
+          "modify_booking",
+          "modify_booking"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-01",
+            "start_time": "16:30"
+          },
+          {
+            "date": "2026-12-01",
+            "start_time": "14:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-01",
+            "start_time": "16:30"
+          },
+          {
+            "date": "2026-12-01",
+            "start_time": "14:00"
+          }
+        ]
+      },
+      {
+        "id": "dev023",
+        "language": "vi",
+        "intent": [
+          "modify_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "number_of_people": 2
+          },
+          {
+            "number_of_people": 2
+          }
+        ],
+        "draft": [
+          {
+            "number_of_people": 2
+          },
+          {
+            "number_of_people": 2
+          }
+        ]
+      },
+      {
+        "id": "dev026",
+        "language": "en",
+        "intent": [
+          "modify_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-09",
+            "start_time": "14:00"
+          },
+          {
+            "date": "2026-12-09",
+            "start_time": "14:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-09",
+            "start_time": "14:00"
+          },
+          {
+            "date": "2026-12-09",
+            "start_time": "14:00"
+          }
+        ]
+      },
+      {
+        "id": "dev027",
+        "language": "en",
+        "intent": [
+          "modify_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "number_of_people": 3
+          },
+          {
+            "number_of_people": 3
+          }
+        ],
+        "draft": [
+          {
+            "number_of_people": 3
+          },
+          {
+            "number_of_people": 3
+          }
+        ]
+      },
+      {
+        "id": "dev031",
+        "language": "vi",
+        "intent": [
+          "modify_booking",
+          "modify_booking"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02",
+            "start_time": "14:00"
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "10:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02",
+            "start_time": "14:00"
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "10:00"
+          }
+        ]
+      },
+      {
+        "id": "dev032",
+        "language": "en",
+        "intent": [
+          "modify_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02",
+            "start_time": "18:00"
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "18:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02",
+            "start_time": "18:00"
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "18:00"
+          }
+        ]
+      },
+      {
+        "id": "dev037",
+        "language": "en",
+        "intent": [
+          "cancel_booking",
+          "book_massage"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02"
+          },
+          {
+            "date": "2026-12-02"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02"
+          },
+          {
+            "date": "2026-12-02"
+          }
+        ]
+      },
+      {
+        "id": "dev038",
+        "language": "en",
+        "intent": [
+          "cancel_booking",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "dev041",
+        "language": "vi",
+        "intent": [
+          "cancel_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02",
+            "start_time": "15:00"
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "15:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02",
+            "start_time": "15:00"
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "15:00"
+          }
+        ]
+      },
+      {
+        "id": "dev042",
+        "language": "en",
+        "intent": [
+          "cancel_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-01",
+            "start_time": "16:00"
+          },
+          {
+            "date": "2026-12-01",
+            "start_time": "16:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-01",
+            "start_time": "16:00"
+          },
+          {
+            "date": "2026-12-01",
+            "start_time": "16:00"
+          }
+        ]
+      },
+      {
+        "id": "dev044",
+        "language": "vi",
+        "intent": [
+          "lookup_booking",
+          "book_massage"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "dev046",
+        "language": "vi_ascii",
+        "intent": [
+          "lookup_booking",
+          "book_massage"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "dev048",
+        "language": "en",
+        "intent": [
+          "lookup_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02"
+          },
+          {
+            "date": "2026-12-02"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02"
+          },
+          {
+            "date": "2026-12-02"
+          }
+        ]
+      },
+      {
+        "id": "dev050",
+        "language": "mixed",
+        "intent": [
+          "lookup_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-01"
+          },
+          {
+            "date": "2026-12-01"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-01"
+          },
+          {
+            "date": "2026-12-01"
+          }
+        ]
+      },
+      {
+        "id": "dev051",
+        "language": "vi",
+        "intent": [
+          "lookup_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "start_time": "14:00"
+          },
+          {
+            "start_time": "14:00"
+          }
+        ],
+        "draft": [
+          {
+            "start_time": "14:00"
+          },
+          {
+            "start_time": "14:00"
+          }
+        ]
+      },
+      {
+        "id": "dev052",
+        "language": "en",
+        "intent": [
+          "lookup_booking",
+          "faq"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "dev054",
+        "language": "vi",
+        "intent": [
+          "search_shops",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "dev056",
+        "language": "vi_ascii",
+        "intent": [
+          "search_shops",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "dev061",
+        "language": "vi",
+        "intent": [
+          "search_shops",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "dev064",
+        "language": "vi",
+        "intent": [
+          "search_courses",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {
+            "duration": 60
+          }
+        ],
+        "draft": [
+          {},
+          {
+            "duration": 60
+          }
+        ]
+      },
+      {
+        "id": "dev066",
+        "language": "vi_ascii",
+        "intent": [
+          "search_courses",
+          "faq"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "dev067",
+        "language": "en",
+        "intent": [
+          "search_courses",
+          "faq"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "dev070",
+        "language": "mixed",
+        "intent": [
+          "search_courses",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "dev071",
+        "language": "vi",
+        "intent": [
+          "search_courses",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "dev072",
+        "language": "en",
+        "intent": [
+          "search_courses",
+          "faq"
+        ],
+        "slots": [
+          {
+            "duration": 90
+          },
+          {
+            "duration": 90
+          }
+        ],
+        "draft": [
+          {
+            "duration": 90
+          },
+          {
+            "duration": 90
+          }
+        ]
+      },
+      {
+        "id": "dev076",
+        "language": "vi_ascii",
+        "intent": [
+          "search_slots",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-01",
+            "start_time": "16:00"
+          },
+          {
+            "start_time": "16:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-01",
+            "start_time": "16:00"
+          },
+          {
+            "start_time": "16:00"
+          }
+        ]
+      },
+      {
+        "id": "dev078",
+        "language": "en",
+        "intent": [
+          "search_slots",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-05",
+            "number_of_people": 2
+          },
+          {
+            "date": "2026-12-05",
+            "number_of_people": 2
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-05",
+            "number_of_people": 2
+          },
+          {
+            "date": "2026-12-05",
+            "number_of_people": 2
+          }
+        ]
+      },
+      {
+        "id": "dev081",
+        "language": "vi",
+        "intent": [
+          "search_slots",
+          "search_slots"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-01"
+          },
+          {}
+        ],
+        "draft": [
+          {
+            "date": "2026-12-01"
+          },
+          {}
+        ]
+      },
+      {
+        "id": "dev082",
+        "language": "en",
+        "intent": [
+          "search_slots",
+          "faq"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-03",
+            "duration": 90
+          },
+          {
+            "date": "2026-12-03",
+            "duration": 90
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-03",
+            "duration": 90
+          },
+          {
+            "date": "2026-12-03",
+            "duration": 90
+          }
+        ]
+      },
+      {
+        "id": "dev083",
+        "language": "vi",
+        "intent": [
+          "faq",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "dev084",
+        "language": "vi",
+        "intent": [
+          "faq",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "dev085",
+        "language": "vi_ascii",
+        "intent": [
+          "faq",
+          "cancel_booking"
+        ],
+        "slots": [
+          {},
+          {
+            "duration": 15
+          }
+        ],
+        "draft": [
+          {},
+          {
+            "duration": 15
+          }
+        ]
+      },
+      {
+        "id": "dev086",
+        "language": "vi_ascii",
+        "intent": [
+          "faq",
+          "view_loyalty"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "dev088",
+        "language": "en",
+        "intent": [
+          "faq",
+          "view_loyalty"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "dev090",
+        "language": "mixed",
+        "intent": [
+          "faq",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "dev091",
+        "language": "vi",
+        "intent": [
+          "faq",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "dev093",
+        "language": "vi",
+        "intent": [
+          "greeting",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "dev094",
+        "language": "vi_ascii",
+        "intent": [
+          "greeting",
+          "search_shops"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "dev095",
+        "language": "en",
+        "intent": [
+          "greeting",
+          "greeting"
+        ],
+        "slots": [
+          {},
+          {
+            "time_preference": "morning"
+          }
+        ],
+        "draft": [
+          {},
+          {
+            "time_preference": "morning"
+          }
+        ]
+      }
+    ]
+  },
+  "holdout_v2_first_pass": {
+    "dataset": "nlu_holdout_v2.jsonl",
+    "split": "holdout",
+    "fixed_local_date": "2026-12-01",
+    "sample_count": 100,
+    "intent_accuracy": 0.29,
+    "macro_f1": 0.27580152822088305,
+    "per_intent": {
+      "book_massage": {
+        "support": 20,
+        "precision": 0.7,
+        "recall": 0.35,
+        "f1": 0.4666666666666667
+      },
+      "cancel_booking": {
+        "support": 10,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "faq": {
+        "support": 10,
+        "precision": 0.3,
+        "recall": 0.3,
+        "f1": 0.3
+      },
+      "greeting": {
+        "support": 4,
+        "precision": 1.0,
+        "recall": 0.25,
+        "f1": 0.4
+      },
+      "lookup_booking": {
+        "support": 10,
+        "precision": 0.75,
+        "recall": 0.3,
+        "f1": 0.4285714285714285
+      },
+      "modify_booking": {
+        "support": 12,
+        "precision": 1.0,
+        "recall": 0.16666666666666666,
+        "f1": 0.2857142857142857
+      },
+      "pause_package": {
+        "support": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "search_courses": {
+        "support": 10,
+        "precision": 1.0,
+        "recall": 0.3,
+        "f1": 0.4615384615384615
+      },
+      "search_shops": {
+        "support": 10,
+        "precision": 1.0,
+        "recall": 0.4,
+        "f1": 0.5714285714285715
+      },
+      "search_slots": {
+        "support": 10,
+        "precision": 0.4,
+        "recall": 0.2,
+        "f1": 0.26666666666666666
+      },
+      "unknown": {
+        "support": 4,
+        "precision": 0.06896551724137931,
+        "recall": 1.0,
+        "f1": 0.12903225806451613
+      },
+      "view_loyalty": {
+        "support": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      }
+    },
+    "confusion": [
+      {
+        "gold": "book_massage",
+        "predicted": "book_massage",
+        "count": 7
+      },
+      {
+        "gold": "book_massage",
+        "predicted": "search_slots",
+        "count": 1
+      },
+      {
+        "gold": "book_massage",
+        "predicted": "unknown",
+        "count": 12
+      },
+      {
+        "gold": "cancel_booking",
+        "predicted": "unknown",
+        "count": 10
+      },
+      {
+        "gold": "faq",
+        "predicted": "cancel_booking",
+        "count": 1
+      },
+      {
+        "gold": "faq",
+        "predicted": "faq",
+        "count": 3
+      },
+      {
+        "gold": "faq",
+        "predicted": "lookup_booking",
+        "count": 1
+      },
+      {
+        "gold": "faq",
+        "predicted": "pause_package",
+        "count": 1
+      },
+      {
+        "gold": "faq",
+        "predicted": "unknown",
+        "count": 3
+      },
+      {
+        "gold": "faq",
+        "predicted": "view_loyalty",
+        "count": 1
+      },
+      {
+        "gold": "greeting",
+        "predicted": "greeting",
+        "count": 1
+      },
+      {
+        "gold": "greeting",
+        "predicted": "search_slots",
+        "count": 1
+      },
+      {
+        "gold": "greeting",
+        "predicted": "unknown",
+        "count": 2
+      },
+      {
+        "gold": "lookup_booking",
+        "predicted": "book_massage",
+        "count": 2
+      },
+      {
+        "gold": "lookup_booking",
+        "predicted": "faq",
+        "count": 1
+      },
+      {
+        "gold": "lookup_booking",
+        "predicted": "lookup_booking",
+        "count": 3
+      },
+      {
+        "gold": "lookup_booking",
+        "predicted": "unknown",
+        "count": 4
+      },
+      {
+        "gold": "modify_booking",
+        "predicted": "faq",
+        "count": 1
+      },
+      {
+        "gold": "modify_booking",
+        "predicted": "modify_booking",
+        "count": 2
+      },
+      {
+        "gold": "modify_booking",
+        "predicted": "unknown",
+        "count": 9
+      },
+      {
+        "gold": "search_courses",
+        "predicted": "faq",
+        "count": 2
+      },
+      {
+        "gold": "search_courses",
+        "predicted": "search_courses",
+        "count": 3
+      },
+      {
+        "gold": "search_courses",
+        "predicted": "search_slots",
+        "count": 1
+      },
+      {
+        "gold": "search_courses",
+        "predicted": "unknown",
+        "count": 4
+      },
+      {
+        "gold": "search_shops",
+        "predicted": "faq",
+        "count": 1
+      },
+      {
+        "gold": "search_shops",
+        "predicted": "search_shops",
+        "count": 4
+      },
+      {
+        "gold": "search_shops",
+        "predicted": "unknown",
+        "count": 5
+      },
+      {
+        "gold": "search_slots",
+        "predicted": "book_massage",
+        "count": 1
+      },
+      {
+        "gold": "search_slots",
+        "predicted": "faq",
+        "count": 2
+      },
+      {
+        "gold": "search_slots",
+        "predicted": "search_slots",
+        "count": 2
+      },
+      {
+        "gold": "search_slots",
+        "predicted": "unknown",
+        "count": 5
+      },
+      {
+        "gold": "unknown",
+        "predicted": "unknown",
+        "count": 4
+      }
+    ],
+    "entity_exact_pairs": {
+      "true_positive": 97,
+      "predicted": 108,
+      "actual": 111,
+      "precision": 0.8981481481481481,
+      "recall": 0.8738738738738738,
+      "f1": 0.8858447488584474
+    },
+    "full_turn_slot_accuracy": 0.82,
+    "accumulated_slot_accuracy": 0.82,
+    "per_language": {
+      "en": {
+        "count": 29,
+        "intent_accuracy": 0.3103448275862069,
+        "intent_macro_f1": 0.24008158508158509,
+        "entity_exact_pairs": {
+          "true_positive": 30,
+          "predicted": 33,
+          "actual": 31,
+          "precision": 0.9090909090909091,
+          "recall": 0.967741935483871,
+          "f1": 0.9374999999999999
+        },
+        "full_turn_slot_accuracy": 0.8620689655172413,
+        "accumulated_slot_accuracy": 0.8620689655172413
+      },
+      "mixed": {
+        "count": 20,
+        "intent_accuracy": 0.4,
+        "intent_macro_f1": 0.4166666666666667,
+        "entity_exact_pairs": {
+          "true_positive": 23,
+          "predicted": 24,
+          "actual": 23,
+          "precision": 0.9583333333333334,
+          "recall": 1.0,
+          "f1": 0.9787234042553191
+        },
+        "full_turn_slot_accuracy": 0.95,
+        "accumulated_slot_accuracy": 0.95
+      },
+      "vi": {
+        "count": 30,
+        "intent_accuracy": 0.23333333333333334,
+        "intent_macro_f1": 0.2640909090909091,
+        "entity_exact_pairs": {
+          "true_positive": 25,
+          "predicted": 28,
+          "actual": 31,
+          "precision": 0.8928571428571429,
+          "recall": 0.8064516129032258,
+          "f1": 0.8474576271186439
+        },
+        "full_turn_slot_accuracy": 0.7666666666666667,
+        "accumulated_slot_accuracy": 0.7666666666666667
+      },
+      "vi_ascii": {
+        "count": 21,
+        "intent_accuracy": 0.23809523809523808,
+        "intent_macro_f1": 0.23833333333333334,
+        "entity_exact_pairs": {
+          "true_positive": 19,
+          "predicted": 23,
+          "actual": 26,
+          "precision": 0.8260869565217391,
+          "recall": 0.7307692307692307,
+          "f1": 0.7755102040816326
+        },
+        "full_turn_slot_accuracy": 0.7142857142857143,
+        "accumulated_slot_accuracy": 0.7142857142857143
+      }
+    },
+    "errors": [
+      {
+        "id": "hld001",
+        "language": "vi",
+        "intent": [
+          "book_massage",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02",
+            "start_time": "10:30",
+            "duration": 60
+          },
+          {
+            "duration": 60,
+            "start_time": "10:30"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02",
+            "start_time": "10:30",
+            "duration": 60
+          },
+          {
+            "duration": 60,
+            "start_time": "10:30"
+          }
+        ]
+      },
+      {
+        "id": "hld002",
+        "language": "vi",
+        "intent": [
+          "book_massage",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-12",
+            "start_time": "15:00",
+            "number_of_people": 2
+          },
+          {
+            "date": "2026-12-12",
+            "number_of_people": 2,
+            "start_time": "15:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-12",
+            "start_time": "15:00",
+            "number_of_people": 2
+          },
+          {
+            "date": "2026-12-12",
+            "number_of_people": 2,
+            "start_time": "15:00"
+          }
+        ]
+      },
+      {
+        "id": "hld003",
+        "language": "vi",
+        "intent": [
+          "book_massage",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-01",
+            "start_time": "19:30",
+            "duration": 90
+          },
+          {
+            "date": "2026-12-01",
+            "duration": 90,
+            "start_time": "19:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-01",
+            "start_time": "19:30",
+            "duration": 90
+          },
+          {
+            "date": "2026-12-01",
+            "duration": 90,
+            "start_time": "19:00"
+          }
+        ]
+      },
+      {
+        "id": "hld004",
+        "language": "vi",
+        "intent": [
+          "book_massage",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-03",
+            "duration": 45
+          },
+          {
+            "date": "2026-12-03",
+            "duration": 45
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-03",
+            "duration": 45
+          },
+          {
+            "date": "2026-12-03",
+            "duration": 45
+          }
+        ]
+      },
+      {
+        "id": "hld005",
+        "language": "vi",
+        "intent": [
+          "book_massage",
+          "book_massage"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02",
+            "start_time": "13:00",
+            "number_of_people": 4
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "13:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02",
+            "start_time": "13:00",
+            "number_of_people": 4
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "13:00"
+          }
+        ]
+      },
+      {
+        "id": "hld006",
+        "language": "vi_ascii",
+        "intent": [
+          "book_massage",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02",
+            "start_time": "14:00",
+            "duration": 60
+          },
+          {
+            "date": "2026-12-02",
+            "duration": 60,
+            "start_time": "14:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02",
+            "start_time": "14:00",
+            "duration": 60
+          },
+          {
+            "date": "2026-12-02",
+            "duration": 60,
+            "start_time": "14:00"
+          }
+        ]
+      },
+      {
+        "id": "hld007",
+        "language": "vi_ascii",
+        "intent": [
+          "book_massage",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-14",
+            "start_time": "16:30",
+            "number_of_people": 2
+          },
+          {
+            "date": "2026-12-14",
+            "number_of_people": 2,
+            "start_time": "16:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-14",
+            "start_time": "16:30",
+            "number_of_people": 2
+          },
+          {
+            "date": "2026-12-14",
+            "number_of_people": 2,
+            "start_time": "16:00"
+          }
+        ]
+      },
+      {
+        "id": "hld008",
+        "language": "vi_ascii",
+        "intent": [
+          "book_massage",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-01",
+            "start_time": "18:00",
+            "duration": 75
+          },
+          {
+            "date": "2026-12-01",
+            "duration": 75,
+            "start_time": "18:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-01",
+            "start_time": "18:00",
+            "duration": 75
+          },
+          {
+            "date": "2026-12-01",
+            "duration": 75,
+            "start_time": "18:00"
+          }
+        ]
+      },
+      {
+        "id": "hld009",
+        "language": "vi_ascii",
+        "intent": [
+          "book_massage",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02",
+            "start_time": "09:30",
+            "number_of_people": 3
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "09:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02",
+            "start_time": "09:30",
+            "number_of_people": 3
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "09:00"
+          }
+        ]
+      },
+      {
+        "id": "hld010",
+        "language": "vi_ascii",
+        "intent": [
+          "book_massage",
+          "book_massage"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-01",
+            "start_time": "20:30",
+            "duration": 90
+          },
+          {
+            "duration": 90,
+            "start_time": "20:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-01",
+            "start_time": "20:30",
+            "duration": 90
+          },
+          {
+            "duration": 90,
+            "start_time": "20:00"
+          }
+        ]
+      },
+      {
+        "id": "hld011",
+        "language": "en",
+        "intent": [
+          "book_massage",
+          "book_massage"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02",
+            "start_time": "09:30",
+            "duration": 60
+          },
+          {
+            "date": "2026-12-02",
+            "number_of_people": 1,
+            "duration": 60,
+            "start_time": "09:30"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02",
+            "start_time": "09:30",
+            "duration": 60
+          },
+          {
+            "date": "2026-12-02",
+            "number_of_people": 1,
+            "duration": 60,
+            "start_time": "09:30"
+          }
+        ]
+      },
+      {
+        "id": "hld012",
+        "language": "en",
+        "intent": [
+          "book_massage",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-15",
+            "start_time": "17:00",
+            "number_of_people": 2
+          },
+          {
+            "date": "2026-12-15",
+            "number_of_people": 2,
+            "start_time": "17:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-15",
+            "start_time": "17:00",
+            "number_of_people": 2
+          },
+          {
+            "date": "2026-12-15",
+            "number_of_people": 2,
+            "start_time": "17:00"
+          }
+        ]
+      },
+      {
+        "id": "hld013",
+        "language": "en",
+        "intent": [
+          "book_massage",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-01",
+            "start_time": "20:00",
+            "duration": 90
+          },
+          {
+            "duration": 90,
+            "start_time": "20:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-01",
+            "start_time": "20:00",
+            "duration": 90
+          },
+          {
+            "duration": 90,
+            "start_time": "20:00"
+          }
+        ]
+      },
+      {
+        "id": "hld017",
+        "language": "mixed",
+        "intent": [
+          "book_massage",
+          "search_slots"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-18",
+            "start_time": "14:30",
+            "number_of_people": 2
+          },
+          {
+            "date": "2026-12-18",
+            "number_of_people": 2,
+            "start_time": "14:30"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-18",
+            "start_time": "14:30",
+            "number_of_people": 2
+          },
+          {
+            "date": "2026-12-18",
+            "number_of_people": 2,
+            "start_time": "14:30"
+          }
+        ]
+      },
+      {
+        "id": "hld018",
+        "language": "mixed",
+        "intent": [
+          "book_massage",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-01",
+            "start_time": "18:00"
+          },
+          {
+            "date": "2026-12-01",
+            "start_time": "18:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-01",
+            "start_time": "18:00"
+          },
+          {
+            "date": "2026-12-01",
+            "start_time": "18:00"
+          }
+        ]
+      },
+      {
+        "id": "hld020",
+        "language": "vi",
+        "intent": [
+          "book_massage",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld021",
+        "language": "vi",
+        "intent": [
+          "modify_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02",
+            "start_time": "16:00"
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "16:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02",
+            "start_time": "16:00"
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "16:00"
+          }
+        ]
+      },
+      {
+        "id": "hld022",
+        "language": "vi",
+        "intent": [
+          "modify_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-01",
+            "start_time": "17:30"
+          },
+          {
+            "date": "2026-12-01",
+            "start_time": "17:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-01",
+            "start_time": "17:30"
+          },
+          {
+            "date": "2026-12-01",
+            "start_time": "17:00"
+          }
+        ]
+      },
+      {
+        "id": "hld023",
+        "language": "vi",
+        "intent": [
+          "modify_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "number_of_people": 3
+          },
+          {
+            "number_of_people": 3
+          }
+        ],
+        "draft": [
+          {
+            "number_of_people": 3
+          },
+          {
+            "number_of_people": 3
+          }
+        ]
+      },
+      {
+        "id": "hld024",
+        "language": "vi_ascii",
+        "intent": [
+          "modify_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-11",
+            "start_time": "11:00"
+          },
+          {
+            "date": "2026-12-11",
+            "start_time": "11:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-11",
+            "start_time": "11:00"
+          },
+          {
+            "date": "2026-12-11",
+            "start_time": "11:00"
+          }
+        ]
+      },
+      {
+        "id": "hld026",
+        "language": "en",
+        "intent": [
+          "modify_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-13",
+            "start_time": "15:30"
+          },
+          {
+            "date": "2026-12-13",
+            "start_time": "15:30"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-13",
+            "start_time": "15:30"
+          },
+          {
+            "date": "2026-12-13",
+            "start_time": "15:30"
+          }
+        ]
+      },
+      {
+        "id": "hld027",
+        "language": "en",
+        "intent": [
+          "modify_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "number_of_people": 4
+          },
+          {
+            "number_of_people": 4
+          }
+        ],
+        "draft": [
+          {
+            "number_of_people": 4
+          },
+          {
+            "number_of_people": 4
+          }
+        ]
+      },
+      {
+        "id": "hld028",
+        "language": "en",
+        "intent": [
+          "modify_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "duration": 90
+          },
+          {
+            "duration": 90
+          }
+        ],
+        "draft": [
+          {
+            "duration": 90
+          },
+          {
+            "duration": 90
+          }
+        ]
+      },
+      {
+        "id": "hld029",
+        "language": "mixed",
+        "intent": [
+          "modify_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02",
+            "start_time": "18:30"
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "18:30"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02",
+            "start_time": "18:30"
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "18:30"
+          }
+        ]
+      },
+      {
+        "id": "hld030",
+        "language": "mixed",
+        "intent": [
+          "modify_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-16",
+            "start_time": "09:00"
+          },
+          {
+            "date": "2026-12-16",
+            "start_time": "09:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-16",
+            "start_time": "09:00"
+          },
+          {
+            "date": "2026-12-16",
+            "start_time": "09:00"
+          }
+        ]
+      },
+      {
+        "id": "hld031",
+        "language": "vi",
+        "intent": [
+          "modify_booking",
+          "modify_booking"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02",
+            "start_time": "15:00"
+          },
+          {
+            "start_time": "15:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02",
+            "start_time": "15:00"
+          },
+          {
+            "start_time": "15:00"
+          }
+        ]
+      },
+      {
+        "id": "hld032",
+        "language": "en",
+        "intent": [
+          "modify_booking",
+          "faq"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02",
+            "start_time": "19:00"
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "19:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02",
+            "start_time": "19:00"
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "19:00"
+          }
+        ]
+      },
+      {
+        "id": "hld033",
+        "language": "vi",
+        "intent": [
+          "cancel_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02"
+          },
+          {
+            "date": "2026-12-02"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02"
+          },
+          {
+            "date": "2026-12-02"
+          }
+        ]
+      },
+      {
+        "id": "hld034",
+        "language": "vi",
+        "intent": [
+          "cancel_booking",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld035",
+        "language": "vi_ascii",
+        "intent": [
+          "cancel_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-01"
+          },
+          {}
+        ],
+        "draft": [
+          {
+            "date": "2026-12-01"
+          },
+          {}
+        ]
+      },
+      {
+        "id": "hld036",
+        "language": "vi_ascii",
+        "intent": [
+          "cancel_booking",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld037",
+        "language": "en",
+        "intent": [
+          "cancel_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02"
+          },
+          {
+            "date": "2026-12-02"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02"
+          },
+          {
+            "date": "2026-12-02"
+          }
+        ]
+      },
+      {
+        "id": "hld038",
+        "language": "en",
+        "intent": [
+          "cancel_booking",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld039",
+        "language": "mixed",
+        "intent": [
+          "cancel_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02"
+          },
+          {
+            "date": "2026-12-02"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02"
+          },
+          {
+            "date": "2026-12-02"
+          }
+        ]
+      },
+      {
+        "id": "hld040",
+        "language": "mixed",
+        "intent": [
+          "cancel_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-12"
+          },
+          {
+            "date": "2026-12-12"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-12"
+          },
+          {
+            "date": "2026-12-12"
+          }
+        ]
+      },
+      {
+        "id": "hld041",
+        "language": "vi",
+        "intent": [
+          "cancel_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02",
+            "start_time": "16:00"
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "16:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02",
+            "start_time": "16:00"
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "16:00"
+          }
+        ]
+      },
+      {
+        "id": "hld042",
+        "language": "en",
+        "intent": [
+          "cancel_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-01",
+            "start_time": "17:00"
+          },
+          {
+            "date": "2026-12-01",
+            "start_time": "17:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-01",
+            "start_time": "17:00"
+          },
+          {
+            "date": "2026-12-01",
+            "start_time": "17:00"
+          }
+        ]
+      },
+      {
+        "id": "hld043",
+        "language": "vi",
+        "intent": [
+          "lookup_booking",
+          "book_massage"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-01"
+          },
+          {
+            "date": "2026-12-01"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-01"
+          },
+          {
+            "date": "2026-12-01"
+          }
+        ]
+      },
+      {
+        "id": "hld046",
+        "language": "vi_ascii",
+        "intent": [
+          "lookup_booking",
+          "book_massage"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld047",
+        "language": "en",
+        "intent": [
+          "lookup_booking",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld048",
+        "language": "en",
+        "intent": [
+          "lookup_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02"
+          },
+          {
+            "date": "2026-12-02"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02"
+          },
+          {
+            "date": "2026-12-02"
+          }
+        ]
+      },
+      {
+        "id": "hld049",
+        "language": "mixed",
+        "intent": [
+          "lookup_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-10"
+          },
+          {
+            "date": "2026-12-10"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-10"
+          },
+          {
+            "date": "2026-12-10"
+          }
+        ]
+      },
+      {
+        "id": "hld051",
+        "language": "vi",
+        "intent": [
+          "lookup_booking",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "start_time": "15:00"
+          },
+          {
+            "start_time": "15:00"
+          }
+        ],
+        "draft": [
+          {
+            "start_time": "15:00"
+          },
+          {
+            "start_time": "15:00"
+          }
+        ]
+      },
+      {
+        "id": "hld052",
+        "language": "en",
+        "intent": [
+          "lookup_booking",
+          "faq"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld053",
+        "language": "vi",
+        "intent": [
+          "search_shops",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld054",
+        "language": "vi",
+        "intent": [
+          "search_shops",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld055",
+        "language": "vi_ascii",
+        "intent": [
+          "search_shops",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld056",
+        "language": "vi_ascii",
+        "intent": [
+          "search_shops",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld060",
+        "language": "mixed",
+        "intent": [
+          "search_shops",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld061",
+        "language": "vi",
+        "intent": [
+          "search_shops",
+          "search_shops"
+        ],
+        "slots": [
+          {},
+          {
+            "start_time": "21:00"
+          }
+        ],
+        "draft": [
+          {},
+          {
+            "start_time": "21:00"
+          }
+        ]
+      },
+      {
+        "id": "hld062",
+        "language": "en",
+        "intent": [
+          "search_shops",
+          "faq"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld063",
+        "language": "vi",
+        "intent": [
+          "search_courses",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld066",
+        "language": "vi_ascii",
+        "intent": [
+          "search_courses",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "duration": 60
+          },
+          {
+            "duration": 60
+          }
+        ],
+        "draft": [
+          {
+            "duration": 60
+          },
+          {
+            "duration": 60
+          }
+        ]
+      },
+      {
+        "id": "hld067",
+        "language": "en",
+        "intent": [
+          "search_courses",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld068",
+        "language": "en",
+        "intent": [
+          "search_courses",
+          "faq"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld070",
+        "language": "mixed",
+        "intent": [
+          "search_courses",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "duration": 90
+          },
+          {
+            "duration": 90
+          }
+        ],
+        "draft": [
+          {
+            "duration": 90
+          },
+          {
+            "duration": 90
+          }
+        ]
+      },
+      {
+        "id": "hld071",
+        "language": "vi",
+        "intent": [
+          "search_courses",
+          "faq"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld072",
+        "language": "en",
+        "intent": [
+          "search_courses",
+          "search_slots"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld073",
+        "language": "vi",
+        "intent": [
+          "search_slots",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02",
+            "start_time": "11:00"
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "11:00"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02",
+            "start_time": "11:00"
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "11:00"
+          }
+        ]
+      },
+      {
+        "id": "hld074",
+        "language": "vi",
+        "intent": [
+          "search_slots",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-01",
+            "number_of_people": 3
+          },
+          {
+            "date": "2026-12-01",
+            "number_of_people": 3
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-01",
+            "number_of_people": 3
+          },
+          {
+            "date": "2026-12-01",
+            "number_of_people": 3
+          }
+        ]
+      },
+      {
+        "id": "hld075",
+        "language": "vi_ascii",
+        "intent": [
+          "search_slots",
+          "book_massage"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02",
+            "duration": 90
+          },
+          {
+            "date": "2026-12-02",
+            "duration": 90
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02",
+            "duration": 90
+          },
+          {
+            "date": "2026-12-02",
+            "duration": 90
+          }
+        ]
+      },
+      {
+        "id": "hld076",
+        "language": "vi_ascii",
+        "intent": [
+          "search_slots",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-01",
+            "start_time": "15:30"
+          },
+          {
+            "start_time": "15:30"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-01",
+            "start_time": "15:30"
+          },
+          {
+            "start_time": "15:30"
+          }
+        ]
+      },
+      {
+        "id": "hld077",
+        "language": "en",
+        "intent": [
+          "search_slots",
+          "faq"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-02",
+            "start_time": "13:30"
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "13:30"
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-02",
+            "start_time": "13:30"
+          },
+          {
+            "date": "2026-12-02",
+            "start_time": "13:30"
+          }
+        ]
+      },
+      {
+        "id": "hld080",
+        "language": "mixed",
+        "intent": [
+          "search_slots",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-01",
+            "number_of_people": 2
+          },
+          {
+            "date": "2026-12-01",
+            "number_of_people": 2
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-01",
+            "number_of_people": 2
+          },
+          {
+            "date": "2026-12-01",
+            "number_of_people": 2
+          }
+        ]
+      },
+      {
+        "id": "hld081",
+        "language": "vi",
+        "intent": [
+          "search_slots",
+          "unknown"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-01"
+          },
+          {}
+        ],
+        "draft": [
+          {
+            "date": "2026-12-01"
+          },
+          {}
+        ]
+      },
+      {
+        "id": "hld082",
+        "language": "en",
+        "intent": [
+          "search_slots",
+          "faq"
+        ],
+        "slots": [
+          {
+            "date": "2026-12-04",
+            "duration": 60
+          },
+          {
+            "date": "2026-12-04",
+            "duration": 60
+          }
+        ],
+        "draft": [
+          {
+            "date": "2026-12-04",
+            "duration": 60
+          },
+          {
+            "date": "2026-12-04",
+            "duration": 60
+          }
+        ]
+      },
+      {
+        "id": "hld083",
+        "language": "vi",
+        "intent": [
+          "faq",
+          "cancel_booking"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld084",
+        "language": "vi",
+        "intent": [
+          "faq",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld085",
+        "language": "vi_ascii",
+        "intent": [
+          "faq",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld086",
+        "language": "vi_ascii",
+        "intent": [
+          "faq",
+          "view_loyalty"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld087",
+        "language": "en",
+        "intent": [
+          "faq",
+          "faq"
+        ],
+        "slots": [
+          {},
+          {
+            "duration": 20
+          }
+        ],
+        "draft": [
+          {},
+          {
+            "duration": 20
+          }
+        ]
+      },
+      {
+        "id": "hld088",
+        "language": "en",
+        "intent": [
+          "faq",
+          "pause_package"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld089",
+        "language": "mixed",
+        "intent": [
+          "faq",
+          "lookup_booking"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld090",
+        "language": "mixed",
+        "intent": [
+          "faq",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {
+            "number_of_people": 2
+          }
+        ],
+        "draft": [
+          {},
+          {
+            "number_of_people": 2
+          }
+        ]
+      },
+      {
+        "id": "hld093",
+        "language": "vi",
+        "intent": [
+          "greeting",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld094",
+        "language": "vi_ascii",
+        "intent": [
+          "greeting",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld095",
+        "language": "en",
+        "intent": [
+          "greeting",
+          "search_slots"
+        ],
+        "slots": [
+          {},
+          {}
+        ],
+        "draft": [
+          {},
+          {}
+        ]
+      },
+      {
+        "id": "hld098",
+        "language": "vi_ascii",
+        "intent": [
+          "unknown",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {
+            "date": "2026-12-01"
+          }
+        ],
+        "draft": [
+          {},
+          {
+            "date": "2026-12-01"
+          }
+        ]
+      },
+      {
+        "id": "hld099",
+        "language": "en",
+        "intent": [
+          "unknown",
+          "unknown"
+        ],
+        "slots": [
+          {},
+          {
+            "number_of_people": 3
+          }
+        ],
+        "draft": [
+          {},
+          {
+            "number_of_people": 3
+          }
+        ]
+      }
+    ]
+  }
+}

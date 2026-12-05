@@ -1,0 +1,2116 @@
+{
+  "git_commit": "621c05f",
+  "embedding_model": "all-MiniLM-L6-v2",
+  "dev_threshold_sweep": [
+    {
+      "dataset": "rag_development_v2.jsonl",
+      "min_score": 0.2,
+      "normalize": true,
+      "sample_count": 50,
+      "supported_count": 42,
+      "unsupported_count": 8,
+      "recall_at_5": 0.9523809523809523,
+      "precision_at_5": 0.22380952380952382,
+      "hit_rate_at_5": 0.9761904761904762,
+      "mrr": 0.8638888888888888,
+      "answer_coverage": 0.7380952380952381,
+      "supported_answered": 31,
+      "unsupported_abstention_rate": 0.75,
+      "unsupported_abstained": 6,
+      "evidence_gate_fp": 11,
+      "evidence_gate_fn": 2,
+      "p50_ms": 34.65658298227936,
+      "p95_ms": 71.14949997048825,
+      "failures": [
+        {
+          "id": "rdev02",
+          "type": "gate_rejected",
+          "gold": [
+            "Tôi có thể chọn nhân viên (kỹ thuật viên) không?",
+            "Can I choose a therapist?"
+          ],
+          "retrieved": [
+            "Tôi có thể chọn nhân viên (kỹ thuật viên) không?",
+            "Các chi nhánh có cùng dịch vụ và nhân viên giống nhau không?",
+            "Các dịch vụ massage được phân loại như thế nào?",
+            "Tôi xem địa chỉ và giờ mở cửa các chi nhánh ở đâu?",
+            "Gói massage hàng ngày hoạt động như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev04",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Do you have private couples rooms?",
+            "Spa có phòng riêng cho cặp đôi không?"
+          ],
+          "selected": [
+            "Quy định đặt lịch và chống trùng lịch như thế nào?",
+            "Spa có phòng riêng cho cặp đôi không?"
+          ]
+        },
+        {
+          "id": "rdev05",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Nếu tôi đến muộn thì sao?"
+          ],
+          "selected": [
+            "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+            "Chính sách khi vắng mặt (no-show) là gì?"
+          ]
+        },
+        {
+          "id": "rdev06",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Can I walk in without a reservation?"
+          ],
+          "selected": [
+            "What happens if I miss an appointment (no-show)?"
+          ]
+        },
+        {
+          "id": "rdev10",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Thời hạn hủy lịch và quy định hủy muộn ra sao?"
+          ],
+          "selected": [
+            "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+            "Thời hạn hủy lịch và quy định hủy muộn ra sao?"
+          ]
+        },
+        {
+          "id": "rdev15",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "What is the cancellation deadline and late-cancellation policy?"
+          ],
+          "selected": [
+            "What are the booking requirements and overlap rules?",
+            "How can I cancel or change my booking?"
+          ]
+        },
+        {
+          "id": "rdev16",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Chính sách khi vắng mặt (no-show) là gì?"
+          ],
+          "selected": [
+            "Quy trình mua gói và kích hoạt gói như thế nào?",
+            "Chính sách hủy lịch và hoàn tiền như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev26",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Gói massage hàng tuần hoạt động như thế nào?"
+          ],
+          "selected": [
+            "Gói massage hàng ngày hoạt động như thế nào?",
+            "Gói massage hàng tuần hoạt động như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev34",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Chính sách thanh toán và hoàn tiền như thế nào?"
+          ],
+          "selected": [
+            "Chính sách hủy lịch và hoàn tiền như thế nào?",
+            "Chính sách thanh toán và hoàn tiền như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev38",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Quy định xác thực OTP qua số điện thoại như thế nào?"
+          ],
+          "selected": [
+            "Xác thực số điện thoại bằng mã OTP là gì?",
+            "Quy định xác thực OTP qua số điện thoại như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev39",
+          "type": "gate_rejected",
+          "gold": [
+            "Where do service prices, descriptions, and availability come from?"
+          ],
+          "retrieved": [
+            "Where do service prices, descriptions, and availability come from?",
+            "How do loyalty tiers and Reward Points work?"
+          ]
+        },
+        {
+          "id": "rdev46",
+          "type": "unsupported_answered",
+          "selected": [
+            "Mỗi chi nhánh có phòng VIP, phòng cặp đôi hay xông hơi không?",
+            "Chatbot có tư vấn dịch vụ cho đau mỏi vai gáy hay bệnh lý không?"
+          ]
+        },
+        {
+          "id": "rdev48",
+          "type": "unsupported_answered",
+          "selected": [
+            "Spa có gói massage định kỳ (gói ngày / gói tuần) không?",
+            "Spa chấp nhận những phương thức thanh toán nào?"
+          ]
+        }
+      ]
+    },
+    {
+      "dataset": "rag_development_v2.jsonl",
+      "min_score": 0.25,
+      "normalize": true,
+      "sample_count": 50,
+      "supported_count": 42,
+      "unsupported_count": 8,
+      "recall_at_5": 0.9523809523809523,
+      "precision_at_5": 0.22380952380952382,
+      "hit_rate_at_5": 0.9761904761904762,
+      "mrr": 0.8638888888888888,
+      "answer_coverage": 0.7380952380952381,
+      "supported_answered": 31,
+      "unsupported_abstention_rate": 0.75,
+      "unsupported_abstained": 6,
+      "evidence_gate_fp": 11,
+      "evidence_gate_fn": 2,
+      "p50_ms": 30.26029106695205,
+      "p95_ms": 46.96950002107769,
+      "failures": [
+        {
+          "id": "rdev02",
+          "type": "gate_rejected",
+          "gold": [
+            "Tôi có thể chọn nhân viên (kỹ thuật viên) không?",
+            "Can I choose a therapist?"
+          ],
+          "retrieved": [
+            "Tôi có thể chọn nhân viên (kỹ thuật viên) không?",
+            "Các chi nhánh có cùng dịch vụ và nhân viên giống nhau không?",
+            "Các dịch vụ massage được phân loại như thế nào?",
+            "Tôi xem địa chỉ và giờ mở cửa các chi nhánh ở đâu?",
+            "Gói massage hàng ngày hoạt động như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev04",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Do you have private couples rooms?",
+            "Spa có phòng riêng cho cặp đôi không?"
+          ],
+          "selected": [
+            "Quy định đặt lịch và chống trùng lịch như thế nào?",
+            "Spa có phòng riêng cho cặp đôi không?"
+          ]
+        },
+        {
+          "id": "rdev05",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Nếu tôi đến muộn thì sao?"
+          ],
+          "selected": [
+            "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+            "Chính sách khi vắng mặt (no-show) là gì?"
+          ]
+        },
+        {
+          "id": "rdev06",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Can I walk in without a reservation?"
+          ],
+          "selected": [
+            "What happens if I miss an appointment (no-show)?"
+          ]
+        },
+        {
+          "id": "rdev10",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Thời hạn hủy lịch và quy định hủy muộn ra sao?"
+          ],
+          "selected": [
+            "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+            "Thời hạn hủy lịch và quy định hủy muộn ra sao?"
+          ]
+        },
+        {
+          "id": "rdev15",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "What is the cancellation deadline and late-cancellation policy?"
+          ],
+          "selected": [
+            "What are the booking requirements and overlap rules?",
+            "How can I cancel or change my booking?"
+          ]
+        },
+        {
+          "id": "rdev16",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Chính sách khi vắng mặt (no-show) là gì?"
+          ],
+          "selected": [
+            "Quy trình mua gói và kích hoạt gói như thế nào?",
+            "Chính sách hủy lịch và hoàn tiền như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev26",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Gói massage hàng tuần hoạt động như thế nào?"
+          ],
+          "selected": [
+            "Gói massage hàng ngày hoạt động như thế nào?",
+            "Gói massage hàng tuần hoạt động như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev34",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Chính sách thanh toán và hoàn tiền như thế nào?"
+          ],
+          "selected": [
+            "Chính sách hủy lịch và hoàn tiền như thế nào?",
+            "Chính sách thanh toán và hoàn tiền như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev38",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Quy định xác thực OTP qua số điện thoại như thế nào?"
+          ],
+          "selected": [
+            "Xác thực số điện thoại bằng mã OTP là gì?",
+            "Quy định xác thực OTP qua số điện thoại như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev39",
+          "type": "gate_rejected",
+          "gold": [
+            "Where do service prices, descriptions, and availability come from?"
+          ],
+          "retrieved": [
+            "Where do service prices, descriptions, and availability come from?"
+          ]
+        },
+        {
+          "id": "rdev46",
+          "type": "unsupported_answered",
+          "selected": [
+            "Mỗi chi nhánh có phòng VIP, phòng cặp đôi hay xông hơi không?",
+            "Chatbot có tư vấn dịch vụ cho đau mỏi vai gáy hay bệnh lý không?"
+          ]
+        },
+        {
+          "id": "rdev48",
+          "type": "unsupported_answered",
+          "selected": [
+            "Spa có gói massage định kỳ (gói ngày / gói tuần) không?",
+            "Spa chấp nhận những phương thức thanh toán nào?"
+          ]
+        }
+      ]
+    },
+    {
+      "dataset": "rag_development_v2.jsonl",
+      "min_score": 0.3,
+      "normalize": true,
+      "sample_count": 50,
+      "supported_count": 42,
+      "unsupported_count": 8,
+      "recall_at_5": 0.9523809523809523,
+      "precision_at_5": 0.22380952380952382,
+      "hit_rate_at_5": 0.9761904761904762,
+      "mrr": 0.8638888888888888,
+      "answer_coverage": 0.7380952380952381,
+      "supported_answered": 31,
+      "unsupported_abstention_rate": 0.75,
+      "unsupported_abstained": 6,
+      "evidence_gate_fp": 11,
+      "evidence_gate_fn": 2,
+      "p50_ms": 27.11529191583395,
+      "p95_ms": 33.7587920948863,
+      "failures": [
+        {
+          "id": "rdev02",
+          "type": "gate_rejected",
+          "gold": [
+            "Tôi có thể chọn nhân viên (kỹ thuật viên) không?",
+            "Can I choose a therapist?"
+          ],
+          "retrieved": [
+            "Tôi có thể chọn nhân viên (kỹ thuật viên) không?",
+            "Các chi nhánh có cùng dịch vụ và nhân viên giống nhau không?",
+            "Các dịch vụ massage được phân loại như thế nào?",
+            "Tôi xem địa chỉ và giờ mở cửa các chi nhánh ở đâu?",
+            "Gói massage hàng ngày hoạt động như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev04",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Do you have private couples rooms?",
+            "Spa có phòng riêng cho cặp đôi không?"
+          ],
+          "selected": [
+            "Quy định đặt lịch và chống trùng lịch như thế nào?",
+            "Spa có phòng riêng cho cặp đôi không?"
+          ]
+        },
+        {
+          "id": "rdev05",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Nếu tôi đến muộn thì sao?"
+          ],
+          "selected": [
+            "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+            "Chính sách khi vắng mặt (no-show) là gì?"
+          ]
+        },
+        {
+          "id": "rdev06",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Can I walk in without a reservation?"
+          ],
+          "selected": [
+            "What happens if I miss an appointment (no-show)?"
+          ]
+        },
+        {
+          "id": "rdev10",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Thời hạn hủy lịch và quy định hủy muộn ra sao?"
+          ],
+          "selected": [
+            "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+            "Thời hạn hủy lịch và quy định hủy muộn ra sao?"
+          ]
+        },
+        {
+          "id": "rdev15",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "What is the cancellation deadline and late-cancellation policy?"
+          ],
+          "selected": [
+            "What are the booking requirements and overlap rules?",
+            "How can I cancel or change my booking?"
+          ]
+        },
+        {
+          "id": "rdev16",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Chính sách khi vắng mặt (no-show) là gì?"
+          ],
+          "selected": [
+            "Quy trình mua gói và kích hoạt gói như thế nào?",
+            "Chính sách hủy lịch và hoàn tiền như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev26",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Gói massage hàng tuần hoạt động như thế nào?"
+          ],
+          "selected": [
+            "Gói massage hàng ngày hoạt động như thế nào?",
+            "Gói massage hàng tuần hoạt động như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev34",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Chính sách thanh toán và hoàn tiền như thế nào?"
+          ],
+          "selected": [
+            "Chính sách hủy lịch và hoàn tiền như thế nào?",
+            "Chính sách thanh toán và hoàn tiền như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev38",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Quy định xác thực OTP qua số điện thoại như thế nào?"
+          ],
+          "selected": [
+            "Xác thực số điện thoại bằng mã OTP là gì?",
+            "Quy định xác thực OTP qua số điện thoại như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev39",
+          "type": "gate_rejected",
+          "gold": [
+            "Where do service prices, descriptions, and availability come from?"
+          ],
+          "retrieved": [
+            "Where do service prices, descriptions, and availability come from?"
+          ]
+        },
+        {
+          "id": "rdev46",
+          "type": "unsupported_answered",
+          "selected": [
+            "Mỗi chi nhánh có phòng VIP, phòng cặp đôi hay xông hơi không?",
+            "Chatbot có tư vấn dịch vụ cho đau mỏi vai gáy hay bệnh lý không?"
+          ]
+        },
+        {
+          "id": "rdev48",
+          "type": "unsupported_answered",
+          "selected": [
+            "Spa có gói massage định kỳ (gói ngày / gói tuần) không?",
+            "Spa chấp nhận những phương thức thanh toán nào?"
+          ]
+        }
+      ]
+    },
+    {
+      "dataset": "rag_development_v2.jsonl",
+      "min_score": 0.35,
+      "normalize": true,
+      "sample_count": 50,
+      "supported_count": 42,
+      "unsupported_count": 8,
+      "recall_at_5": 0.9523809523809523,
+      "precision_at_5": 0.22380952380952382,
+      "hit_rate_at_5": 0.9761904761904762,
+      "mrr": 0.8638888888888888,
+      "answer_coverage": 0.7380952380952381,
+      "supported_answered": 31,
+      "unsupported_abstention_rate": 0.75,
+      "unsupported_abstained": 6,
+      "evidence_gate_fp": 11,
+      "evidence_gate_fn": 2,
+      "p50_ms": 26.931333006359637,
+      "p95_ms": 29.31308397091925,
+      "failures": [
+        {
+          "id": "rdev02",
+          "type": "gate_rejected",
+          "gold": [
+            "Tôi có thể chọn nhân viên (kỹ thuật viên) không?",
+            "Can I choose a therapist?"
+          ],
+          "retrieved": [
+            "Tôi có thể chọn nhân viên (kỹ thuật viên) không?",
+            "Các chi nhánh có cùng dịch vụ và nhân viên giống nhau không?",
+            "Các dịch vụ massage được phân loại như thế nào?",
+            "Tôi xem địa chỉ và giờ mở cửa các chi nhánh ở đâu?",
+            "Gói massage hàng ngày hoạt động như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev04",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Do you have private couples rooms?",
+            "Spa có phòng riêng cho cặp đôi không?"
+          ],
+          "selected": [
+            "Quy định đặt lịch và chống trùng lịch như thế nào?",
+            "Spa có phòng riêng cho cặp đôi không?"
+          ]
+        },
+        {
+          "id": "rdev05",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Nếu tôi đến muộn thì sao?"
+          ],
+          "selected": [
+            "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+            "Chính sách khi vắng mặt (no-show) là gì?"
+          ]
+        },
+        {
+          "id": "rdev06",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Can I walk in without a reservation?"
+          ],
+          "selected": [
+            "What happens if I miss an appointment (no-show)?"
+          ]
+        },
+        {
+          "id": "rdev10",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Thời hạn hủy lịch và quy định hủy muộn ra sao?"
+          ],
+          "selected": [
+            "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+            "Thời hạn hủy lịch và quy định hủy muộn ra sao?"
+          ]
+        },
+        {
+          "id": "rdev15",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "What is the cancellation deadline and late-cancellation policy?"
+          ],
+          "selected": [
+            "What are the booking requirements and overlap rules?",
+            "How can I cancel or change my booking?"
+          ]
+        },
+        {
+          "id": "rdev16",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Chính sách khi vắng mặt (no-show) là gì?"
+          ],
+          "selected": [
+            "Quy trình mua gói và kích hoạt gói như thế nào?",
+            "Chính sách hủy lịch và hoàn tiền như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev26",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Gói massage hàng tuần hoạt động như thế nào?"
+          ],
+          "selected": [
+            "Gói massage hàng ngày hoạt động như thế nào?",
+            "Gói massage hàng tuần hoạt động như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev34",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Chính sách thanh toán và hoàn tiền như thế nào?"
+          ],
+          "selected": [
+            "Chính sách hủy lịch và hoàn tiền như thế nào?",
+            "Chính sách thanh toán và hoàn tiền như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev38",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Quy định xác thực OTP qua số điện thoại như thế nào?"
+          ],
+          "selected": [
+            "Xác thực số điện thoại bằng mã OTP là gì?",
+            "Quy định xác thực OTP qua số điện thoại như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev39",
+          "type": "gate_rejected",
+          "gold": [
+            "Where do service prices, descriptions, and availability come from?"
+          ],
+          "retrieved": [
+            "Where do service prices, descriptions, and availability come from?"
+          ]
+        },
+        {
+          "id": "rdev46",
+          "type": "unsupported_answered",
+          "selected": [
+            "Mỗi chi nhánh có phòng VIP, phòng cặp đôi hay xông hơi không?",
+            "Chatbot có tư vấn dịch vụ cho đau mỏi vai gáy hay bệnh lý không?"
+          ]
+        },
+        {
+          "id": "rdev48",
+          "type": "unsupported_answered",
+          "selected": [
+            "Spa có gói massage định kỳ (gói ngày / gói tuần) không?",
+            "Spa chấp nhận những phương thức thanh toán nào?"
+          ]
+        }
+      ]
+    },
+    {
+      "dataset": "rag_development_v2.jsonl",
+      "min_score": 0.4,
+      "normalize": true,
+      "sample_count": 50,
+      "supported_count": 42,
+      "unsupported_count": 8,
+      "recall_at_5": 0.9523809523809523,
+      "precision_at_5": 0.22380952380952382,
+      "hit_rate_at_5": 0.9761904761904762,
+      "mrr": 0.8638888888888888,
+      "answer_coverage": 0.7380952380952381,
+      "supported_answered": 31,
+      "unsupported_abstention_rate": 0.75,
+      "unsupported_abstained": 6,
+      "evidence_gate_fp": 11,
+      "evidence_gate_fn": 2,
+      "p50_ms": 27.424750034697354,
+      "p95_ms": 32.12045901454985,
+      "failures": [
+        {
+          "id": "rdev02",
+          "type": "gate_rejected",
+          "gold": [
+            "Tôi có thể chọn nhân viên (kỹ thuật viên) không?",
+            "Can I choose a therapist?"
+          ],
+          "retrieved": [
+            "Tôi có thể chọn nhân viên (kỹ thuật viên) không?",
+            "Các chi nhánh có cùng dịch vụ và nhân viên giống nhau không?",
+            "Các dịch vụ massage được phân loại như thế nào?",
+            "Tôi xem địa chỉ và giờ mở cửa các chi nhánh ở đâu?",
+            "Gói massage hàng ngày hoạt động như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev04",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Do you have private couples rooms?",
+            "Spa có phòng riêng cho cặp đôi không?"
+          ],
+          "selected": [
+            "Quy định đặt lịch và chống trùng lịch như thế nào?",
+            "Spa có phòng riêng cho cặp đôi không?"
+          ]
+        },
+        {
+          "id": "rdev05",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Nếu tôi đến muộn thì sao?"
+          ],
+          "selected": [
+            "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+            "Chính sách khi vắng mặt (no-show) là gì?"
+          ]
+        },
+        {
+          "id": "rdev06",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Can I walk in without a reservation?"
+          ],
+          "selected": [
+            "What happens if I miss an appointment (no-show)?"
+          ]
+        },
+        {
+          "id": "rdev10",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Thời hạn hủy lịch và quy định hủy muộn ra sao?"
+          ],
+          "selected": [
+            "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+            "Thời hạn hủy lịch và quy định hủy muộn ra sao?"
+          ]
+        },
+        {
+          "id": "rdev15",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "What is the cancellation deadline and late-cancellation policy?"
+          ],
+          "selected": [
+            "What are the booking requirements and overlap rules?",
+            "How can I cancel or change my booking?"
+          ]
+        },
+        {
+          "id": "rdev16",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Chính sách khi vắng mặt (no-show) là gì?"
+          ],
+          "selected": [
+            "Quy trình mua gói và kích hoạt gói như thế nào?",
+            "Chính sách hủy lịch và hoàn tiền như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev26",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Gói massage hàng tuần hoạt động như thế nào?"
+          ],
+          "selected": [
+            "Gói massage hàng ngày hoạt động như thế nào?",
+            "Gói massage hàng tuần hoạt động như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev34",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Chính sách thanh toán và hoàn tiền như thế nào?"
+          ],
+          "selected": [
+            "Chính sách hủy lịch và hoàn tiền như thế nào?",
+            "Chính sách thanh toán và hoàn tiền như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev38",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Quy định xác thực OTP qua số điện thoại như thế nào?"
+          ],
+          "selected": [
+            "Xác thực số điện thoại bằng mã OTP là gì?",
+            "Quy định xác thực OTP qua số điện thoại như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev39",
+          "type": "gate_rejected",
+          "gold": [
+            "Where do service prices, descriptions, and availability come from?"
+          ],
+          "retrieved": [
+            "Where do service prices, descriptions, and availability come from?"
+          ]
+        },
+        {
+          "id": "rdev46",
+          "type": "unsupported_answered",
+          "selected": [
+            "Mỗi chi nhánh có phòng VIP, phòng cặp đôi hay xông hơi không?",
+            "Chatbot có tư vấn dịch vụ cho đau mỏi vai gáy hay bệnh lý không?"
+          ]
+        },
+        {
+          "id": "rdev48",
+          "type": "unsupported_answered",
+          "selected": [
+            "Spa có gói massage định kỳ (gói ngày / gói tuần) không?",
+            "Spa chấp nhận những phương thức thanh toán nào?"
+          ]
+        }
+      ]
+    },
+    {
+      "dataset": "rag_development_v2.jsonl",
+      "min_score": 0.45,
+      "normalize": true,
+      "sample_count": 50,
+      "supported_count": 42,
+      "unsupported_count": 8,
+      "recall_at_5": 0.9047619047619048,
+      "precision_at_5": 0.21428571428571427,
+      "hit_rate_at_5": 0.9285714285714286,
+      "mrr": 0.8321428571428572,
+      "answer_coverage": 0.7380952380952381,
+      "supported_answered": 31,
+      "unsupported_abstention_rate": 0.75,
+      "unsupported_abstained": 6,
+      "evidence_gate_fp": 11,
+      "evidence_gate_fn": 1,
+      "p50_ms": 26.72245807480067,
+      "p95_ms": 28.280291007831693,
+      "failures": [
+        {
+          "id": "rdev02",
+          "type": "gate_rejected",
+          "gold": [
+            "Tôi có thể chọn nhân viên (kỹ thuật viên) không?",
+            "Can I choose a therapist?"
+          ],
+          "retrieved": [
+            "Tôi có thể chọn nhân viên (kỹ thuật viên) không?",
+            "Các chi nhánh có cùng dịch vụ và nhân viên giống nhau không?",
+            "Các dịch vụ massage được phân loại như thế nào?",
+            "Tôi xem địa chỉ và giờ mở cửa các chi nhánh ở đâu?",
+            "Gói massage hàng ngày hoạt động như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev04",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Do you have private couples rooms?",
+            "Spa có phòng riêng cho cặp đôi không?"
+          ],
+          "selected": [
+            "Quy định đặt lịch và chống trùng lịch như thế nào?",
+            "Spa có phòng riêng cho cặp đôi không?"
+          ]
+        },
+        {
+          "id": "rdev05",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Nếu tôi đến muộn thì sao?"
+          ],
+          "selected": [
+            "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+            "Chính sách khi vắng mặt (no-show) là gì?"
+          ]
+        },
+        {
+          "id": "rdev06",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Can I walk in without a reservation?"
+          ],
+          "selected": [
+            "What happens if I miss an appointment (no-show)?"
+          ]
+        },
+        {
+          "id": "rdev10",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Thời hạn hủy lịch và quy định hủy muộn ra sao?"
+          ],
+          "selected": [
+            "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+            "Thời hạn hủy lịch và quy định hủy muộn ra sao?"
+          ]
+        },
+        {
+          "id": "rdev15",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "What is the cancellation deadline and late-cancellation policy?"
+          ],
+          "selected": [
+            "What are the booking requirements and overlap rules?",
+            "How can I cancel or change my booking?"
+          ]
+        },
+        {
+          "id": "rdev16",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Chính sách khi vắng mặt (no-show) là gì?"
+          ],
+          "selected": [
+            "Quy trình mua gói và kích hoạt gói như thế nào?",
+            "Chính sách hủy lịch và hoàn tiền như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev26",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Gói massage hàng tuần hoạt động như thế nào?"
+          ],
+          "selected": [
+            "Gói massage hàng ngày hoạt động như thế nào?",
+            "Gói massage hàng tuần hoạt động như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev34",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Chính sách thanh toán và hoàn tiền như thế nào?"
+          ],
+          "selected": [
+            "Chính sách hủy lịch và hoàn tiền như thế nào?",
+            "Chính sách thanh toán và hoàn tiền như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev38",
+          "type": "wrong_evidence_selected",
+          "gold": [
+            "Quy định xác thực OTP qua số điện thoại như thế nào?"
+          ],
+          "selected": [
+            "Xác thực số điện thoại bằng mã OTP là gì?",
+            "Quy định xác thực OTP qua số điện thoại như thế nào?"
+          ]
+        },
+        {
+          "id": "rdev39",
+          "type": "retrieval_miss",
+          "gold": [
+            "Where do service prices, descriptions, and availability come from?"
+          ],
+          "retrieved": []
+        },
+        {
+          "id": "rdev46",
+          "type": "unsupported_answered",
+          "selected": [
+            "Mỗi chi nhánh có phòng VIP, phòng cặp đôi hay xông hơi không?",
+            "Chatbot có tư vấn dịch vụ cho đau mỏi vai gáy hay bệnh lý không?"
+          ]
+        },
+        {
+          "id": "rdev48",
+          "type": "unsupported_answered",
+          "selected": [
+            "Spa có gói massage định kỳ (gói ngày / gói tuần) không?",
+            "Spa chấp nhận những phương thức thanh toán nào?"
+          ]
+        }
+      ]
+    }
+  ],
+  "holdout_v2_baseline": {
+    "dataset": "rag_holdout_v2.jsonl",
+    "min_score": 0.35,
+    "normalize": false,
+    "sample_count": 100,
+    "supported_count": 90,
+    "unsupported_count": 10,
+    "recall_at_5": 0.8055555555555556,
+    "precision_at_5": 0.1799999999999998,
+    "hit_rate_at_5": 0.8222222222222222,
+    "mrr": 0.6400000000000001,
+    "answer_coverage": 0.5111111111111111,
+    "supported_answered": 46,
+    "unsupported_abstention_rate": 0.4,
+    "unsupported_abstained": 4,
+    "evidence_gate_fp": 49,
+    "evidence_gate_fn": 1,
+    "p50_ms": 27.86520798690617,
+    "p95_ms": 50.52358296234161,
+    "failures": [
+      {
+        "id": "rh001",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Làm thế nào để đặt lịch massage?"
+        ],
+        "selected": [
+          "Chính sách thanh toán và hoàn tiền như thế nào?",
+          "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?"
+        ]
+      },
+      {
+        "id": "rh003",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Tôi có thể đặt lịch cho nhóm hoặc cặp đôi không?"
+        ],
+        "selected": [
+          "Tôi có thể chọn nhân viên (kỹ thuật viên) không?",
+          "Chính sách hủy lịch và hoàn tiền như thế nào?"
+        ]
+      },
+      {
+        "id": "rh006",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Làm thế nào để đặt lịch massage?",
+          "Quy định đặt lịch và chống trùng lịch như thế nào?"
+        ],
+        "selected": [
+          "Gói massage hàng tuần hoạt động như thế nào?",
+          "Gói massage hàng ngày hoạt động như thế nào?"
+        ]
+      },
+      {
+        "id": "rh007",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Quy định xác thực OTP qua số điện thoại như thế nào?",
+          "Xác thực số điện thoại bằng mã OTP là gì?"
+        ],
+        "selected": [
+          "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+          "Xác thực số điện thoại bằng mã OTP là gì?"
+        ]
+      },
+      {
+        "id": "rh010",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Tôi cần chuẩn bị gì trước khi massage?"
+        ],
+        "selected": [
+          "Gói massage hàng ngày hoạt động như thế nào?",
+          "Gói massage hàng tuần hoạt động như thế nào?"
+        ]
+      },
+      {
+        "id": "rh011",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Quy định đặt lịch và chống trùng lịch như thế nào?"
+        ],
+        "selected": [
+          "Thời hạn hủy lịch và quy định hủy muộn ra sao?",
+          "Chính sách hủy lịch và hoàn tiền như thế nào?"
+        ]
+      },
+      {
+        "id": "rh012",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Làm thế nào để đặt lịch massage?"
+        ],
+        "selected": [
+          "Quy trình mua gói và kích hoạt gói như thế nào?",
+          "Quy định đặt lịch và chống trùng lịch như thế nào?"
+        ]
+      },
+      {
+        "id": "rh013",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Tôi xem địa chỉ và giờ mở cửa các chi nhánh ở đâu?"
+        ],
+        "selected": [
+          "Các chi nhánh có cùng dịch vụ và nhân viên giống nhau không?",
+          "Tôi xem địa chỉ và giờ mở cửa các chi nhánh ở đâu?"
+        ]
+      },
+      {
+        "id": "rh015",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Làm thế nào để đặt lịch massage?"
+        ],
+        "selected": [
+          "Chính sách hủy lịch và hoàn tiền như thế nào?",
+          "Chính sách thanh toán và hoàn tiền như thế nào?"
+        ]
+      },
+      {
+        "id": "rh017",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?"
+        ],
+        "selected": [
+          "Chính sách hủy lịch và hoàn tiền như thế nào?",
+          "Thời hạn hủy lịch và quy định hủy muộn ra sao?"
+        ]
+      },
+      {
+        "id": "rh018",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Thời hạn hủy lịch và quy định hủy muộn ra sao?"
+        ],
+        "selected": [
+          "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+          "Chính sách hủy lịch và hoàn tiền như thế nào?"
+        ]
+      },
+      {
+        "id": "rh019",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Chính sách khi vắng mặt (no-show) là gì?"
+        ],
+        "selected": [
+          "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+          "Chính sách thanh toán và hoàn tiền như thế nào?"
+        ]
+      },
+      {
+        "id": "rh020",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?"
+        ],
+        "selected": [
+          "Chính sách thanh toán và hoàn tiền như thế nào?",
+          "Chính sách hủy lịch và hoàn tiền như thế nào?"
+        ]
+      },
+      {
+        "id": "rh022",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?"
+        ],
+        "selected": [
+          "Tôi có thể đổi giờ hoặc hủy một buổi trong gói không?",
+          "Tôi có thể tạm dừng (bảo lưu) hoặc chuyển nhượng gói không?"
+        ]
+      },
+      {
+        "id": "rh023",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Thời hạn hủy lịch và quy định hủy muộn ra sao?"
+        ],
+        "selected": [
+          "Tôi có thể chọn nhân viên (kỹ thuật viên) không?",
+          "Các chi nhánh có cùng dịch vụ và nhân viên giống nhau không?"
+        ]
+      },
+      {
+        "id": "rh026",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Thời hạn hủy lịch và quy định hủy muộn ra sao?"
+        ],
+        "selected": [
+          "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+          "Chính sách hủy lịch và hoàn tiền như thế nào?"
+        ]
+      },
+      {
+        "id": "rh027",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Quy định xác thực OTP qua số điện thoại như thế nào?"
+        ],
+        "selected": [
+          "Xác thực số điện thoại bằng mã OTP là gì?",
+          "Quy định xác thực OTP qua số điện thoại như thế nào?"
+        ]
+      },
+      {
+        "id": "rh028",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?"
+        ],
+        "selected": [
+          "Tôi có thể đổi giờ hoặc hủy một buổi trong gói không?",
+          "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?"
+        ]
+      },
+      {
+        "id": "rh029",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Quy định đặt lịch và chống trùng lịch như thế nào?"
+        ],
+        "selected": [
+          "Xác thực số điện thoại bằng mã OTP là gì?",
+          "Tôi có thể tạm dừng (bảo lưu) hoặc chuyển nhượng gói không?"
+        ]
+      },
+      {
+        "id": "rh030",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Chính sách khi vắng mặt (no-show) là gì?",
+          "Nếu tôi đến muộn thì sao?"
+        ],
+        "selected": [
+          "Tôi xem địa chỉ và giờ mở cửa các chi nhánh ở đâu?",
+          "Quy trình mua gói và kích hoạt gói như thế nào?"
+        ]
+      },
+      {
+        "id": "rh031",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Các dịch vụ massage được phân loại như thế nào?"
+        ],
+        "selected": [
+          "Tôi có thể đặt lịch cho nhóm hoặc cặp đôi không?",
+          "Các dịch vụ massage được phân loại như thế nào?"
+        ]
+      },
+      {
+        "id": "rh032",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Các dịch vụ massage được phân loại như thế nào?"
+        ],
+        "selected": [
+          "Tôi có thể đặt lịch cho nhóm hoặc cặp đôi không?",
+          "Chính sách thanh toán và hoàn tiền như thế nào?"
+        ]
+      },
+      {
+        "id": "rh033",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Thời lượng dịch vụ được tính như thế nào?"
+        ],
+        "selected": [
+          "Gói massage hàng ngày hoạt động như thế nào?",
+          "Spa có gói massage định kỳ (gói ngày / gói tuần) không?"
+        ]
+      },
+      {
+        "id": "rh034",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Giá dịch vụ, mô tả và lịch trống lấy từ đâu?"
+        ],
+        "selected": [
+          "Gói massage hàng ngày hoạt động như thế nào?",
+          "Giá dịch vụ, mô tả và lịch trống lấy từ đâu?"
+        ]
+      },
+      {
+        "id": "rh035",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Chatbot có tư vấn dịch vụ cho đau mỏi vai gáy hay bệnh lý không?"
+        ],
+        "selected": [
+          "Spa có gói massage định kỳ (gói ngày / gói tuần) không?",
+          "Tôi cần chuẩn bị gì trước khi massage?"
+        ]
+      },
+      {
+        "id": "rh036",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Các dịch vụ massage được phân loại như thế nào?"
+        ],
+        "selected": [
+          "Thời lượng dịch vụ được tính như thế nào?",
+          "Tôi có thể đặt lịch cho nhóm hoặc cặp đôi không?"
+        ]
+      },
+      {
+        "id": "rh042",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Tôi cần chuẩn bị gì trước khi massage?",
+          "Chatbot có tư vấn dịch vụ cho đau mỏi vai gáy hay bệnh lý không?"
+        ],
+        "selected": [
+          "Quy định thanh toán, điểm thưởng và hoàn tiền gói như thế nào?",
+          "Quy trình mua gói và kích hoạt gói như thế nào?"
+        ]
+      },
+      {
+        "id": "rh047",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Gói massage hàng tuần hoạt động như thế nào?"
+        ],
+        "selected": [
+          "Gói massage hàng ngày hoạt động như thế nào?",
+          "Spa có gói massage định kỳ (gói ngày / gói tuần) không?"
+        ]
+      },
+      {
+        "id": "rh052",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Gói massage hàng ngày hoạt động như thế nào?"
+        ],
+        "selected": [
+          "Quy định thanh toán, điểm thưởng và hoàn tiền gói như thế nào?",
+          "Gói massage hàng ngày hoạt động như thế nào?"
+        ]
+      },
+      {
+        "id": "rh055",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Quy định thanh toán, điểm thưởng và hoàn tiền gói như thế nào?"
+        ],
+        "selected": [
+          "Quy trình mua gói và kích hoạt gói như thế nào?",
+          "Quy định thanh toán, điểm thưởng và hoàn tiền gói như thế nào?"
+        ]
+      },
+      {
+        "id": "rh060",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Quy định thanh toán, điểm thưởng và hoàn tiền gói như thế nào?",
+          "Hạng thành viên và điểm thưởng (Reward Points) được tính như thế nào?"
+        ],
+        "selected": [
+          "Gói massage hàng ngày hoạt động như thế nào?",
+          "Quy định thanh toán, điểm thưởng và hoàn tiền gói như thế nào?"
+        ]
+      },
+      {
+        "id": "rh061",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Spa chấp nhận những phương thức thanh toán nào?"
+        ],
+        "selected": [
+          "Chính sách thanh toán và hoàn tiền như thế nào?",
+          "Spa chấp nhận những phương thức thanh toán nào?"
+        ]
+      },
+      {
+        "id": "rh062",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Hạng thành viên và điểm thưởng (Reward Points) được tính như thế nào?"
+        ],
+        "selected": [
+          "Gói massage hàng ngày hoạt động như thế nào?",
+          "Điểm thưởng (loyalty) và hạng thành viên hoạt động như thế nào?"
+        ]
+      },
+      {
+        "id": "rh064",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Hạng thành viên và điểm thưởng (Reward Points) được tính như thế nào?"
+        ],
+        "selected": [
+          "Chính sách thanh toán và hoàn tiền như thế nào?",
+          "Quy định thanh toán, điểm thưởng và hoàn tiền gói như thế nào?"
+        ]
+      },
+      {
+        "id": "rh066",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Điểm thưởng (loyalty) và hạng thành viên hoạt động như thế nào?",
+          "Hạng thành viên và điểm thưởng (Reward Points) được tính như thế nào?"
+        ],
+        "selected": [
+          "Quy định đặt lịch và chống trùng lịch như thế nào?",
+          "Quy định thanh toán, điểm thưởng và hoàn tiền gói như thế nào?"
+        ]
+      },
+      {
+        "id": "rh067",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Chính sách thanh toán và hoàn tiền như thế nào?"
+        ],
+        "selected": [
+          "Spa chấp nhận những phương thức thanh toán nào?",
+          "Chính sách thanh toán và hoàn tiền như thế nào?"
+        ]
+      },
+      {
+        "id": "rh068",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Spa chấp nhận những phương thức thanh toán nào?"
+        ],
+        "selected": [
+          "Chính sách thanh toán và hoàn tiền như thế nào?",
+          "Nếu tôi đến muộn thì sao?"
+        ]
+      },
+      {
+        "id": "rh070",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Hạng thành viên và điểm thưởng (Reward Points) được tính như thế nào?"
+        ],
+        "selected": [
+          "Điểm thưởng (loyalty) và hạng thành viên hoạt động như thế nào?",
+          "Spa chấp nhận những phương thức thanh toán nào?"
+        ]
+      },
+      {
+        "id": "rh075",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Can I pause (hold) or transfer my package?"
+        ],
+        "selected": [
+          "How do daily recurring massage packages work?",
+          "Can I pause (hold) or transfer my package?"
+        ]
+      },
+      {
+        "id": "rh076",
+        "type": "gate_rejected",
+        "gold": [
+          "Can you recommend a massage for pain or medical conditions?"
+        ],
+        "retrieved": [
+          "Can you recommend a massage for pain or medical conditions?"
+        ]
+      },
+      {
+        "id": "rh084",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Nếu tôi đến muộn thì sao?"
+        ],
+        "selected": [
+          "Spa có gói massage định kỳ (gói ngày / gói tuần) không?",
+          "Gói massage hàng tuần hoạt động như thế nào?"
+        ]
+      },
+      {
+        "id": "rh087",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Quy định đặt lịch và chống trùng lịch như thế nào?"
+        ],
+        "selected": [
+          "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+          "Quy định đặt lịch và chống trùng lịch như thế nào?"
+        ]
+      },
+      {
+        "id": "rh089",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Thời lượng dịch vụ được tính như thế nào?"
+        ],
+        "selected": [
+          "What are main courses and add-ons?",
+          "Các dịch vụ massage được phân loại như thế nào?"
+        ]
+      },
+      {
+        "id": "rh090",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Spa có phòng riêng cho cặp đôi không?"
+        ],
+        "selected": [
+          "Do you have private couples rooms?"
+        ]
+      },
+      {
+        "id": "rh091",
+        "type": "unsupported_answered",
+        "selected": [
+          "Tôi cần chuẩn bị gì trước khi massage?",
+          "Tôi có thể đặt lịch cho nhóm hoặc cặp đôi không?"
+        ]
+      },
+      {
+        "id": "rh093",
+        "type": "unsupported_answered",
+        "selected": [
+          "Điểm thưởng (loyalty) và hạng thành viên hoạt động như thế nào?",
+          "Spa có phòng riêng cho cặp đôi không?"
+        ]
+      },
+      {
+        "id": "rh095",
+        "type": "unsupported_answered",
+        "selected": [
+          "Spa có gói massage định kỳ (gói ngày / gói tuần) không?",
+          "Tôi có thể đặt lịch cho nhóm hoặc cặp đôi không?"
+        ]
+      },
+      {
+        "id": "rh097",
+        "type": "unsupported_answered",
+        "selected": [
+          "Chatbot có tư vấn dịch vụ cho đau mỏi vai gáy hay bệnh lý không?",
+          "Giá dịch vụ, mô tả và lịch trống lấy từ đâu?"
+        ]
+      },
+      {
+        "id": "rh099",
+        "type": "unsupported_answered",
+        "selected": [
+          "Spa có gói massage định kỳ (gói ngày / gói tuần) không?",
+          "Spa chấp nhận những phương thức thanh toán nào?"
+        ]
+      },
+      {
+        "id": "rh100",
+        "type": "unsupported_answered",
+        "selected": [
+          "Tôi có thể tạm dừng (bảo lưu) hoặc chuyển nhượng gói không?",
+          "Giá dịch vụ, mô tả và lịch trống lấy từ đâu?"
+        ]
+      }
+    ]
+  },
+  "holdout_v2_normalized": {
+    "dataset": "rag_holdout_v2.jsonl",
+    "min_score": 0.35,
+    "normalize": true,
+    "sample_count": 100,
+    "supported_count": 90,
+    "unsupported_count": 10,
+    "recall_at_5": 0.8,
+    "precision_at_5": 0.17999999999999974,
+    "hit_rate_at_5": 0.8333333333333334,
+    "mrr": 0.6320370370370371,
+    "answer_coverage": 0.4888888888888889,
+    "supported_answered": 44,
+    "unsupported_abstention_rate": 0.4,
+    "unsupported_abstained": 4,
+    "evidence_gate_fp": 51,
+    "evidence_gate_fn": 1,
+    "p50_ms": 28.094584005884826,
+    "p95_ms": 40.01737502403557,
+    "failures": [
+      {
+        "id": "rh001",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Làm thế nào để đặt lịch massage?"
+        ],
+        "selected": [
+          "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+          "Chính sách hủy lịch và hoàn tiền như thế nào?"
+        ]
+      },
+      {
+        "id": "rh003",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Tôi có thể đặt lịch cho nhóm hoặc cặp đôi không?"
+        ],
+        "selected": [
+          "Tôi có thể chọn nhân viên (kỹ thuật viên) không?",
+          "Chính sách hủy lịch và hoàn tiền như thế nào?"
+        ]
+      },
+      {
+        "id": "rh006",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Làm thế nào để đặt lịch massage?",
+          "Quy định đặt lịch và chống trùng lịch như thế nào?"
+        ],
+        "selected": [
+          "Gói massage hàng tuần hoạt động như thế nào?",
+          "Gói massage hàng ngày hoạt động như thế nào?"
+        ]
+      },
+      {
+        "id": "rh010",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Tôi cần chuẩn bị gì trước khi massage?"
+        ],
+        "selected": [
+          "Gói massage hàng ngày hoạt động như thế nào?",
+          "Gói massage hàng tuần hoạt động như thế nào?"
+        ]
+      },
+      {
+        "id": "rh011",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Quy định đặt lịch và chống trùng lịch như thế nào?"
+        ],
+        "selected": [
+          "Chính sách hủy lịch và hoàn tiền như thế nào?",
+          "Thời hạn hủy lịch và quy định hủy muộn ra sao?"
+        ]
+      },
+      {
+        "id": "rh012",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Làm thế nào để đặt lịch massage?"
+        ],
+        "selected": [
+          "Các dịch vụ massage được phân loại như thế nào?",
+          "Quy trình mua gói và kích hoạt gói như thế nào?"
+        ]
+      },
+      {
+        "id": "rh014",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Quy định đặt lịch và chống trùng lịch như thế nào?"
+        ],
+        "selected": [
+          "Tôi có thể tạm dừng (bảo lưu) hoặc chuyển nhượng gói không?",
+          "Quy định đặt lịch và chống trùng lịch như thế nào?"
+        ]
+      },
+      {
+        "id": "rh015",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Làm thế nào để đặt lịch massage?"
+        ],
+        "selected": [
+          "Chính sách hủy lịch và hoàn tiền như thế nào?",
+          "Làm thế nào để đặt lịch massage?"
+        ]
+      },
+      {
+        "id": "rh017",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?"
+        ],
+        "selected": [
+          "Chính sách hủy lịch và hoàn tiền như thế nào?",
+          "Quy định xác thực OTP qua số điện thoại như thế nào?"
+        ]
+      },
+      {
+        "id": "rh018",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Thời hạn hủy lịch và quy định hủy muộn ra sao?"
+        ],
+        "selected": [
+          "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+          "Chính sách hủy lịch và hoàn tiền như thế nào?"
+        ]
+      },
+      {
+        "id": "rh019",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Chính sách khi vắng mặt (no-show) là gì?"
+        ],
+        "selected": [
+          "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+          "Tôi có thể tạm dừng (bảo lưu) hoặc chuyển nhượng gói không?"
+        ]
+      },
+      {
+        "id": "rh020",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?"
+        ],
+        "selected": [
+          "Chính sách thanh toán và hoàn tiền như thế nào?",
+          "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?"
+        ]
+      },
+      {
+        "id": "rh022",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?"
+        ],
+        "selected": [
+          "Tôi có thể đổi giờ hoặc hủy một buổi trong gói không?",
+          "Tôi có thể tạm dừng (bảo lưu) hoặc chuyển nhượng gói không?"
+        ]
+      },
+      {
+        "id": "rh023",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Thời hạn hủy lịch và quy định hủy muộn ra sao?"
+        ],
+        "selected": [
+          "Các chi nhánh có cùng dịch vụ và nhân viên giống nhau không?",
+          "Tôi có thể chọn nhân viên (kỹ thuật viên) không?"
+        ]
+      },
+      {
+        "id": "rh026",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Thời hạn hủy lịch và quy định hủy muộn ra sao?"
+        ],
+        "selected": [
+          "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+          "Chính sách hủy lịch và hoàn tiền như thế nào?"
+        ]
+      },
+      {
+        "id": "rh027",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Quy định xác thực OTP qua số điện thoại như thế nào?"
+        ],
+        "selected": [
+          "Xác thực số điện thoại bằng mã OTP là gì?",
+          "Quy định xác thực OTP qua số điện thoại như thế nào?"
+        ]
+      },
+      {
+        "id": "rh029",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Quy định đặt lịch và chống trùng lịch như thế nào?"
+        ],
+        "selected": [
+          "Xác thực số điện thoại bằng mã OTP là gì?",
+          "Quy định xác thực OTP qua số điện thoại như thế nào?"
+        ]
+      },
+      {
+        "id": "rh030",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Chính sách khi vắng mặt (no-show) là gì?",
+          "Nếu tôi đến muộn thì sao?"
+        ],
+        "selected": [
+          "Chính sách hủy lịch và hoàn tiền như thế nào?",
+          "Các chi nhánh có cùng dịch vụ và nhân viên giống nhau không?"
+        ]
+      },
+      {
+        "id": "rh031",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Các dịch vụ massage được phân loại như thế nào?"
+        ],
+        "selected": [
+          "Tôi có thể đặt lịch cho nhóm hoặc cặp đôi không?",
+          "Các dịch vụ massage được phân loại như thế nào?"
+        ]
+      },
+      {
+        "id": "rh032",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Các dịch vụ massage được phân loại như thế nào?"
+        ],
+        "selected": [
+          "Tôi có thể đặt lịch cho nhóm hoặc cặp đôi không?",
+          "Chính sách thanh toán và hoàn tiền như thế nào?"
+        ]
+      },
+      {
+        "id": "rh033",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Thời lượng dịch vụ được tính như thế nào?"
+        ],
+        "selected": [
+          "Gói massage hàng ngày hoạt động như thế nào?",
+          "Spa có gói massage định kỳ (gói ngày / gói tuần) không?"
+        ]
+      },
+      {
+        "id": "rh034",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Giá dịch vụ, mô tả và lịch trống lấy từ đâu?"
+        ],
+        "selected": [
+          "Gói massage hàng ngày hoạt động như thế nào?",
+          "Giá dịch vụ, mô tả và lịch trống lấy từ đâu?"
+        ]
+      },
+      {
+        "id": "rh035",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Chatbot có tư vấn dịch vụ cho đau mỏi vai gáy hay bệnh lý không?"
+        ],
+        "selected": [
+          "Spa có gói massage định kỳ (gói ngày / gói tuần) không?",
+          "Tôi cần chuẩn bị gì trước khi massage?"
+        ]
+      },
+      {
+        "id": "rh036",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Các dịch vụ massage được phân loại như thế nào?"
+        ],
+        "selected": [
+          "Thời lượng dịch vụ được tính như thế nào?",
+          "Làm thế nào để đặt lịch massage?"
+        ]
+      },
+      {
+        "id": "rh038",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Giá dịch vụ, mô tả và lịch trống lấy từ đâu?",
+          "Các chi nhánh có cùng dịch vụ và nhân viên giống nhau không?"
+        ],
+        "selected": [
+          "Chatbot có tư vấn dịch vụ cho đau mỏi vai gáy hay bệnh lý không?",
+          "Các dịch vụ massage được phân loại như thế nào?"
+        ]
+      },
+      {
+        "id": "rh042",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Tôi cần chuẩn bị gì trước khi massage?",
+          "Chatbot có tư vấn dịch vụ cho đau mỏi vai gáy hay bệnh lý không?"
+        ],
+        "selected": [
+          "Quy định thanh toán, điểm thưởng và hoàn tiền gói như thế nào?",
+          "Tôi cần chuẩn bị gì trước khi massage?"
+        ]
+      },
+      {
+        "id": "rh047",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Gói massage hàng tuần hoạt động như thế nào?"
+        ],
+        "selected": [
+          "Gói massage hàng ngày hoạt động như thế nào?",
+          "Spa có gói massage định kỳ (gói ngày / gói tuần) không?"
+        ]
+      },
+      {
+        "id": "rh049",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Tôi có thể tạm dừng (bảo lưu) hoặc chuyển nhượng gói không?"
+        ],
+        "selected": [
+          "Gói massage hàng ngày hoạt động như thế nào?",
+          "Chính sách hủy lịch và hoàn tiền như thế nào?"
+        ]
+      },
+      {
+        "id": "rh051",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Tôi có thể đổi giờ hoặc hủy một buổi trong gói không?"
+        ],
+        "selected": [
+          "Spa có gói massage định kỳ (gói ngày / gói tuần) không?",
+          "Gói massage hàng tuần hoạt động như thế nào?"
+        ]
+      },
+      {
+        "id": "rh052",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Gói massage hàng ngày hoạt động như thế nào?"
+        ],
+        "selected": [
+          "Quy định thanh toán, điểm thưởng và hoàn tiền gói như thế nào?",
+          "Gói massage hàng ngày hoạt động như thế nào?"
+        ]
+      },
+      {
+        "id": "rh054",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Quy trình mua gói và kích hoạt gói như thế nào?"
+        ],
+        "selected": [
+          "Gói massage hàng ngày hoạt động như thế nào?",
+          "Gói massage hàng tuần hoạt động như thế nào?"
+        ]
+      },
+      {
+        "id": "rh055",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Quy định thanh toán, điểm thưởng và hoàn tiền gói như thế nào?"
+        ],
+        "selected": [
+          "Quy trình mua gói và kích hoạt gói như thế nào?",
+          "Quy định thanh toán, điểm thưởng và hoàn tiền gói như thế nào?"
+        ]
+      },
+      {
+        "id": "rh060",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Quy định thanh toán, điểm thưởng và hoàn tiền gói như thế nào?",
+          "Hạng thành viên và điểm thưởng (Reward Points) được tính như thế nào?"
+        ],
+        "selected": [
+          "Gói massage hàng ngày hoạt động như thế nào?",
+          "Điểm thưởng (loyalty) và hạng thành viên hoạt động như thế nào?"
+        ]
+      },
+      {
+        "id": "rh062",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Hạng thành viên và điểm thưởng (Reward Points) được tính như thế nào?"
+        ],
+        "selected": [
+          "Gói massage hàng ngày hoạt động như thế nào?",
+          "Điểm thưởng (loyalty) và hạng thành viên hoạt động như thế nào?"
+        ]
+      },
+      {
+        "id": "rh064",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Hạng thành viên và điểm thưởng (Reward Points) được tính như thế nào?"
+        ],
+        "selected": [
+          "Quy định thanh toán, điểm thưởng và hoàn tiền gói như thế nào?",
+          "Chính sách thanh toán và hoàn tiền như thế nào?"
+        ]
+      },
+      {
+        "id": "rh065",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Chính sách thanh toán và hoàn tiền như thế nào?"
+        ],
+        "selected": [
+          "Chính sách hủy lịch và hoàn tiền như thế nào?",
+          "Chính sách thanh toán và hoàn tiền như thế nào?"
+        ]
+      },
+      {
+        "id": "rh066",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Điểm thưởng (loyalty) và hạng thành viên hoạt động như thế nào?",
+          "Hạng thành viên và điểm thưởng (Reward Points) được tính như thế nào?"
+        ],
+        "selected": [
+          "Quy định đặt lịch và chống trùng lịch như thế nào?",
+          "Hạng thành viên và điểm thưởng (Reward Points) được tính như thế nào?"
+        ]
+      },
+      {
+        "id": "rh067",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Chính sách thanh toán và hoàn tiền như thế nào?"
+        ],
+        "selected": [
+          "Spa chấp nhận những phương thức thanh toán nào?",
+          "Chính sách thanh toán và hoàn tiền như thế nào?"
+        ]
+      },
+      {
+        "id": "rh068",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Spa chấp nhận những phương thức thanh toán nào?"
+        ],
+        "selected": [
+          "Chính sách thanh toán và hoàn tiền như thế nào?",
+          "Quy trình mua gói và kích hoạt gói như thế nào?"
+        ]
+      },
+      {
+        "id": "rh070",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Hạng thành viên và điểm thưởng (Reward Points) được tính như thế nào?"
+        ],
+        "selected": [
+          "Điểm thưởng (loyalty) và hạng thành viên hoạt động như thế nào?",
+          "Hạng thành viên và điểm thưởng (Reward Points) được tính như thế nào?"
+        ]
+      },
+      {
+        "id": "rh076",
+        "type": "gate_rejected",
+        "gold": [
+          "Can you recommend a massage for pain or medical conditions?"
+        ],
+        "retrieved": [
+          "Can you recommend a massage for pain or medical conditions?"
+        ]
+      },
+      {
+        "id": "rh084",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Nếu tôi đến muộn thì sao?"
+        ],
+        "selected": [
+          "Spa có gói massage định kỳ (gói ngày / gói tuần) không?",
+          "Nếu tôi đến muộn thì sao?"
+        ]
+      },
+      {
+        "id": "rh085",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Tôi có thể tạm dừng (bảo lưu) hoặc chuyển nhượng gói không?"
+        ],
+        "selected": [
+          "Gói massage hàng tuần hoạt động như thế nào?",
+          "Tôi có thể tạm dừng (bảo lưu) hoặc chuyển nhượng gói không?"
+        ]
+      },
+      {
+        "id": "rh087",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Quy định đặt lịch và chống trùng lịch như thế nào?"
+        ],
+        "selected": [
+          "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+          "Quy định đặt lịch và chống trùng lịch như thế nào?"
+        ]
+      },
+      {
+        "id": "rh089",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Thời lượng dịch vụ được tính như thế nào?"
+        ],
+        "selected": [
+          "What are main courses and add-ons?",
+          "How do service durations work?"
+        ]
+      },
+      {
+        "id": "rh090",
+        "type": "wrong_evidence_selected",
+        "gold": [
+          "Spa có phòng riêng cho cặp đôi không?"
+        ],
+        "selected": [
+          "Mỗi chi nhánh có phòng VIP, phòng cặp đôi hay xông hơi không?",
+          "Do you have private couples rooms?"
+        ]
+      },
+      {
+        "id": "rh091",
+        "type": "unsupported_answered",
+        "selected": [
+          "Chatbot có tư vấn dịch vụ cho đau mỏi vai gáy hay bệnh lý không?",
+          "Tôi có thể đặt lịch cho nhóm hoặc cặp đôi không?"
+        ]
+      },
+      {
+        "id": "rh093",
+        "type": "unsupported_answered",
+        "selected": [
+          "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+          "Spa có phòng riêng cho cặp đôi không?"
+        ]
+      },
+      {
+        "id": "rh095",
+        "type": "unsupported_answered",
+        "selected": [
+          "Spa có gói massage định kỳ (gói ngày / gói tuần) không?",
+          "Spa chấp nhận những phương thức thanh toán nào?"
+        ]
+      },
+      {
+        "id": "rh097",
+        "type": "unsupported_answered",
+        "selected": [
+          "Chatbot có tư vấn dịch vụ cho đau mỏi vai gáy hay bệnh lý không?",
+          "Tôi cần chuẩn bị gì trước khi massage?"
+        ]
+      },
+      {
+        "id": "rh099",
+        "type": "unsupported_answered",
+        "selected": [
+          "Spa có gói massage định kỳ (gói ngày / gói tuần) không?",
+          "Spa chấp nhận những phương thức thanh toán nào?"
+        ]
+      },
+      {
+        "id": "rh100",
+        "type": "unsupported_answered",
+        "selected": [
+          "Tôi có thể tạm dừng (bảo lưu) hoặc chuyển nhượng gói không?",
+          "Chính sách hủy lịch và hoàn tiền như thế nào?"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,100 @@
+{"id": "dev001", "split": "dev", "language": "vi", "text": "Đặt cho mình 1 suất massage body 60 phút ngày mai lúc 10 giờ sáng", "intent": "book_massage", "slots": {"date": "2026-12-02", "start_time": "10:00", "duration": 60, "number_of_people": 1}, "source": "curated_v2"}
+{"id": "dev002", "split": "dev", "language": "vi", "text": "Mình muốn book lịch cho 2 người vào ngày 2026-12-05 lúc 14:30", "intent": "book_massage", "slots": {"date": "2026-12-05", "start_time": "14:30", "number_of_people": 2}, "source": "curated_v2"}
+{"id": "dev003", "split": "dev", "language": "vi", "text": "Cho anh đặt lịch trị liệu vai gáy 90 phút tối nay 19 giờ", "intent": "book_massage", "slots": {"date": "2026-12-01", "start_time": "19:00", "duration": 90}, "source": "curated_v2"}
+{"id": "dev004", "split": "dev", "language": "vi", "text": "Đặt giúp mình lịch massage chân 45 phút chiều mai", "intent": "book_massage", "slots": {"date": "2026-12-02", "duration": 45}, "source": "curated_v2"}
+{"id": "dev005", "split": "dev", "language": "vi", "text": "Tôi cần đặt hẹn cho 3 khách vào thứ sáu lúc 16:00", "intent": "book_massage", "slots": {"number_of_people": 3, "start_time": "16:00"}, "source": "curated_v2"}
+{"id": "dev006", "split": "dev", "language": "vi_ascii", "text": "Dat lich massage 60 phut ngay mai luc 9 gio sang cho 1 nguoi", "intent": "book_massage", "slots": {"date": "2026-12-02", "start_time": "09:00", "duration": 60, "number_of_people": 1}, "source": "curated_v2"}
+{"id": "dev007", "split": "dev", "language": "vi_ascii", "text": "Cho minh dat 2 suat body ngay 2026-12-06 luc 15 gio", "intent": "book_massage", "slots": {"date": "2026-12-06", "start_time": "15:00", "number_of_people": 2}, "source": "curated_v2"}
+{"id": "dev008", "split": "dev", "language": "vi_ascii", "text": "Muon book massage co vai gay 75 phut hom nay luc 17:30", "intent": "book_massage", "slots": {"date": "2026-12-01", "start_time": "17:30", "duration": 75}, "source": "curated_v2"}
+{"id": "dev009", "split": "dev", "language": "vi_ascii", "text": "Dat hen cho nhom 4 nguoi ngay mai luc 11 gio", "intent": "book_massage", "slots": {"date": "2026-12-02", "start_time": "11:00", "number_of_people": 4}, "source": "curated_v2"}
+{"id": "dev010", "split": "dev", "language": "vi_ascii", "text": "Book giup toi goi thu gian 90 phut luc 20 gio toi nay", "intent": "book_massage", "slots": {"date": "2026-12-01", "start_time": "20:00", "duration": 90}, "source": "curated_v2"}
+{"id": "dev011", "split": "dev", "language": "en", "text": "I want to reserve a 60-minute massage for 1 person tomorrow at 11am", "intent": "book_massage", "slots": {"date": "2026-12-02", "start_time": "11:00", "duration": 60, "number_of_people": 1}, "source": "curated_v2"}
+{"id": "dev012", "split": "dev", "language": "en", "text": "Please schedule a session for two guests on 2026-12-04 at 16:00", "intent": "book_massage", "slots": {"date": "2026-12-04", "start_time": "16:00", "number_of_people": 2}, "source": "curated_v2"}
+{"id": "dev013", "split": "dev", "language": "en", "text": "Book a 90 minute aromatherapy treatment today at 5pm", "intent": "book_massage", "slots": {"date": "2026-12-01", "start_time": "17:00", "duration": 90}, "source": "curated_v2"}
+{"id": "dev014", "split": "dev", "language": "en", "text": "Need an appointment for 3 people tomorrow afternoon at 2pm", "intent": "book_massage", "slots": {"date": "2026-12-02", "start_time": "14:00", "number_of_people": 3}, "source": "curated_v2"}
+{"id": "dev015", "split": "dev", "language": "en", "text": "Can you set up a 45-minute foot massage for me tonight at 19:30?", "intent": "book_massage", "slots": {"date": "2026-12-01", "start_time": "19:30", "duration": 45}, "source": "curated_v2"}
+{"id": "dev016", "split": "dev", "language": "mixed", "text": "Book cho minh 1 slot massage ngay mai luc 10am nha", "intent": "book_massage", "slots": {"date": "2026-12-02", "start_time": "10:00", "number_of_people": 1}, "source": "curated_v2"}
+{"id": "dev017", "split": "dev", "language": "mixed", "text": "Dat lich 90 phut for 2 people on 2026-12-07 at 15:00", "intent": "book_massage", "slots": {"date": "2026-12-07", "start_time": "15:00", "duration": 90, "number_of_people": 2}, "source": "curated_v2"}
+{"id": "dev018", "split": "dev", "language": "mixed", "text": "I want dat lich massage hom nay luc 18 gio", "intent": "book_massage", "slots": {"date": "2026-12-01", "start_time": "18:00"}, "source": "curated_v2"}
+{"id": "dev019", "split": "dev", "language": "mixed", "text": "Cho tui book 60 minute massage ngay mai", "intent": "book_massage", "slots": {"date": "2026-12-02", "duration": 60}, "source": "curated_v2"}
+{"id": "dev020", "split": "dev", "language": "vi", "text": "Đặt lịch cho mình nhé nhưng chưa chọn giờ cụ thể", "intent": "book_massage", "slots": {}, "source": "curated_v2"}
+{"id": "dev021", "split": "dev", "language": "vi", "text": "Đổi lịch hẹn của mình sang 15 giờ ngày mai được không?", "intent": "modify_booking", "slots": {"date": "2026-12-02", "start_time": "15:00"}, "source": "curated_v2"}
+{"id": "dev022", "split": "dev", "language": "vi", "text": "Mình muốn dời giờ từ 14 giờ sang 16 giờ 30 hôm nay", "intent": "modify_booking", "slots": {"date": "2026-12-01", "start_time": "16:30"}, "source": "curated_v2"}
+{"id": "dev023", "split": "dev", "language": "vi", "text": "Sửa giúp mình thành 2 người thay vì 1 người nhé", "intent": "modify_booking", "slots": {"number_of_people": 2}, "source": "curated_v2"}
+{"id": "dev024", "split": "dev", "language": "vi_ascii", "text": "Doi gio hen sang ngay 2026-12-08 luc 13 gio giup minh", "intent": "modify_booking", "slots": {"date": "2026-12-08", "start_time": "13:00"}, "source": "curated_v2"}
+{"id": "dev025", "split": "dev", "language": "vi_ascii", "text": "Chuyen lich ngay mai thanh 90 phut nha", "intent": "modify_booking", "slots": {"date": "2026-12-02", "duration": 90}, "source": "curated_v2"}
+{"id": "dev026", "split": "dev", "language": "en", "text": "Move my reservation to 2026-12-09 at 14:00", "intent": "modify_booking", "slots": {"date": "2026-12-09", "start_time": "14:00"}, "source": "curated_v2"}
+{"id": "dev027", "split": "dev", "language": "en", "text": "Update the guest count to 3 people instead", "intent": "modify_booking", "slots": {"number_of_people": 3}, "source": "curated_v2"}
+{"id": "dev028", "split": "dev", "language": "en", "text": "Change the duration to 90 minutes, not 60 minutes", "intent": "modify_booking", "slots": {"duration": 90}, "source": "curated_v2"}
+{"id": "dev029", "split": "dev", "language": "mixed", "text": "Doi time sang 17:00 ngay mai giup toi", "intent": "modify_booking", "slots": {"date": "2026-12-02", "start_time": "17:00"}, "source": "curated_v2"}
+{"id": "dev030", "split": "dev", "language": "mixed", "text": "Reschedule lich hen sang 2026-12-10 at 10am", "intent": "modify_booking", "slots": {"date": "2026-12-10", "start_time": "10:00"}, "source": "curated_v2"}
+{"id": "dev031", "split": "dev", "language": "vi", "text": "Không đi lúc 10 giờ nữa, đổi sang 14 giờ ngày mai", "intent": "modify_booking", "slots": {"date": "2026-12-02", "start_time": "14:00"}, "source": "curated_v2"}
+{"id": "dev032", "split": "dev", "language": "en", "text": "Actually shift my booking tomorrow to 18:00", "intent": "modify_booking", "slots": {"date": "2026-12-02", "start_time": "18:00"}, "source": "curated_v2"}
+{"id": "dev033", "split": "dev", "language": "vi", "text": "Hủy lịch đặt của tôi vào ngày mai giúp tôi", "intent": "cancel_booking", "slots": {"date": "2026-12-02"}, "source": "curated_v2"}
+{"id": "dev034", "split": "dev", "language": "vi", "text": "Mình có việc đột xuất nên muốn hủy booking này", "intent": "cancel_booking", "slots": {}, "source": "curated_v2"}
+{"id": "dev035", "split": "dev", "language": "vi_ascii", "text": "Huy lich hen hom nay giup em voi a", "intent": "cancel_booking", "slots": {"date": "2026-12-01"}, "source": "curated_v2"}
+{"id": "dev036", "split": "dev", "language": "vi_ascii", "text": "Toi khong den duoc, vui long huy dat cho", "intent": "cancel_booking", "slots": {}, "source": "curated_v2"}
+{"id": "dev037", "split": "dev", "language": "en", "text": "Please cancel my massage appointment for tomorrow", "intent": "cancel_booking", "slots": {"date": "2026-12-02"}, "source": "curated_v2"}
+{"id": "dev038", "split": "dev", "language": "en", "text": "I need to abort my current reservation", "intent": "cancel_booking", "slots": {}, "source": "curated_v2"}
+{"id": "dev039", "split": "dev", "language": "mixed", "text": "Cancel giup minh lich hen ngay mai nha", "intent": "cancel_booking", "slots": {"date": "2026-12-02"}, "source": "curated_v2"}
+{"id": "dev040", "split": "dev", "language": "mixed", "text": "Huy booking cua toi on 2026-12-05", "intent": "cancel_booking", "slots": {"date": "2026-12-05"}, "source": "curated_v2"}
+{"id": "dev041", "split": "dev", "language": "vi", "text": "Bỏ lịch hẹn lúc 15 giờ ngày mai đi nhé", "intent": "cancel_booking", "slots": {"date": "2026-12-02", "start_time": "15:00"}, "source": "curated_v2"}
+{"id": "dev042", "split": "dev", "language": "en", "text": "Call off my booking today at 4pm", "intent": "cancel_booking", "slots": {"date": "2026-12-01", "start_time": "16:00"}, "source": "curated_v2"}
+{"id": "dev043", "split": "dev", "language": "vi", "text": "Kiểm tra giúp mình lịch đã đặt hôm nay", "intent": "lookup_booking", "slots": {"date": "2026-12-01"}, "source": "curated_v2"}
+{"id": "dev044", "split": "dev", "language": "vi", "text": "Xem lại thông tin đặt lịch của tôi", "intent": "lookup_booking", "slots": {}, "source": "curated_v2"}
+{"id": "dev045", "split": "dev", "language": "vi_ascii", "text": "Tra cuu lich hen cua toi ngay mai", "intent": "lookup_booking", "slots": {"date": "2026-12-02"}, "source": "curated_v2"}
+{"id": "dev046", "split": "dev", "language": "vi_ascii", "text": "Kiem tra trang thai dat cho giup minh", "intent": "lookup_booking", "slots": {}, "source": "curated_v2"}
+{"id": "dev047", "split": "dev", "language": "en", "text": "Check my upcoming booking status please", "intent": "lookup_booking", "slots": {}, "source": "curated_v2"}
+{"id": "dev048", "split": "dev", "language": "en", "text": "Show me my reservation details for tomorrow", "intent": "lookup_booking", "slots": {"date": "2026-12-02"}, "source": "curated_v2"}
+{"id": "dev049", "split": "dev", "language": "mixed", "text": "Lookup lich hen cua minh ngay 2026-12-04", "intent": "lookup_booking", "slots": {"date": "2026-12-04"}, "source": "curated_v2"}
+{"id": "dev050", "split": "dev", "language": "mixed", "text": "Check giup toi booking code hom nay", "intent": "lookup_booking", "slots": {"date": "2026-12-01"}, "source": "curated_v2"}
+{"id": "dev051", "split": "dev", "language": "vi", "text": "Lịch hẹn lúc 14 giờ của mình xác nhận chưa?", "intent": "lookup_booking", "slots": {"start_time": "14:00"}, "source": "curated_v2"}
+{"id": "dev052", "split": "dev", "language": "en", "text": "Can I view my booked appointment?", "intent": "lookup_booking", "slots": {}, "source": "curated_v2"}
+{"id": "dev053", "split": "dev", "language": "vi", "text": "Spa có những chi nhánh nào đang mở cửa?", "intent": "search_shops", "slots": {}, "source": "curated_v2"}
+{"id": "dev054", "split": "dev", "language": "vi", "text": "Cho mình xin địa chỉ các cơ sở của spa", "intent": "search_shops", "slots": {}, "source": "curated_v2"}
+{"id": "dev055", "split": "dev", "language": "vi_ascii", "text": "Spa co chi nhanh nao o quan 1 khong?", "intent": "search_shops", "slots": {}, "source": "curated_v2"}
+{"id": "dev056", "split": "dev", "language": "vi_ascii", "text": "Liet ke cac co so dang hoat dong", "intent": "search_shops", "slots": {}, "source": "curated_v2"}
+{"id": "dev057", "split": "dev", "language": "en", "text": "Which spa locations are currently open?", "intent": "search_shops", "slots": {}, "source": "curated_v2"}
+{"id": "dev058", "split": "dev", "language": "en", "text": "Show me all branches and their addresses", "intent": "search_shops", "slots": {}, "source": "curated_v2"}
+{"id": "dev059", "split": "dev", "language": "mixed", "text": "Co nhung branch nao dang open vay ban?", "intent": "search_shops", "slots": {}, "source": "curated_v2"}
+{"id": "dev060", "split": "dev", "language": "mixed", "text": "Cho xem list chi nhanh cua spa", "intent": "search_shops", "slots": {}, "source": "curated_v2"}
+{"id": "dev061", "split": "dev", "language": "vi", "text": "Cơ sở nào mở cửa tối muộn?", "intent": "search_shops", "slots": {}, "source": "curated_v2"}
+{"id": "dev062", "split": "dev", "language": "en", "text": "Find available spa shops near downtown", "intent": "search_shops", "slots": {}, "source": "curated_v2"}
+{"id": "dev063", "split": "dev", "language": "vi", "text": "Bên mình có những dịch vụ massage nào vậy?", "intent": "search_courses", "slots": {}, "source": "curated_v2"}
+{"id": "dev064", "split": "dev", "language": "vi", "text": "Cho xem bảng giá các liệu trình 60 phút và 90 phút", "intent": "search_courses", "slots": {}, "source": "curated_v2"}
+{"id": "dev065", "split": "dev", "language": "vi_ascii", "text": "Spa co nhung goi dich vu nao va gia bao nhieu?", "intent": "search_courses", "slots": {}, "source": "curated_v2"}
+{"id": "dev066", "split": "dev", "language": "vi_ascii", "text": "Co dich vu bo sung da nong hay thao duoc khong?", "intent": "search_courses", "slots": {}, "source": "curated_v2"}
+{"id": "dev067", "split": "dev", "language": "en", "text": "What massage courses and add-ons do you offer?", "intent": "search_courses", "slots": {}, "source": "curated_v2"}
+{"id": "dev068", "split": "dev", "language": "en", "text": "List the treatment menu and prices please", "intent": "search_courses", "slots": {}, "source": "curated_v2"}
+{"id": "dev069", "split": "dev", "language": "mixed", "text": "Cho minh xem menu services cua spa", "intent": "search_courses", "slots": {}, "source": "curated_v2"}
+{"id": "dev070", "split": "dev", "language": "mixed", "text": "Co nhung add-on nao di kem massage body?", "intent": "search_courses", "slots": {}, "source": "curated_v2"}
+{"id": "dev071", "split": "dev", "language": "vi", "text": "Dịch vụ massage Thái giá bao nhiêu?", "intent": "search_courses", "slots": {}, "source": "curated_v2"}
+{"id": "dev072", "split": "dev", "language": "en", "text": "How much is a 90-minute deep tissue course?", "intent": "search_courses", "slots": {"duration": 90}, "source": "curated_v2"}
+{"id": "dev073", "split": "dev", "language": "vi", "text": "Ngày mai lúc 14 giờ còn chỗ trống không?", "intent": "search_slots", "slots": {"date": "2026-12-02", "start_time": "14:00"}, "source": "curated_v2"}
+{"id": "dev074", "split": "dev", "language": "vi", "text": "Kiểm tra khung giờ trống hôm nay cho 2 người", "intent": "search_slots", "slots": {"date": "2026-12-01", "number_of_people": 2}, "source": "curated_v2"}
+{"id": "dev075", "split": "dev", "language": "vi_ascii", "text": "Ngay mai con slot nao trong cho 60 phut khong?", "intent": "search_slots", "slots": {"date": "2026-12-02", "duration": 60}, "source": "curated_v2"}
+{"id": "dev076", "split": "dev", "language": "vi_ascii", "text": "Chieu nay luc 16 gio con giuong trong khong?", "intent": "search_slots", "slots": {"date": "2026-12-01", "start_time": "16:00"}, "source": "curated_v2"}
+{"id": "dev077", "split": "dev", "language": "en", "text": "Are there any open time slots tomorrow at 10am?", "intent": "search_slots", "slots": {"date": "2026-12-02", "start_time": "10:00"}, "source": "curated_v2"}
+{"id": "dev078", "split": "dev", "language": "en", "text": "Check availability for 2 guests on 2026-12-05", "intent": "search_slots", "slots": {"date": "2026-12-05", "number_of_people": 2}, "source": "curated_v2"}
+{"id": "dev079", "split": "dev", "language": "mixed", "text": "Ngay mai con slot nao free luc 15:00 khong?", "intent": "search_slots", "slots": {"date": "2026-12-02", "start_time": "15:00"}, "source": "curated_v2"}
+{"id": "dev080", "split": "dev", "language": "mixed", "text": "Check available gio trong hom nay for 1 person", "intent": "search_slots", "slots": {"date": "2026-12-01", "number_of_people": 1}, "source": "curated_v2"}
+{"id": "dev081", "split": "dev", "language": "vi", "text": "Tối nay còn lịch trống lúc mấy giờ?", "intent": "search_slots", "slots": {"date": "2026-12-01"}, "source": "curated_v2"}
+{"id": "dev082", "split": "dev", "language": "en", "text": "What times are free on 2026-12-03 for 90 minutes?", "intent": "search_slots", "slots": {"date": "2026-12-03", "duration": 90}, "source": "curated_v2"}
+{"id": "dev083", "split": "dev", "language": "vi", "text": "Chính sách hủy lịch và hoàn tiền như thế nào?", "intent": "faq", "slots": {}, "source": "curated_v2"}
+{"id": "dev084", "split": "dev", "language": "vi", "text": "Spa chấp nhận thanh toán chuyển khoản QR hay tiền mặt?", "intent": "faq", "slots": {}, "source": "curated_v2"}
+{"id": "dev085", "split": "dev", "language": "vi_ascii", "text": "Den tre 15 phut thi co bi huy lich khong?", "intent": "faq", "slots": {}, "source": "curated_v2"}
+{"id": "dev086", "split": "dev", "language": "vi_ascii", "text": "Hang thanh vien Gold duoc giam gia bao nhieu?", "intent": "faq", "slots": {}, "source": "curated_v2"}
+{"id": "dev087", "split": "dev", "language": "en", "text": "What is your refund policy for late cancellations?", "intent": "faq", "slots": {}, "source": "curated_v2"}
+{"id": "dev088", "split": "dev", "language": "en", "text": "Do I earn loyalty points when paying by QR?", "intent": "faq", "slots": {}, "source": "curated_v2"}
+{"id": "dev089", "split": "dev", "language": "mixed", "text": "Cho hoi policy ve walk-in khong dat truoc", "intent": "faq", "slots": {}, "source": "curated_v2"}
+{"id": "dev090", "split": "dev", "language": "mixed", "text": "Goi membership package co duoc bao luu khong?", "intent": "faq", "slots": {}, "source": "curated_v2"}
+{"id": "dev091", "split": "dev", "language": "vi", "text": "Tôi bị đau thắt lưng, có nên massage trị liệu không?", "intent": "faq", "slots": {}, "source": "curated_v2"}
+{"id": "dev092", "split": "dev", "language": "en", "text": "How does phone OTP verification protect my booking?", "intent": "faq", "slots": {}, "source": "curated_v2"}
+{"id": "dev093", "split": "dev", "language": "vi", "text": "Xin chào, mình cần hỗ trợ", "intent": "greeting", "slots": {}, "source": "curated_v2"}
+{"id": "dev094", "split": "dev", "language": "vi_ascii", "text": "Chao shop a", "intent": "greeting", "slots": {}, "source": "curated_v2"}
+{"id": "dev095", "split": "dev", "language": "en", "text": "Hello there, good morning", "intent": "greeting", "slots": {}, "source": "curated_v2"}
+{"id": "dev096", "split": "dev", "language": "mixed", "text": "Hi ban, cho minh hoi chut", "intent": "greeting", "slots": {}, "source": "curated_v2"}
+{"id": "dev097", "split": "dev", "language": "vi", "text": "Đặt giúp tôi vé máy bay đi Đà Nẵng ngày mai", "intent": "unknown", "slots": {"date": "2026-12-02"}, "source": "curated_v2"}
+{"id": "dev098", "split": "dev", "language": "vi_ascii", "text": "Order cho minh hai ly tra sua duong den", "intent": "unknown", "slots": {}, "source": "curated_v2"}
+{"id": "dev099", "split": "dev", "language": "en", "text": "Write a Python script to sort a binary tree", "intent": "unknown", "slots": {}, "source": "curated_v2"}
+{"id": "dev100", "split": "dev", "language": "mixed", "text": "Mua giup minh iphone 16 pro max nha", "intent": "unknown", "slots": {}, "source": "curated_v2"}

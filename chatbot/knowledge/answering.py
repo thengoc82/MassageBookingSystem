@@ -11,10 +11,27 @@ _COMMON = {
     "of", "on", "our", "please", "that", "the", "their", "there", "these", "this",
     "to", "us", "what", "when", "where", "which", "who", "why", "will",
     "with", "would", "you", "your", "massage", "service", "services",
-    "offer", "need", "tell",
+    "offer", "need", "tell", "know", "has", "before", "system", "viewing",
     # Vietnamese common words
     "toi", "minh", "ban", "ben", "co", "the", "khong", "duoc", "cho", "ve",
     "la", "mot", "nhung", "nao", "sao", "thi", "lam", "nhu", "vay", "va",
+    "neu", "khi", "ma", "hay", "hoac", "gi", "voi", "qua", "ho", "tro",
+    "cau", "yeu", "vao", "ra", "len", "xuong", "truoc", "sau", "day", "nay",
+    "spa", "anh", "chi", "em", "shop", "nha", "nhe", "cac", "nhieu",
+    "phut", "hen", "mat",
+}
+
+_SYNONYM_MAP = {
+    "tre": "late", "muon": "late", "delay": "late", "delayed": "late",
+    "advance": "walkin", "without": "walkin",
+    "vang": "noshow", "noshow": "noshow", "miss": "noshow", "missed": "noshow",
+    "chuyen": "therapist", "nhan": "therapist", "ktv": "therapist",
+    "giuong": "bed", "beds": "bed",
+    "bau": "pregnant", "pregnant": "pregnant", "pregnancy": "pregnant",
+    "xe": "parking", "dau": "parking", "car": "parking",
+    "release": "cancel", "released": "cancel",
+    "xong": "sauna", "sauna": "sauna",
+    "require": "required", "required": "required",
 }
 
 
@@ -47,7 +64,9 @@ def _normalized_tokens(text: str, *, expand: bool = True) -> set[str]:
             word = "point"
         elif word.startswith("polic"):
             word = "policy"
-        normalized.add(word)
+        word = _SYNONYM_MAP.get(word, word)
+        if word not in _COMMON:
+            normalized.add(word)
     return normalized
 
 
@@ -63,13 +82,15 @@ def answerable_items(question: str, items: list[FAQItem], limit: int = 2, *, exp
         return []
     selected: list[FAQItem] = []
     for item in items:
+        if item.score < 0.48:
+            continue
         evidence = _normalized_tokens(f"{item.citation.heading or ''} {item.content}", expand=expand)
         matches = len(terms & evidence)
         if matches == 0:
             continue
         ratio = matches / len(terms)
-        strong_paraphrase = item.score >= 0.48 and len(terms) >= 3 and matches >= 2
-        if matches >= min(2, len(terms)) and ratio >= 0.5:
+        strong_paraphrase = item.score >= 0.68 and len(terms) >= 3 and matches >= 2 and ratio >= 0.35
+        if matches >= min(2, len(terms)) and ratio >= 0.55:
             selected.append(item)
         elif strong_paraphrase:
             selected.append(item)

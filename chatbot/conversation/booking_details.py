@@ -52,14 +52,21 @@ def parse_date_expression(
     text = unaccent(message)
     ref_today = today or local_today(timezone_name)
 
-    if re.search(r"\b(?:tomorrow|ngay mai)\b", text):
+    if re.search(r"\b(?:tomorrow|ngay mai|sang mai|trua mai|chieu mai|toi mai)\b", text):
         resolved = ref_today + timedelta(days=1)
         return {"date": resolved.isoformat(), "year_specified": True, "month": resolved.month, "day": resolved.day}
     if re.search(r"\b(?:ngay mot|ngay kia)\b", text):
         resolved = ref_today + timedelta(days=2)
         return {"date": resolved.isoformat(), "year_specified": True, "month": resolved.month, "day": resolved.day}
-    if re.search(r"\b(?:today|hom nay)\b", text):
+    if re.search(r"\b(?:today|hom nay|sang nay|trua nay|chieu nay|toi nay)\b", text):
         return {"date": ref_today.isoformat(), "year_specified": True, "month": ref_today.month, "day": ref_today.day}
+    if re.search(r"\b(?:cuoi tuan nay|this weekend)\b", text):
+        resolved = ref_today + timedelta(days=(5 - ref_today.weekday()) % 7)
+        return {"date": resolved.isoformat(), "year_specified": True, "month": resolved.month, "day": resolved.day}
+    if re.search(r"\b(?:cuoi tuan sau|cuoi tuan toi|next weekend)\b", text):
+        current_week_monday = ref_today - timedelta(days=ref_today.weekday())
+        resolved = current_week_monday + timedelta(days=12)
+        return {"date": resolved.isoformat(), "year_specified": True, "month": resolved.month, "day": resolved.day}
     if re.search(r"\b(?:yesterday|hom qua)\b", text):
         resolved = ref_today - timedelta(days=1)
         return {"date": resolved.isoformat(), "year_specified": True, "month": resolved.month, "day": resolved.day}
@@ -132,7 +139,7 @@ def _clock(hour_text: str, minute_text: str | None, meridiem: str | None) -> str
 def ambiguous_booking_fields(message: str) -> set[str]:
     """Find incompatible explicit values without choosing one by accident."""
     text = unaccent(message)
-    if re.search(r"\bfrom\b.+\bto\b|\bnot\b.+\bbut\b", text):
+    if re.search(r"\bfrom\b.+\bto\b|\bnot\b.+\bbut\b|\btu\b.+\b(?:sang|thanh)\b|(?:doi|chuyen|sua)\b.*\b(?:sang|thanh)\b", text):
         return set()
     ambiguous = set()
     dates = set(re.findall(r"\b\d{4}-\d{2}-\d{2}\b|\b(?:today|tomorrow|hom nay|ngay mai)\b", text))
@@ -155,88 +162,134 @@ def extract_booking_details(message: str) -> dict[str, str | int]:
     details: dict[str, str | int] = {}
     today = local_today()
 
+    phone = re.search(r"(?<!\d)(?:\+?84|0)\d{8,10}(?!\d)|(?<!\d)\d{9,11}(?!\d)", text)
+    if phone:
+        details["phone_number"] = phone.group()
+    # Mask long phone numbers and 6-digit OTP codes before numeric entity matching.
+    safe_text = re.sub(r"(?<!\d)(?:\+?\d{6,12})(?!\d)", " ", text)
+
     parsed_date = parse_date_expression(message, today=today)
     if parsed_date:
         details["date"] = parsed_date["date"]
 
-    people = re.search(r"\b(\d+)\s*(?:people|persons?|ppl|guests?|nguoi)\b", text)
-    if people and int(people.group(1)) > 0:
+    people = next(
+        (
+            m for m in re.finditer(
+                r"(?<!:)\b(\d+)\s*(?:people|persons?|ppl|guests?|spots?|nguoi|khach|suat|cho|ve)\b",
+                safe_text,
+            )
+            if int(m.group(1)) > 0
+        ),
+        None,
+    )
+    if people:
         details["number_of_people"] = int(people.group(1))
-    elif re.search(r"\b(?:both of us|two of us|hai nguoi|for a couple\b(?!\s+(?:massage|service|treatment))|for the two of us)\b", text):
+    elif re.search(
+        r"\b(?:both of us|two of us|two spots?|hai nguoi|hai khach|hai suat|hai cho|hai ve|hai vo chong|vo chong|di cung ban|for a couple\b(?!\s+(?:massage|service|treatment))|for the two of us)\b",
+        safe_text,
+    ):
         details["number_of_people"] = 2
-    elif re.search(r"\b(?:just me|only me|myself|mot nguoi)\b", text):
+    elif re.search(r"\b(?:just me|only me|myself|mot nguoi|mot khach|mot suat|mot minh|1 minh)\b", safe_text):
         details["number_of_people"] = 1
+    elif re.search(r"\b(?:ba nguoi|ba khach|ba suat)\b", safe_text):
+        details["number_of_people"] = 3
+    elif re.search(r"\b(?:bon nguoi|bon khach|ca gia dinh)\b", safe_text):
+        details["number_of_people"] = 4
     else:
-        of_us = re.search(r"\b(one|two|three|four)\s+of us\b", text)
+        of_us = re.search(r"\b(one|two|three|four)\s+of us\b", safe_text)
         word_people = re.search(
             r"\b(?:for|make it|to)\s+(one|two|three|four)\s*(?:people|persons?|guests?)?\b",
-            text,
+            safe_text,
         )
+        num_guests = re.search(r"\b(?:number of guests|guests?)\b.*\bto\s+(\d+)\b", safe_text)
         if of_us or word_people:
             details["number_of_people"] = {
                 "one": 1, "two": 2, "three": 3, "four": 4,
             }[(of_us or word_people).group(1)]
+        elif num_guests and int(num_guests.group(1)) > 0:
+            details["number_of_people"] = int(num_guests.group(1))
 
-    duration = re.search(r"\b(\d+)[\s-]*(min(?:ute)?s?|m|hours?|hrs?|phut)\b", text)
+    duration = re.search(r"\b(\d+)[\s-]*(min(?:ute)?s?|m|hours?|hrs?|phut|p|tieng)\b", safe_text)
     if duration and int(duration.group(1)) > 0:
         amount = int(duration.group(1))
         unit = duration.group(2)
-        details["duration"] = amount * 60 if unit.startswith(("hour", "hr")) else amount
+        if unit == "p" and not (10 <= amount <= 240):
+            pass
+        else:
+            details["duration"] = amount * 60 if unit.startswith(("hour", "hr", "tieng")) else amount
+    elif re.search(r"\b(?:mot|1)\s*tieng\s*ruoi\b|\b1\.5\s*(?:tieng|hours?|hrs?)\b", safe_text):
+        details["duration"] = 90
+    elif re.search(r"\bnua\s*tieng\b", safe_text):
+        details["duration"] = 30
+    elif re.search(r"\bmot\s*tieng\b", safe_text):
+        details["duration"] = 60
+    elif re.search(r"\bhai\s*tieng\b", safe_text):
+        details["duration"] = 120
 
-    phone = re.search(r"(?<!\d)\d{9,11}(?!\d)", text)
-    if phone:
-        details["phone_number"] = phone.group()
-
-    corrected = bool(re.search(r"\bfrom\b.+\bto\b|\bnot\b.+\bbut\b", text))
-    clock_matches = list(re.finditer(r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b", text))
+    corrected = bool(re.search(
+        r"\bfrom\b.+\bto\b|\bnot\b.+\bbut\b|\btu\b.+\b(?:sang|thanh)\b|(?:doi|chuyen|sua)\b.*\b(?:sang|thanh)\b",
+        safe_text,
+    ))
+    clock_matches = list(re.finditer(r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b", safe_text))
     clock_match = (clock_matches[-1] if corrected else clock_matches[0]) if clock_matches else None
     if clock_match is None:
-        clock_matches = list(re.finditer(r"\b(\d{1,2}):(\d{2})\b", text))
+        clock_matches = list(re.finditer(r"\b(\d{1,2}):(\d{2})\b", safe_text))
         clock_match = (clock_matches[-1] if corrected else clock_matches[0]) if clock_matches else None
     if clock_match is None:
-        clock_matches = list(re.finditer(r"\b(?:luc\s*)?(\d{1,2})(?::(\d{2}))?\s*(?:gio|h)\b", text))
+        clock_matches = list(re.finditer(
+            r"\b(?:luc\s*)?(\d{1,2})(?:(?::|\s*gio\s*|\s*h\s*)(\d{2})(?!\s*(?:phut|p\b|minutes?|mins?))|\s*(?:gio\s*)?ruoi|\s*(?:gio|h))\b",
+            safe_text,
+        ))
         clock_match = (clock_matches[-1] if corrected else clock_matches[0]) if clock_matches else None
     if clock_match is None:
         clock_match = re.search(
-            r"\b(?:at|around|about|after|before|luc)\s+(\d{1,2})(?::(\d{2}))?\b(?!\s*(?::|am\b|pm\b|minutes?\b|phut\b))",
-            text,
+            r"\b(?:at|around|about|after|before|luc|khoang|tam)\s+(\d{1,2})(?::(\d{2}))?\b(?!\s*(?::|am\b|pm\b|minutes?\b|phut\b|p\b|nguoi\b|khach\b|suat\b|cho\b|ve\b))",
+            safe_text,
         )
     if clock_match:
+        raw_match = clock_match.group(0)
         meridiem = clock_match.group(3) if clock_match.lastindex == 3 else None
-        clock = _clock(clock_match.group(1), clock_match.group(2), meridiem)
+        minute_part = "30" if "ruoi" in raw_match else clock_match.group(2)
+        clock = _clock(clock_match.group(1), minute_part, meridiem)
         if clock:
-            prefix = text[max(0, clock_match.start() - 12):clock_match.start()]
+            prefix = safe_text[max(0, clock_match.start() - 12):clock_match.start()]
             modifier = re.search(
-                r"\b(around|about|after|before)\s*$", prefix
-            ) or re.match(r"(around|about|after|before)\b", clock_match.group(0))
+                r"\b(around|about|after|before|khoang|tam)\s*$", prefix
+            ) or re.match(r"(around|about|after|before|khoang|tam)\b", raw_match)
             if modifier:
-                details["time_preference"] = f"{modifier.group(1)}:{clock}"
+                mod_key = "around" if modifier.group(1) in {"khoang", "tam"} else modifier.group(1)
+                details["time_preference"] = f"{mod_key}:{clock}"
             else:
                 details["start_time"] = clock
-    vietnamese_clock = re.search(
-        r"\b(?:luc\s*)?(\d{1,2})(?::(\d{2}))?\s*(?:gio|h)\s*(sang|trua|chieu|toi|dem)\b",
-        text,
-    )
+    vn_matches = list(re.finditer(
+        r"\b(?:luc\s*)?(\d{1,2})(?:(?::|\s*gio\s*|\s*h\s*)(\d{2})|\s*(?:gio\s*)?ruoi|\s*(?:gio|h))?\s*(sang|trua|chieu|toi|dem)\b",
+        safe_text,
+    ))
+    vietnamese_clock = (vn_matches[-1] if corrected else vn_matches[0]) if vn_matches else None
     if vietnamese_clock:
+        raw_vn = vietnamese_clock.group(0)
         hour = int(vietnamese_clock.group(1))
-        minute = int(vietnamese_clock.group(2) or 0)
+        minute = 30 if "ruoi" in raw_vn else int(vietnamese_clock.group(2) or 0)
         period = vietnamese_clock.group(3)
         if hour <= 23 and minute <= 59:
             if period in {"chieu", "toi", "dem"} and 1 <= hour < 12:
                 hour += 12
-            elif period == "trua" and 1 <= hour < 12:
+            elif period == "trua" and 1 <= hour <= 4:
                 hour += 12
             elif period == "sang" and hour == 12:
                 hour = 0
             details["start_time"] = time(hour, minute).strftime("%H:%M")
-    if "start_time" not in details and re.search(r"\b(?:noon|midday|buoi trua|trua)\b", text):
+    if "start_time" not in details and re.search(r"\b(?:noon|midday|buoi trua|trua)\b", safe_text):
         details["start_time"] = "12:00"
     if "start_time" not in details and "time_preference" not in details:
         for label in ("morning", "afternoon", "evening", "tonight"):
-            if re.search(rf"\b{label}\b", text):
+            if re.search(rf"\b{label}\b", safe_text):
                 details["time_preference"] = label
                 break
-    correction = re.search(r"\b(?:from\b.+\bto|not\b.+\bbut)\s+(.+)$", text)
+    correction = re.search(
+        r"\b(?:from\b.+\bto|not\b.+\bbut|tu\b.+\b(?:sang|thanh)|(?:doi|chuyen|sua)\b.*\b(?:sang|thanh))\s+(.+)$",
+        text,
+    )
     if correction:
         target = extract_booking_details(correction.group(1))
         details.update(target)

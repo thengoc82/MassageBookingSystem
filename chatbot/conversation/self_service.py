@@ -183,7 +183,12 @@ def classify_self_service_intent(message: str) -> IntentType | None:
         r"\b(?:hoa don|xem hoa don|tra cuu hoa don|lich su thanh toan|"
         r"invoices?|receipts?)\b",
         plain,
-    ) or INVOICE_REF_RE.search(message):
+    ):
+        return IntentType.VIEW_INVOICES
+    if INVOICE_REF_RE.search(message) and not re.search(
+        r"\b(?:cancel|modify|change|reschedule|check|lookup|find|huy|doi|sua|kiem\s+tra|tra\s+cuu)\b.*\b(?:booking|appointment|reservation|lich)\b",
+        plain,
+    ):
         return IntentType.VIEW_INVOICES
 
     if re.search(

@@ -4,6 +4,8 @@ import json
 import time
 from datetime import datetime, timedelta
 
+import pytest
+
 from app.extensions import db
 from app.models import AppointmentHold, BankTransaction, Booking, Payment, PaymentAttempt
 from app.models.appointment_hold import utc_now
@@ -352,4 +354,271 @@ def test_sepay_hmac_confirms_package_qr_payment_and_rejects_duplicate_or_mismatc
 
     # 3. Duplicate retry -> idempotent, no duplicate Payment
     assert client.post('/api/payments/sepay', data=ok_raw, headers=_sign_sepay(ok_raw, 'hmac-secret-123')).status_code == 200
+    assert Payment.query.filter_by(package_id=pkg_id, status='paid').count() == 1
+
+
+def test_sepay_hmac_rejects_modified_raw_body_after_signing(client, app, sample_shop, sample_courses, sample_therapists):
+    course = sample_courses[0]
+    app.config['PAYMENT_PROVIDER'] = 'sepay'
+    app.config['PAYMENT_ENVIRONMENT'] = 'test'
+    app.config['SEPAY_WEBHOOK_SECRET'] = 'hmac-secret-123'
+    app.config['SEPAY_ACCOUNT_NUMBER'] = '9988776655'
+
+    created = _create_qr_booking(client, sample_shop, course)
+    tx_ref = created['payment']['transactionRef']
+    original_raw = json.dumps({
+        'id': 77001, 'accountNumber': '9988776655', 'transferType': 'in',
+        'transferAmount': course.price, 'content': tx_ref,
+    }).encode('utf-8')
+    headers = _sign_sepay(original_raw, 'hmac-secret-123')
+    tampered_raw = original_raw.replace(b'77001', b'77002')
+
+    res = client.post('/api/payments/sepay', data=tampered_raw, headers=headers)
+    assert res.status_code == 401
+    assert BankTransaction.query.filter_by(external_id='77002').first() is None
+
+
+@pytest.mark.parametrize('bad_id', [None, '', '   '])
+def test_sepay_hmac_rejects_empty_or_null_external_id(client, app, bad_id):
+    app.config['PAYMENT_PROVIDER'] = 'sepay'
+    app.config['PAYMENT_ENVIRONMENT'] = 'test'
+    app.config['SEPAY_WEBHOOK_SECRET'] = 'hmac-secret-123'
+    app.config['SEPAY_ACCOUNT_NUMBER'] = '9988776655'
+
+    raw = json.dumps({
+        'id': bad_id, 'accountNumber': '9988776655', 'transferType': 'in',
+        'transferAmount': 500000, 'content': 'SPBK123',
+    }).encode('utf-8')
+    res = client.post('/api/payments/sepay', data=raw, headers=_sign_sepay(raw, 'hmac-secret-123'))
+    assert res.status_code in (200, 400)
+    assert BankTransaction.query.count() == 0
+
+
+@pytest.mark.parametrize('bad_amount', [0, -50000, 'not-a-number'])
+def test_sepay_hmac_handles_non_positive_or_invalid_amount(client, app, sample_shop, sample_courses, sample_therapists, bad_amount):
+    course = sample_courses[0]
+    app.config['PAYMENT_PROVIDER'] = 'sepay'
+    app.config['PAYMENT_ENVIRONMENT'] = 'test'
+    app.config['SEPAY_WEBHOOK_SECRET'] = 'hmac-secret-123'
+    app.config['SEPAY_ACCOUNT_NUMBER'] = '9988776655'
+
+    created = _create_qr_booking(client, sample_shop, course)
+    tx_ref = created['payment']['transactionRef']
+    raw = json.dumps({
+        'id': f'amt_{bad_amount}', 'accountNumber': '9988776655', 'transferType': 'in',
+        'transferAmount': bad_amount, 'content': tx_ref,
+    }).encode('utf-8')
+    res = client.post('/api/payments/sepay', data=raw, headers=_sign_sepay(raw, 'hmac-secret-123'))
+    assert res.status_code in (200, 400)
+    assert db.session.get(Booking, created['bookingId']).status == 'PENDING_PAYMENT'
+
+
+@pytest.mark.parametrize('bad_headers', [
+    {},
+    {'X-SePay-Timestamp': str(int(time.time())), 'Content-Type': 'application/json'},
+    {'X-SePay-Signature': 'abc123', 'Content-Type': 'application/json'},
+    {'X-SePay-Timestamp': 'not-int', 'X-SePay-Signature': 'abc123', 'Content-Type': 'application/json'},
+    {'X-SePay-Timestamp': str(int(time.time()) - 3600), 'X-SePay-Signature': 'deadbeef', 'Content-Type': 'application/json'},
+    {'X-SePay-Timestamp': str(int(time.time()) + 3600), 'X-SePay-Signature': 'deadbeef', 'Content-Type': 'application/json'},
+])
+def test_sepay_hmac_rejects_malformed_or_expired_auth_headers(client, app, bad_headers):
+    app.config['PAYMENT_PROVIDER'] = 'sepay'
+    app.config['SEPAY_ENVIRONMENT'] = 'test'
+    app.config['SEPAY_WEBHOOK_SECRET'] = 'hmac-secret-123'
+    raw = b'{"id": 55001, "transferType": "in", "transferAmount": 1000}'
+    res = client.post('/api/payments/sepay', data=raw, headers=bad_headers)
+    assert res.status_code == 401
+
+
+def test_sepay_hmac_rejects_malformed_json_with_valid_signature(client, app):
+    app.config['PAYMENT_PROVIDER'] = 'sepay'
+    app.config['SEPAY_ENVIRONMENT'] = 'test'
+    app.config['SEPAY_WEBHOOK_SECRET'] = 'hmac-secret-123'
+    raw = b'{not-valid-json'
+    res = client.post('/api/payments/sepay', data=raw, headers=_sign_sepay(raw, 'hmac-secret-123'))
+    assert res.status_code == 400
+
+
+def test_sepay_hmac_late_webhook_after_booking_cancelled_does_not_reconfirm(
+    client, app, sample_shop, sample_courses, sample_therapists
+):
+    course = sample_courses[0]
+    app.config['PAYMENT_PROVIDER'] = 'sepay'
+    app.config['PAYMENT_ENVIRONMENT'] = 'test'
+    app.config['SEPAY_WEBHOOK_SECRET'] = 'hmac-secret-123'
+    app.config['SEPAY_ACCOUNT_NUMBER'] = '9988776655'
+
+    created = _create_qr_booking(client, sample_shop, course)
+    booking_id = created['bookingId']
+    tx_ref = created['payment']['transactionRef']
+
+    booking = db.session.get(Booking, booking_id)
+    booking.status = 'Cancelled'
+    hold = AppointmentHold.query.filter_by(booking_id=booking_id).one()
+    hold.status = 'EXPIRED'
+    hold.expires_at = utc_now() - timedelta(minutes=5)
+    attempt = PaymentAttempt.query.filter_by(transaction_ref=tx_ref).one()
+    attempt.expires_at = utc_now() - timedelta(minutes=5)
+    db.session.commit()
+
+    raw = json.dumps({
+        'id': 77009, 'accountNumber': '9988776655', 'transferType': 'in',
+        'transferAmount': course.price, 'content': tx_ref,
+    }).encode('utf-8')
+    res = client.post('/api/payments/sepay', data=raw, headers=_sign_sepay(raw, 'hmac-secret-123'))
+    assert res.status_code == 200
+    assert db.session.get(Booking, booking_id).status == 'Cancelled'
+
+
+def test_sepay_hmac_ignores_second_external_id_for_already_paid_attempt(
+    client, app, sample_shop, sample_courses, sample_therapists
+):
+    course = sample_courses[0]
+    app.config['PAYMENT_PROVIDER'] = 'sepay'
+    app.config['PAYMENT_ENVIRONMENT'] = 'test'
+    app.config['SEPAY_WEBHOOK_SECRET'] = 'hmac-secret-123'
+    app.config['SEPAY_ACCOUNT_NUMBER'] = '9988776655'
+
+    created = _create_qr_booking(client, sample_shop, course)
+    booking_id = created['bookingId']
+    tx_ref = created['payment']['transactionRef']
+
+    for ext_id in (77011, 77012):
+        raw = json.dumps({
+            'id': ext_id, 'accountNumber': '9988776655', 'transferType': 'in',
+            'transferAmount': course.price, 'content': tx_ref,
+        }).encode('utf-8')
+        assert client.post('/api/payments/sepay', data=raw, headers=_sign_sepay(raw, 'hmac-secret-123')).status_code == 200
+
+    assert db.session.get(Booking, booking_id).status == 'CONFIRMED'
+    assert Payment.query.filter_by(booking_id=booking_id, status='paid').count() == 1
+
+
+def test_sepay_hmac_concurrent_duplicate_webhook_race(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import date, time as dt_time
+    from threading import Barrier
+    from app import create_app
+    from app.config import TestingConfig
+    from app.models import Course, Shop, Therapist, TherapistShift
+
+    db_path = tmp_path / 'sepay-race.db'
+    monkeypatch.setattr(TestingConfig, 'SQLALCHEMY_DATABASE_URI', f'sqlite:///{db_path}')
+    race_app = create_app('testing')
+    race_app.config['PAYMENT_PROVIDER'] = 'sepay'
+    race_app.config['PAYMENT_ENVIRONMENT'] = 'test'
+    race_app.config['SEPAY_WEBHOOK_SECRET'] = 'hmac-secret-123'
+    race_app.config['SEPAY_ACCOUNT_NUMBER'] = '9988776655'
+
+    bdate = (utc_now().date() + timedelta(days=7))
+    with race_app.app_context():
+        db.create_all()
+        shop = Shop(name='SePay Race Spa', address='Test', phone_number='0908887766',
+                    status='Open', open_time=dt_time(8, 0), close_time=dt_time(22, 0))
+        db.session.add(shop)
+        db.session.flush()
+        course = Course(shop_id=shop.id, name='Massage 60m', duration=60, price=500000, course_type='main')
+        therapist = Therapist(shop_id=shop.id, name='T1', gender='Female', status='active')
+        db.session.add_all([course, therapist])
+        db.session.flush()
+        therapist.qualified_courses.append(course)
+        db.session.add(TherapistShift(
+            therapist_id=therapist.id, day_of_week=bdate.strftime('%A'),
+            start_time=dt_time(9, 0), end_time=dt_time(21, 0), effective_from=date(2026, 1, 1),
+        ))
+        db.session.commit()
+        client = race_app.test_client()
+        created = _create_qr_booking(client, shop, course)
+        booking_id = created['bookingId']
+        tx_ref = created['payment']['transactionRef']
+        price = course.price
+
+    raw = json.dumps({
+        'id': 88990, 'accountNumber': '9988776655', 'transferType': 'in',
+        'transferAmount': price, 'content': f'Chuyen khoan {tx_ref}',
+    }).encode('utf-8')
+    headers = _sign_sepay(raw, 'hmac-secret-123')
+    barrier = Barrier(10)
+
+    def send_hook(_):
+        c = race_app.test_client()
+        barrier.wait()
+        return c.post('/api/payments/sepay', data=raw, headers=headers).status_code
+
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        statuses = list(pool.map(send_hook, range(10)))
+
+    assert all(s == 200 for s in statuses)
+    with race_app.app_context():
+        assert db.session.get(Booking, booking_id).status == 'CONFIRMED'
+        assert BankTransaction.query.filter_by(external_id='88990').count() == 1
+        assert Payment.query.filter_by(booking_id=booking_id, status='paid').count() == 1
+
+
+def test_sepay_hmac_case_insensitive_tx_ref_matching_and_whitespace(
+    client, app, sample_shop, sample_courses, sample_therapists
+):
+    course = sample_courses[0]
+    app.config['PAYMENT_PROVIDER'] = 'sepay'
+    app.config['PAYMENT_ENVIRONMENT'] = 'test'
+    app.config['SEPAY_WEBHOOK_SECRET'] = 'hmac-secret-123'
+    app.config['SEPAY_ACCOUNT_NUMBER'] = '9988776655'
+
+    created = _create_qr_booking(client, sample_shop, course)
+    booking_id = created['bookingId']
+    tx_ref = created['payment']['transactionRef']
+
+    raw = json.dumps({
+        'id': 77021, 'accountNumber': '9988776655', 'transferType': 'in',
+        'transferAmount': course.price, 'content': f'   {tx_ref.lower()}   ',
+    }).encode('utf-8')
+    res = client.post('/api/payments/sepay', data=raw, headers=_sign_sepay(raw, 'hmac-secret-123'))
+    assert res.status_code == 200
+    assert db.session.get(Booking, booking_id).status == 'CONFIRMED'
+
+
+def test_sepay_hmac_package_activation_retried_after_transient_error(
+    client, app, sample_shop, sample_courses, sample_therapists, monkeypatch
+):
+    from app.models.package import MembershipPackage
+    from app.services import package_service as PackageService
+
+    course = sample_courses[0]
+    app.config['PAYMENT_PROVIDER'] = 'sepay'
+    app.config['PAYMENT_ENVIRONMENT'] = 'test'
+    app.config['SEPAY_WEBHOOK_SECRET'] = 'hmac-secret-123'
+    app.config['SEPAY_ACCOUNT_NUMBER'] = '9988776655'
+
+    headers = customer_headers('0907778800')
+    plans_resp = client.get('/api/packages/plans')
+    daily_plan = next(p for p in plans_resp.get_json()['data'] if p['packageType'] == 'daily')
+    create_resp = client.post('/api/packages', json={
+        'phoneNumber': '0907778800', 'planId': daily_plan['planId'],
+        'shopId': sample_shop.id, 'courseId': course.id,
+        'startDate': _future_day(3), 'slotTime': '11:00', 'method': 'qr',
+    }, headers=headers)
+    pkg_id = create_resp.get_json()['data']['packageId']
+    inv = client.get(f'/api/packages/{pkg_id}/payment', headers=headers).get_json()['data']
+    tx_ref = inv['payment']['transactionRef']
+
+    orig_activate = PackageService.confirm
+    calls = {'n': 0}
+
+    def flaky_activate(*args, **kwargs):
+        calls['n'] += 1
+        if calls['n'] == 1:
+            raise RuntimeError('simulated transient activation failure')
+        return orig_activate(*args, **kwargs)
+
+    monkeypatch.setattr(PackageService, 'confirm', flaky_activate)
+    raw = json.dumps({
+        'id': 99010, 'accountNumber': '9988776655', 'transferType': 'in',
+        'transferAmount': daily_plan['price'], 'content': tx_ref,
+    }).encode('utf-8')
+    with pytest.raises(RuntimeError, match='simulated transient activation failure'):
+        client.post('/api/payments/sepay', data=raw, headers=_sign_sepay(raw, 'hmac-secret-123'))
+    # Retry with same webhook payload -> should activate cleanly without duplicate payment
+    second = client.post('/api/payments/sepay', data=raw, headers=_sign_sepay(raw, 'hmac-secret-123'))
+    assert second.status_code == 200
+    assert db.session.get(MembershipPackage, pkg_id).status == 'active'
     assert Payment.query.filter_by(package_id=pkg_id, status='paid').count() == 1

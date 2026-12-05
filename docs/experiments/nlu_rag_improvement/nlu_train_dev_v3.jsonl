@@ -1,0 +1,200 @@
+{"id": "nlu3_dev_001", "split": "dev", "language": "vi", "text": "Mình muốn đặt lịch massage body cho 2 người chiều mai lúc 16h", "intent": "book_massage", "slots": {"number_of_people": 2, "start_time": "16:00", "date": "2026-12-02"}}
+{"id": "nlu3_dev_002", "split": "dev", "language": "vi_ascii", "text": "dat lich massage cho 1 nguoi ngay mai 10h sang 60 phut", "intent": "book_massage", "slots": {"number_of_people": 1, "start_time": "10:00", "date": "2026-12-02", "duration": 60}}
+{"id": "nlu3_dev_003", "split": "dev", "language": "en", "text": "Can I schedule a 90-minute aromatherapy session for 2 guests tomorrow at 3pm?", "intent": "book_massage", "slots": {"number_of_people": 2, "start_time": "15:00", "date": "2026-12-02", "duration": 90}}
+{"id": "nlu3_dev_004", "split": "dev", "language": "mixed", "text": "Book giup minh 1 slot massage vai co gay 45m chieu nay 17:30", "intent": "book_massage", "slots": {"number_of_people": 1, "start_time": "17:30", "date": "2026-12-01", "duration": 45}}
+{"id": "nlu3_dev_005", "split": "dev", "language": "vi", "text": "Cho anh đặt một suất massage chân lúc 19:00 tối nay nhé", "intent": "book_massage", "slots": {"number_of_people": 1, "start_time": "19:00", "date": "2026-12-01"}}
+{"id": "nlu3_dev_006", "split": "dev", "language": "vi_ascii", "text": "book lich di spa cuoi tuan nay cho 3 nguoi duoc khong", "intent": "book_massage", "slots": {"number_of_people": 3}}
+{"id": "nlu3_dev_007", "split": "dev", "language": "en", "text": "I'd like to reserve a massage appointment for next Friday at 11am", "intent": "book_massage", "slots": {"start_time": "11:00"}}
+{"id": "nlu3_dev_008", "split": "dev", "language": "mixed", "text": "Minh can dat lich couple massage tai Shinjuku luc 18:00 tomorrow", "intent": "book_massage", "slots": {"number_of_people": 2, "start_time": "18:00", "date": "2026-12-02"}}
+{"id": "nlu3_dev_009", "split": "dev", "language": "vi", "text": "Đặt giúp em lịch bấm huyệt trị liệu 60 phút vào 14h hôm nay", "intent": "book_massage", "slots": {"start_time": "14:00", "date": "2026-12-01", "duration": 60}}
+{"id": "nlu3_dev_010", "split": "dev", "language": "vi_ascii", "text": "muon dat 2 ghe massage chan luc 20h toi nay", "intent": "book_massage", "slots": {"number_of_people": 2, "start_time": "20:00", "date": "2026-12-01"}}
+{"id": "nlu3_dev_011", "split": "dev", "language": "en", "text": "Set up a booking for me this evening at 6:30pm", "intent": "book_massage", "slots": {"start_time": "18:30", "date": "2026-12-01"}}
+{"id": "nlu3_dev_012", "split": "dev", "language": "mixed", "text": "Dat lich spa cho 2 nguoi 60m at 15:00 ngay mai nha", "intent": "book_massage", "slots": {"number_of_people": 2, "start_time": "15:00", "date": "2026-12-02", "duration": 60}}
+{"id": "nlu3_dev_013", "split": "dev", "language": "vi", "text": "Bên bạn còn nhận đặt lịch xoa bóp thư giãn chiều nay không, cho mình đặt 1 chỗ", "intent": "book_massage", "slots": {"number_of_people": 1, "date": "2026-12-01"}}
+{"id": "nlu3_dev_014", "split": "dev", "language": "vi_ascii", "text": "nho dat ho minh lich massage body 90p vao sang mai 9h", "intent": "book_massage", "slots": {"start_time": "09:00", "date": "2026-12-02", "duration": 90}}
+{"id": "nlu3_dev_015", "split": "dev", "language": "en", "text": "Please book a foot massage for 1 person at 4pm today", "intent": "book_massage", "slots": {"number_of_people": 1, "start_time": "16:00", "date": "2026-12-01"}}
+{"id": "nlu3_dev_016", "split": "dev", "language": "mixed", "text": "Toi muon book lich full body 60 phut cho 2 nguoi", "intent": "book_massage", "slots": {"number_of_people": 2, "duration": 60}}
+{"id": "nlu3_dev_017", "split": "dev", "language": "vi", "text": "Giữ cho mình 2 chỗ massage lúc 13:30 ngày mốt nhé", "intent": "book_massage", "slots": {"number_of_people": 2, "start_time": "13:30"}}
+{"id": "nlu3_dev_018", "split": "dev", "language": "vi_ascii", "text": "cho dat lich massge ngay mai luc 11h30", "intent": "book_massage", "slots": {"start_time": "11:30", "date": "2026-12-02"}}
+{"id": "nlu3_dev_019", "split": "dev", "language": "en", "text": "Looking to get a relaxing massage booked for two tomorrow afternoon", "intent": "book_massage", "slots": {"number_of_people": 2, "date": "2026-12-02"}}
+{"id": "nlu3_dev_020", "split": "dev", "language": "vi", "text": "Đăng ký lịch hẹn trị liệu cổ vai gáy cho 1 người lúc 10:30", "intent": "book_massage", "slots": {"number_of_people": 1, "start_time": "10:30"}}
+{"id": "nlu3_dev_021", "split": "dev", "language": "vi", "text": "Mình muốn đổi giờ lịch hẹn sang 18:00 được không?", "intent": "modify_booking", "slots": {"start_time": "18:00"}}
+{"id": "nlu3_dev_022", "split": "dev", "language": "vi_ascii", "text": "doi lich hen cua toi sang ngay mai luc 15h nha", "intent": "modify_booking", "slots": {"start_time": "15:00", "date": "2026-12-02"}}
+{"id": "nlu3_dev_023", "split": "dev", "language": "en", "text": "Can I move my reservation to 4pm instead?", "intent": "modify_booking", "slots": {"start_time": "16:00"}}
+{"id": "nlu3_dev_024", "split": "dev", "language": "mixed", "text": "Cho minh reschedule booking sang 19:30 toi nay", "intent": "modify_booking", "slots": {"start_time": "19:30", "date": "2026-12-01"}}
+{"id": "nlu3_dev_025", "split": "dev", "language": "vi", "text": "Sửa giúp mình số người từ 1 thành 2 người cho lịch đã đặt", "intent": "modify_booking", "slots": {"number_of_people": 2}}
+{"id": "nlu3_dev_026", "split": "dev", "language": "vi_ascii", "text": "chuyen gio dat lich sang 11h trua mai giup minh", "intent": "modify_booking", "slots": {"start_time": "11:00", "date": "2026-12-02"}}
+{"id": "nlu3_dev_027", "split": "dev", "language": "en", "text": "Please update my appointment duration to 90 minutes", "intent": "modify_booking", "slots": {"duration": 90}}
+{"id": "nlu3_dev_028", "split": "dev", "language": "mixed", "text": "Doi branch trong booking cua toi sang Shibuya duoc ko", "intent": "modify_booking", "slots": {}}
+{"id": "nlu3_dev_029", "split": "dev", "language": "vi", "text": "Em muốn dời lịch massage sang ngày khác vì bận đột xuất", "intent": "modify_booking", "slots": {}}
+{"id": "nlu3_dev_030", "split": "dev", "language": "vi_ascii", "text": "sua lai lich hen thanh 3 nguoi giup anh", "intent": "modify_booking", "slots": {"number_of_people": 3}}
+{"id": "nlu3_dev_031", "split": "dev", "language": "en", "text": "I need to push back my massage slot by an hour", "intent": "modify_booking", "slots": {}}
+{"id": "nlu3_dev_032", "split": "dev", "language": "mixed", "text": "Update giup minh thoi gian booking thanh 17:00 nhe", "intent": "modify_booking", "slots": {"start_time": "17:00"}}
+{"id": "nlu3_dev_033", "split": "dev", "language": "vi", "text": "Thay đổi gói dịch vụ trong đơn đặt lịch giúp mình nhé", "intent": "modify_booking", "slots": {}}
+{"id": "nlu3_dev_034", "split": "dev", "language": "vi_ascii", "text": "minh muon doi sang gio khac cho lich da dat", "intent": "modify_booking", "slots": {}}
+{"id": "nlu3_dev_035", "split": "dev", "language": "en", "text": "Could you change the date of my booking to tomorrow?", "intent": "modify_booking", "slots": {"date": "2026-12-02"}}
+{"id": "nlu3_dev_036", "split": "dev", "language": "mixed", "text": "Modify lich hen cho 2 nguoi sang 14:00", "intent": "modify_booking", "slots": {"number_of_people": 2, "start_time": "14:00"}}
+{"id": "nlu3_dev_037", "split": "dev", "language": "vi", "text": "Chỉnh lại lịch hẹn lúc 5h chiều thành 6h chiều giúp tôi", "intent": "modify_booking", "slots": {"start_time": "18:00"}}
+{"id": "nlu3_dev_038", "split": "dev", "language": "vi_ascii", "text": "doi thoi luong lich hen tu 60p len 90p", "intent": "modify_booking", "slots": {"duration": 90}}
+{"id": "nlu3_dev_039", "split": "dev", "language": "en", "text": "Switch my appointment to another time slot please", "intent": "modify_booking", "slots": {}}
+{"id": "nlu3_dev_040", "split": "dev", "language": "vi", "text": "Anh muốn cập nhật lại thông tin lịch hẹn đã đặt", "intent": "modify_booking", "slots": {}}
+{"id": "nlu3_dev_041", "split": "dev", "language": "vi", "text": "Mình muốn hủy lịch hẹn đã đặt hôm nay", "intent": "cancel_booking", "slots": {"date": "2026-12-01"}}
+{"id": "nlu3_dev_042", "split": "dev", "language": "vi_ascii", "text": "huy lich massage ngay mai giup minh voi", "intent": "cancel_booking", "slots": {"date": "2026-12-02"}}
+{"id": "nlu3_dev_043", "split": "dev", "language": "en", "text": "Please cancel my upcoming massage reservation", "intent": "cancel_booking", "slots": {}}
+{"id": "nlu3_dev_044", "split": "dev", "language": "mixed", "text": "Cho toi cancel booking ma BK12345 nha", "intent": "cancel_booking", "slots": {}}
+{"id": "nlu3_dev_045", "split": "dev", "language": "vi", "text": "Tôi có việc bận nên không đến được, nhờ bên bạn hủy lịch giúp", "intent": "cancel_booking", "slots": {}}
+{"id": "nlu3_dev_046", "split": "dev", "language": "vi_ascii", "text": "khong di duoc nua huy don dat lich cho anh nhe", "intent": "cancel_booking", "slots": {}}
+{"id": "nlu3_dev_047", "split": "dev", "language": "en", "text": "I won't be able to make it, kindly call off my appointment", "intent": "cancel_booking", "slots": {}}
+{"id": "nlu3_dev_048", "split": "dev", "language": "mixed", "text": "Huy giup minh appointment luc 17:00 hom nay", "intent": "cancel_booking", "slots": {"start_time": "17:00", "date": "2026-12-01"}}
+{"id": "nlu3_dev_049", "split": "dev", "language": "vi", "text": "Cho em xin hủy suất massage tối nay ạ", "intent": "cancel_booking", "slots": {"date": "2026-12-01"}}
+{"id": "nlu3_dev_050", "split": "dev", "language": "vi_ascii", "text": "bo lich hen da dat luc 14h giup toi", "intent": "cancel_booking", "slots": {"start_time": "14:00"}}
+{"id": "nlu3_dev_051", "split": "dev", "language": "en", "text": "Cancel the reservation under phone 0901234567", "intent": "cancel_booking", "slots": {"phone_number": "0901234567"}}
+{"id": "nlu3_dev_052", "split": "dev", "language": "mixed", "text": "Minh muon cancel lich hen ngay mai", "intent": "cancel_booking", "slots": {"date": "2026-12-02"}}
+{"id": "nlu3_dev_053", "split": "dev", "language": "vi", "text": "Nhờ hệ thống hủy bỏ lịch đặt chỗ vừa rồi", "intent": "cancel_booking", "slots": {}}
+{"id": "nlu3_dev_054", "split": "dev", "language": "vi_ascii", "text": "xin huy lich dat cho chieu nay", "intent": "cancel_booking", "slots": {"date": "2026-12-01"}}
+{"id": "nlu3_dev_055", "split": "dev", "language": "en", "text": "Drop my massage booking for tomorrow please", "intent": "cancel_booking", "slots": {"date": "2026-12-02"}}
+{"id": "nlu3_dev_056", "split": "dev", "language": "mixed", "text": "Toi can huy booking nay ngay", "intent": "cancel_booking", "slots": {}}
+{"id": "nlu3_dev_057", "split": "dev", "language": "vi", "text": "Không đi nữa đâu, hủy lịch giúp mình", "intent": "cancel_booking", "slots": {}}
+{"id": "nlu3_dev_058", "split": "dev", "language": "vi_ascii", "text": "huy lich hen spa cho toi", "intent": "cancel_booking", "slots": {}}
+{"id": "nlu3_dev_059", "split": "dev", "language": "en", "text": "Could you delete my scheduled appointment?", "intent": "cancel_booking", "slots": {}}
+{"id": "nlu3_dev_060", "split": "dev", "language": "vi", "text": "Hủy giúp tôi cuộc hẹn massage ngày mai", "intent": "cancel_booking", "slots": {"date": "2026-12-02"}}
+{"id": "nlu3_dev_061", "split": "dev", "language": "vi", "text": "Kiểm tra giúp mình lịch hẹn đã đặt chưa ạ", "intent": "lookup_booking", "slots": {}}
+{"id": "nlu3_dev_062", "split": "dev", "language": "vi_ascii", "text": "tra cuu lich hen theo so dien thoai 0901234567", "intent": "lookup_booking", "slots": {"phone_number": "0901234567"}}
+{"id": "nlu3_dev_063", "split": "dev", "language": "en", "text": "Can you check the status of my reservation?", "intent": "lookup_booking", "slots": {}}
+{"id": "nlu3_dev_064", "split": "dev", "language": "mixed", "text": "Check giup minh booking cua so 0987654321", "intent": "lookup_booking", "slots": {"phone_number": "0987654321"}}
+{"id": "nlu3_dev_065", "split": "dev", "language": "vi", "text": "Xem lại thông tin đặt lịch của tôi với", "intent": "lookup_booking", "slots": {}}
+{"id": "nlu3_dev_066", "split": "dev", "language": "vi_ascii", "text": "lich hen cua toi da duoc xac nhan chua", "intent": "lookup_booking", "slots": {}}
+{"id": "nlu3_dev_067", "split": "dev", "language": "en", "text": "Look up my upcoming massage appointment details", "intent": "lookup_booking", "slots": {}}
+{"id": "nlu3_dev_068", "split": "dev", "language": "mixed", "text": "Tim lai ma booking cua toi duoc khong", "intent": "lookup_booking", "slots": {}}
+{"id": "nlu3_dev_069", "split": "dev", "language": "vi", "text": "Mình quên mất giờ hẹn hôm nay rồi, kiểm tra giúp nhé", "intent": "lookup_booking", "slots": {"date": "2026-12-01"}}
+{"id": "nlu3_dev_070", "split": "dev", "language": "vi_ascii", "text": "xem trang thai don dat lich BK20261201001", "intent": "lookup_booking", "slots": {}}
+{"id": "nlu3_dev_071", "split": "dev", "language": "en", "text": "Verify whether my booking went through", "intent": "lookup_booking", "slots": {}}
+{"id": "nlu3_dev_072", "split": "dev", "language": "mixed", "text": "Lookup lich massage cua minh theo SĐT 0912345678", "intent": "lookup_booking", "slots": {"phone_number": "0912345678"}}
+{"id": "nlu3_dev_073", "split": "dev", "language": "vi", "text": "Đơn đặt lịch của em đang ở trạng thái nào rồi ạ?", "intent": "lookup_booking", "slots": {}}
+{"id": "nlu3_dev_074", "split": "dev", "language": "vi_ascii", "text": "kiem tra ho toi xem da dat thanh cong chua", "intent": "lookup_booking", "slots": {}}
+{"id": "nlu3_dev_075", "split": "dev", "language": "en", "text": "Show me my current booking confirmation", "intent": "lookup_booking", "slots": {}}
+{"id": "nlu3_dev_076", "split": "dev", "language": "mixed", "text": "Check status booking hom nay giup minh", "intent": "lookup_booking", "slots": {"date": "2026-12-01"}}
+{"id": "nlu3_dev_077", "split": "dev", "language": "vi", "text": "Tra giúp mình xem lịch hẹn ngày mai mấy giờ nhé", "intent": "lookup_booking", "slots": {"date": "2026-12-02"}}
+{"id": "nlu3_dev_078", "split": "dev", "language": "vi_ascii", "text": "minh muon xem lai lich da book", "intent": "lookup_booking", "slots": {}}
+{"id": "nlu3_dev_079", "split": "dev", "language": "en", "text": "Find my reservation under 0905556677", "intent": "lookup_booking", "slots": {"phone_number": "0905556677"}}
+{"id": "nlu3_dev_080", "split": "dev", "language": "vi", "text": "Lịch đặt chỗ của anh xác nhận thành công chưa em?", "intent": "lookup_booking", "slots": {}}
+{"id": "nlu3_dev_081", "split": "dev", "language": "vi", "text": "Bên mình có những chi nhánh nào đang hoạt động vậy?", "intent": "search_shops", "slots": {}}
+{"id": "nlu3_dev_082", "split": "dev", "language": "vi_ascii", "text": "spa co nhung co so nao o dau", "intent": "search_shops", "slots": {}}
+{"id": "nlu3_dev_083", "split": "dev", "language": "en", "text": "Which spa branches are currently open?", "intent": "search_shops", "slots": {}}
+{"id": "nlu3_dev_084", "split": "dev", "language": "mixed", "text": "Cho xem list cac chi nhanh cua spa nhe", "intent": "search_shops", "slots": {}}
+{"id": "nlu3_dev_085", "split": "dev", "language": "vi", "text": "Hệ thống mình có mấy cơ sở và địa chỉ ở đâu?", "intent": "search_shops", "slots": {}}
+{"id": "nlu3_dev_086", "split": "dev", "language": "vi_ascii", "text": "tim chi nhanh gan day giup minh", "intent": "search_shops", "slots": {}}
+{"id": "nlu3_dev_087", "split": "dev", "language": "en", "text": "Show me all store locations", "intent": "search_shops", "slots": {}}
+{"id": "nlu3_dev_088", "split": "dev", "language": "mixed", "text": "Spa minh co may branch vay ban?", "intent": "search_shops", "slots": {}}
+{"id": "nlu3_dev_089", "split": "dev", "language": "vi", "text": "Liệt kê các cửa hàng massage bên bạn giúp tôi", "intent": "search_shops", "slots": {}}
+{"id": "nlu3_dev_090", "split": "dev", "language": "vi_ascii", "text": "xem danh sach chi nhanh spa", "intent": "search_shops", "slots": {}}
+{"id": "nlu3_dev_091", "split": "dev", "language": "en", "text": "Where are your massage shops located?", "intent": "search_shops", "slots": {}}
+{"id": "nlu3_dev_092", "split": "dev", "language": "mixed", "text": "Co nhung location nao de book lich vay", "intent": "search_shops", "slots": {}}
+{"id": "nlu3_dev_093", "split": "dev", "language": "vi", "text": "Cho mình xem địa chỉ các chi nhánh nhé", "intent": "search_shops", "slots": {}}
+{"id": "nlu3_dev_094", "split": "dev", "language": "vi_ascii", "text": "ben ban co chi nhanh nao", "intent": "search_shops", "slots": {}}
+{"id": "nlu3_dev_095", "split": "dev", "language": "en", "text": "List available branches for massage", "intent": "search_shops", "slots": {}}
+{"id": "nlu3_dev_096", "split": "dev", "language": "mixed", "text": "Show cac shop dang mo cua giup minh", "intent": "search_shops", "slots": {}}
+{"id": "nlu3_dev_097", "split": "dev", "language": "vi", "text": "Mình muốn biết danh sách cơ sở để chọn nơi gần nhất", "intent": "search_shops", "slots": {}}
+{"id": "nlu3_dev_098", "split": "dev", "language": "vi_ascii", "text": "co so nao gan khu vuc trung tam khong", "intent": "search_shops", "slots": {}}
+{"id": "nlu3_dev_099", "split": "dev", "language": "en", "text": "What branches do you operate?", "intent": "search_shops", "slots": {}}
+{"id": "nlu3_dev_100", "split": "dev", "language": "vi", "text": "Gửi mình thông tin các chi nhánh spa nha", "intent": "search_shops", "slots": {}}
+{"id": "nlu3_dev_101", "split": "dev", "language": "vi", "text": "Bên bạn có những gói dịch vụ massage nào?", "intent": "search_courses", "slots": {}}
+{"id": "nlu3_dev_102", "split": "dev", "language": "vi_ascii", "text": "cho xem menu dich vu va bang gia ben minh", "intent": "search_courses", "slots": {}}
+{"id": "nlu3_dev_103", "split": "dev", "language": "en", "text": "What massage courses and treatments do you offer?", "intent": "search_courses", "slots": {}}
+{"id": "nlu3_dev_104", "split": "dev", "language": "mixed", "text": "Show minh list cac service massage voi", "intent": "search_courses", "slots": {}}
+{"id": "nlu3_dev_105", "split": "dev", "language": "vi", "text": "Liệt kê các liệu trình chăm sóc cơ thể ở spa đi bạn", "intent": "search_courses", "slots": {}}
+{"id": "nlu3_dev_106", "split": "dev", "language": "vi_ascii", "text": "co nhung goi massage nao thoi luong bao lau", "intent": "search_courses", "slots": {}}
+{"id": "nlu3_dev_107", "split": "dev", "language": "en", "text": "Show me your spa menu and pricing", "intent": "search_courses", "slots": {}}
+{"id": "nlu3_dev_108", "split": "dev", "language": "mixed", "text": "Ben minh co nhung course nao cho body vay", "intent": "search_courses", "slots": {}}
+{"id": "nlu3_dev_109", "split": "dev", "language": "vi", "text": "Cho mình tham khảo các dịch vụ hiện có nhé", "intent": "search_courses", "slots": {}}
+{"id": "nlu3_dev_110", "split": "dev", "language": "vi_ascii", "text": "xem danh sach lieu trinh massage chan va body", "intent": "search_courses", "slots": {}}
+{"id": "nlu3_dev_111", "split": "dev", "language": "en", "text": "List all available massage packages and add-ons", "intent": "search_courses", "slots": {}}
+{"id": "nlu3_dev_112", "split": "dev", "language": "mixed", "text": "Menu service cua spa gom nhung gi?", "intent": "search_courses", "slots": {}}
+{"id": "nlu3_dev_113", "split": "dev", "language": "vi", "text": "Ở đây có những bài massage trị liệu nào vậy ạ?", "intent": "search_courses", "slots": {}}
+{"id": "nlu3_dev_114", "split": "dev", "language": "vi_ascii", "text": "gui minh bang gia cac dich vu massage", "intent": "search_courses", "slots": {}}
+{"id": "nlu3_dev_115", "split": "dev", "language": "en", "text": "Tell me what treatments are on your menu", "intent": "search_courses", "slots": {}}
+{"id": "nlu3_dev_116", "split": "dev", "language": "mixed", "text": "Co cac package massage nao dang hot", "intent": "search_courses", "slots": {}}
+{"id": "nlu3_dev_117", "split": "dev", "language": "vi", "text": "Spa có dịch vụ massage đá nóng hay tinh dầu không, liệt kê giúp mình", "intent": "search_courses", "slots": {}}
+{"id": "nlu3_dev_118", "split": "dev", "language": "vi_ascii", "text": "xem cac goi dich vu cua cua hang", "intent": "search_courses", "slots": {}}
+{"id": "nlu3_dev_119", "split": "dev", "language": "en", "text": "Display the full catalog of courses", "intent": "search_courses", "slots": {}}
+{"id": "nlu3_dev_120", "split": "dev", "language": "vi", "text": "Mình muốn xem thực đơn các gói massage", "intent": "search_courses", "slots": {}}
+{"id": "nlu3_dev_121", "split": "dev", "language": "vi", "text": "Chiều nay còn khung giờ nào trống không bạn?", "intent": "search_slots", "slots": {"date": "2026-12-01"}}
+{"id": "nlu3_dev_122", "split": "dev", "language": "vi_ascii", "text": "ngay mai luc 17h con cho trong cho 2 nguoi khong", "intent": "search_slots", "slots": {"number_of_people": 2, "start_time": "17:00", "date": "2026-12-02"}}
+{"id": "nlu3_dev_123", "split": "dev", "language": "en", "text": "What time slots are available tomorrow afternoon?", "intent": "search_slots", "slots": {"date": "2026-12-02"}}
+{"id": "nlu3_dev_124", "split": "dev", "language": "mixed", "text": "Check giup minh slot trong luc 15:00 hom nay", "intent": "search_slots", "slots": {"start_time": "15:00", "date": "2026-12-01"}}
+{"id": "nlu3_dev_125", "split": "dev", "language": "vi", "text": "Ngày mai bên mình còn kỹ thuật viên nào rảnh không?", "intent": "search_slots", "slots": {"date": "2026-12-02"}}
+{"id": "nlu3_dev_126", "split": "dev", "language": "vi_ascii", "text": "may gio hom nay con giuong trong vay", "intent": "search_slots", "slots": {"date": "2026-12-01"}}
+{"id": "nlu3_dev_127", "split": "dev", "language": "en", "text": "Are there any openings for 2 people at 6pm?", "intent": "search_slots", "slots": {"number_of_people": 2, "start_time": "18:00"}}
+{"id": "nlu3_dev_128", "split": "dev", "language": "mixed", "text": "Hom nay con slot nao cho 1 nguoi khong?", "intent": "search_slots", "slots": {"number_of_people": 1, "date": "2026-12-01"}}
+{"id": "nlu3_dev_129", "split": "dev", "language": "vi", "text": "Kiểm tra giúp anh giờ trống lúc 14:00 ngày mai", "intent": "search_slots", "slots": {"start_time": "14:00", "date": "2026-12-02"}}
+{"id": "nlu3_dev_130", "split": "dev", "language": "vi_ascii", "text": "con lich trong vao buoi toi hom nay khong", "intent": "search_slots", "slots": {"date": "2026-12-01"}}
+{"id": "nlu3_dev_131", "split": "dev", "language": "en", "text": "When can I come in for a 60-minute massage today?", "intent": "search_slots", "slots": {"duration": 60, "date": "2026-12-01"}}
+{"id": "nlu3_dev_132", "split": "dev", "language": "mixed", "text": "Available slots ngay mai o Shinjuku la may gio", "intent": "search_slots", "slots": {"date": "2026-12-02"}}
+{"id": "nlu3_dev_133", "split": "dev", "language": "vi", "text": "Lúc 19:30 tối nay còn nhận khách không ạ?", "intent": "search_slots", "slots": {"start_time": "19:30", "date": "2026-12-01"}}
+{"id": "nlu3_dev_134", "split": "dev", "language": "vi_ascii", "text": "xem gio trong cua chi nhanh ngay mai", "intent": "search_slots", "slots": {"date": "2026-12-02"}}
+{"id": "nlu3_dev_135", "split": "dev", "language": "en", "text": "Check therapist availability for 3pm today", "intent": "search_slots", "slots": {"start_time": "15:00", "date": "2026-12-01"}}
+{"id": "nlu3_dev_136", "split": "dev", "language": "mixed", "text": "Co slot nao free cho 2 guests luc 16:00 ko", "intent": "search_slots", "slots": {"number_of_people": 2, "start_time": "16:00"}}
+{"id": "nlu3_dev_137", "split": "dev", "language": "vi", "text": "Hôm nay spa còn trống giờ nào để mình qua?", "intent": "search_slots", "slots": {"date": "2026-12-01"}}
+{"id": "nlu3_dev_138", "split": "dev", "language": "vi_ascii", "text": "kiem tra khung gio trong ngay mai", "intent": "search_slots", "slots": {"date": "2026-12-02"}}
+{"id": "nlu3_dev_139", "split": "dev", "language": "en", "text": "Do you have an opening at 11:00 tomorrow?", "intent": "search_slots", "slots": {"start_time": "11:00", "date": "2026-12-02"}}
+{"id": "nlu3_dev_140", "split": "dev", "language": "vi", "text": "Khung giờ 10h sáng mai còn trống 2 giường không?", "intent": "search_slots", "slots": {"number_of_people": 2, "start_time": "10:00", "date": "2026-12-02"}}
+{"id": "nlu3_dev_141", "split": "dev", "language": "vi", "text": "Chính sách hủy lịch và hoàn tiền bên mình như thế nào?", "intent": "faq", "slots": {}}
+{"id": "nlu3_dev_142", "split": "dev", "language": "vi_ascii", "text": "ben minh co phong rieng cho cap doi khong", "intent": "faq", "slots": {}}
+{"id": "nlu3_dev_143", "split": "dev", "language": "en", "text": "What is your cancellation and late arrival policy?", "intent": "faq", "slots": {}}
+{"id": "nlu3_dev_144", "split": "dev", "language": "mixed", "text": "Spa co cho dau xe o to hoac parking free khong?", "intent": "faq", "slots": {}}
+{"id": "nlu3_dev_145", "split": "dev", "language": "vi", "text": "Mình có thể chọn kỹ thuật viên nữ trước khi đến không?", "intent": "faq", "slots": {}}
+{"id": "nlu3_dev_146", "split": "dev", "language": "vi_ascii", "text": "thanh toan bang the hay chuyen khoan vietqr duoc khong", "intent": "faq", "slots": {}}
+{"id": "nlu3_dev_147", "split": "dev", "language": "en", "text": "Do I need to arrive early before my massage session?", "intent": "faq", "slots": {}}
+{"id": "nlu3_dev_148", "split": "dev", "language": "mixed", "text": "Loyalty points tich luy nhu the nao va doi uu dai ra sao?", "intent": "faq", "slots": {}}
+{"id": "nlu3_dev_149", "split": "dev", "language": "vi", "text": "Phụ nữ mang thai có sử dụng dịch vụ massage được không?", "intent": "faq", "slots": {}}
+{"id": "nlu3_dev_150", "split": "dev", "language": "vi_ascii", "text": "khach vang lai walkin khong dat truoc co nhan khong", "intent": "faq", "slots": {}}
+{"id": "nlu3_dev_151", "split": "dev", "language": "en", "text": "Are membership packages transferable to another person?", "intent": "faq", "slots": {}}
+{"id": "nlu3_dev_152", "split": "dev", "language": "mixed", "text": "Neu den muon 15 phut thi co bi mat hold khong?", "intent": "faq", "slots": {"duration": 15}}
+{"id": "nlu3_dev_153", "split": "dev", "language": "vi", "text": "Trước khi đi massage cần chuẩn bị gì đặc biệt không ạ?", "intent": "faq", "slots": {}}
+{"id": "nlu3_dev_154", "split": "dev", "language": "vi_ascii", "text": "goi theo tuan neu nghi buoi co duoc hoc bu hay bao luu khong", "intent": "faq", "slots": {}}
+{"id": "nlu3_dev_155", "split": "dev", "language": "en", "text": "How does the 10-minute payment hold work?", "intent": "faq", "slots": {}}
+{"id": "nlu3_dev_156", "split": "dev", "language": "mixed", "text": "Co duoc chon therapist theo gioi tinh nam/nu khong?", "intent": "faq", "slots": {}}
+{"id": "nlu3_dev_157", "split": "dev", "language": "vi", "text": "Đi trễ quá giờ hẹn thì lịch đặt có bị tự động hủy không?", "intent": "faq", "slots": {}}
+{"id": "nlu3_dev_158", "split": "dev", "language": "vi_ascii", "text": "chinh sach bao luu goi thanh vien la bao lau", "intent": "faq", "slots": {}}
+{"id": "nlu3_dev_159", "split": "dev", "language": "en", "text": "Do you accept cashless QR payments at the branch?", "intent": "faq", "slots": {}}
+{"id": "nlu3_dev_160", "split": "dev", "language": "vi", "text": "Mình có câu hỏi về quy định đặt cọc khi đặt nhóm đông người", "intent": "faq", "slots": {}}
+{"id": "nlu3_dev_161", "split": "dev", "language": "vi", "text": "Xin chào bạn nhé", "intent": "greeting", "slots": {}}
+{"id": "nlu3_dev_162", "split": "dev", "language": "vi_ascii", "text": "chao shop oi", "intent": "greeting", "slots": {}}
+{"id": "nlu3_dev_163", "split": "dev", "language": "en", "text": "Hello there!", "intent": "greeting", "slots": {}}
+{"id": "nlu3_dev_164", "split": "dev", "language": "mixed", "text": "Hi spa, cho minh hoi chut", "intent": "greeting", "slots": {}}
+{"id": "nlu3_dev_165", "split": "dev", "language": "vi", "text": "Chào buổi sáng, chúc shop ngày mới tốt lành", "intent": "greeting", "slots": {}}
+{"id": "nlu3_dev_166", "split": "dev", "language": "vi_ascii", "text": "alo alo co ai o day khong", "intent": "greeting", "slots": {}}
+{"id": "nlu3_dev_167", "split": "dev", "language": "en", "text": "Good afternoon!", "intent": "greeting", "slots": {}}
+{"id": "nlu3_dev_168", "split": "dev", "language": "mixed", "text": "Hey bot, khoe khong?", "intent": "greeting", "slots": {}}
+{"id": "nlu3_dev_169", "split": "dev", "language": "vi", "text": "Chào em, anh muốn hỏi chút thông tin", "intent": "greeting", "slots": {}}
+{"id": "nlu3_dev_170", "split": "dev", "language": "vi_ascii", "text": "xin chao", "intent": "greeting", "slots": {}}
+{"id": "nlu3_dev_171", "split": "dev", "language": "en", "text": "Hi, good evening", "intent": "greeting", "slots": {}}
+{"id": "nlu3_dev_172", "split": "dev", "language": "mixed", "text": "Hi spa, minh can tu van", "intent": "greeting", "slots": {}}
+{"id": "nlu3_dev_173", "split": "dev", "language": "vi", "text": "Chào bạn, rất vui được trò chuyện", "intent": "greeting", "slots": {}}
+{"id": "nlu3_dev_174", "split": "dev", "language": "vi_ascii", "text": "chao buoi sang shop nhe", "intent": "greeting", "slots": {}}
+{"id": "nlu3_dev_175", "split": "dev", "language": "en", "text": "Hey there, how are you?", "intent": "greeting", "slots": {}}
+{"id": "nlu3_dev_176", "split": "dev", "language": "vi", "text": "Alo shop ơi", "intent": "greeting", "slots": {}}
+{"id": "nlu3_dev_177", "split": "dev", "language": "vi_ascii", "text": "chao buoi chieu", "intent": "greeting", "slots": {}}
+{"id": "nlu3_dev_178", "split": "dev", "language": "en", "text": "Greetings!", "intent": "greeting", "slots": {}}
+{"id": "nlu3_dev_179", "split": "dev", "language": "mixed", "text": "Hi there ban", "intent": "greeting", "slots": {}}
+{"id": "nlu3_dev_180", "split": "dev", "language": "vi", "text": "Chào buổi tối ạ", "intent": "greeting", "slots": {}}
+{"id": "nlu3_dev_181", "split": "dev", "language": "vi", "text": "Hôm nay thời tiết ở Tokyo thế nào nhỉ?", "intent": "unknown", "slots": {}}
+{"id": "nlu3_dev_182", "split": "dev", "language": "vi_ascii", "text": "gia bitcoin hom nay bao nhieu tien", "intent": "unknown", "slots": {}}
+{"id": "nlu3_dev_183", "split": "dev", "language": "en", "text": "Can you write a Python sorting algorithm for me?", "intent": "unknown", "slots": {}}
+{"id": "nlu3_dev_184", "split": "dev", "language": "mixed", "text": "Recommend cho minh mot quan pho ngon gan day", "intent": "unknown", "slots": {}}
+{"id": "nlu3_dev_185", "split": "dev", "language": "vi", "text": "Kể cho mình nghe một câu chuyện cười đi", "intent": "unknown", "slots": {}}
+{"id": "nlu3_dev_186", "split": "dev", "language": "vi_ascii", "text": "xyz abc 123 khong hieu gi ca", "intent": "unknown", "slots": {}}
+{"id": "nlu3_dev_187", "split": "dev", "language": "en", "text": "Who won the World Cup in 2022?", "intent": "unknown", "slots": {}}
+{"id": "nlu3_dev_188", "split": "dev", "language": "mixed", "text": "May gio roi nhi, check weather giup toi", "intent": "unknown", "slots": {}}
+{"id": "nlu3_dev_189", "split": "dev", "language": "vi", "text": "Bạn có thể đặt vé máy bay đi Osaka giúp mình không?", "intent": "unknown", "slots": {}}
+{"id": "nlu3_dev_190", "split": "dev", "language": "vi_ascii", "text": "toi muon mua dien thoai iphone moi", "intent": "unknown", "slots": {}}
+{"id": "nlu3_dev_191", "split": "dev", "language": "en", "text": "Translate this paragraph into French please", "intent": "unknown", "slots": {}}
+{"id": "nlu3_dev_192", "split": "dev", "language": "mixed", "text": "Book cho minh mot phong khach san 5 sao", "intent": "unknown", "slots": {}}
+{"id": "nlu3_dev_193", "split": "dev", "language": "vi", "text": "Công thức nấu bún bò Huế chuẩn vị là gì?", "intent": "unknown", "slots": {}}
+{"id": "nlu3_dev_194", "split": "dev", "language": "vi_ascii", "text": "chao ban co ban tra sua khong", "intent": "unknown", "slots": {}}
+{"id": "nlu3_dev_195", "split": "dev", "language": "en", "text": "What is the capital of Australia?", "intent": "unknown", "slots": {}}
+{"id": "nlu3_dev_196", "split": "dev", "language": "mixed", "text": "Order giup toi mot ly ca phe sua da", "intent": "unknown", "slots": {}}
+{"id": "nlu3_dev_197", "split": "dev", "language": "vi", "text": "Tối nay có trận bóng đá nào hay không?", "intent": "unknown", "slots": {}}
+{"id": "nlu3_dev_198", "split": "dev", "language": "vi_ascii", "text": "sua xe may o dau uy tin", "intent": "unknown", "slots": {}}
+{"id": "nlu3_dev_199", "split": "dev", "language": "en", "text": "Tell me a bedtime story", "intent": "unknown", "slots": {}}
+{"id": "nlu3_dev_200", "split": "dev", "language": "vi", "text": "Thôi nhé", "intent": "unknown", "slots": {}}

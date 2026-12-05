@@ -166,12 +166,27 @@ async def test_exact_shinjuku_booking_recovers_from_error_and_creates_once(
 
 @pytest.mark.asyncio
 async def test_real_redis_state_matches_flask_after_confirmed_create(
-    app, sample_shop, sample_courses, sample_therapists,
+    app, sample_shop, sample_courses, sample_therapists, monkeypatch,
 ):
     if os.getenv("TA12_REDIS_FLASK") != "1":
         pytest.skip("requires a reachable, isolated Redis database")
-    settings = Settings(redis_url=os.getenv("TA12_REDIS_URL", "redis://127.0.0.1:6379/15"),
-                        openai_api_key=None)
+    from app.services import booking_access
+
+    redis_url = os.getenv("TA12_REDIS_URL", "redis://127.0.0.1:6379/15")
+    captured_codes = []
+    orig_deliver = booking_access._DELIVERY_PROVIDERS["terminal"]
+
+    def capture_terminal(phone, code):
+        captured_codes.append(code)
+        orig_deliver(phone, code)
+
+    monkeypatch.setitem(booking_access._DELIVERY_PROVIDERS, "terminal", capture_terminal)
+    app.config["BOOKING_ACCESS_DELIVERY_PROVIDER"] = "terminal"
+    app.config["BOOKING_ACCESS_RUNTIME_ENV"] = "development"
+    app.config["BOOKING_ACCESS_REDIS_URL"] = redis_url
+    app.debug = True
+
+    settings = Settings(redis_url=redis_url, openai_api_key=None)
     sessions = RedisSessionStore(settings)
     chat, _, calls = make_chat(app, sessions)
     session_id = str(uuid4())
@@ -182,6 +197,11 @@ async def test_real_redis_state_matches_flask_after_confirmed_create(
             "Test Spa", "Full Body 60m", "yes", "no preference", "0901234567",
         ):
             reply = await send(chat, message, session_id)
+        assert len(captured_codes) == 1
+        # Verify bad OTP fails safely, then real OTP succeeds
+        bad_otp = await send(chat, "000000", session_id)
+        assert bad_otp.phase != ConversationPhase.CONFIRMING_ACTION
+        reply = await send(chat, captured_codes[0], session_id)
         assert reply.phase == ConversationPhase.CONFIRMING_ACTION
         assert Booking.query.count() == 0
         stored = ConversationState(**(await sessions.get_session(session_id)).conversation_state)

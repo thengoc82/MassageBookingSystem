@@ -1,3 +1,5 @@
+from datetime import datetime, time
+
 from app.blueprints.admin import admin_bp
 from app.extensions import db
 from app.models.shop import Shop
@@ -5,6 +7,20 @@ from app.utils import paginated_response, success_response
 from app.utils.decorators import role_required
 from app.utils.errors import ResourceNotFound, ValidationError
 from flask import request
+
+
+def _parse_time(value, field_name):
+    """Parse an HH:MM or HH:MM:SS string (or time object) for SQLite Time columns."""
+    if isinstance(value, time):
+        return value
+    if not isinstance(value, str):
+        raise ValidationError(f'{field_name} must be in HH:MM format')
+    for fmt in ('%H:%M', '%H:%M:%S'):
+        try:
+            return datetime.strptime(value.strip(), fmt).time()
+        except ValueError:
+            continue
+    raise ValidationError(f'{field_name} must be in HH:MM format')
 
 
 @admin_bp.route('/shops', methods=['GET'])
@@ -44,8 +60,8 @@ def create_shop():
         name=data['shopName'],
         address=data['address'],
         phone_number=data['phoneNumber'],
-        open_time=data.get('openTime', '08:00'),
-        close_time=data.get('closeTime', '21:00'),
+        open_time=_parse_time(data.get('openTime') or '08:00', 'openTime'),
+        close_time=_parse_time(data.get('closeTime') or '21:00', 'closeTime'),
         image_url=data.get('imageUrl'),
         description=data.get('description')
     )
@@ -82,9 +98,9 @@ def update_shop(shop_id):
     if 'status' in data:
         shop.status = data['status']
     if 'openTime' in data:
-        shop.open_time = data['openTime']
+        shop.open_time = _parse_time(data['openTime'], 'openTime')
     if 'closeTime' in data:
-        shop.close_time = data['closeTime']
+        shop.close_time = _parse_time(data['closeTime'], 'closeTime')
     if 'imageUrl' in data:
         shop.image_url = data['imageUrl'] or None
     if 'description' in data:

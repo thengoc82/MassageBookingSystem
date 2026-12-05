@@ -13,8 +13,13 @@ async def send(endpoint, message: str):
     if response.booking_progress and response.booking_progress["stage"] == "service" and any(
         choice.type == "service_confirmation" for choice in response.choices
     ):
-        return await endpoint.process_message(ChatRequest(
+        response = await endpoint.process_message(ChatRequest(
             choice={"type": "service_confirmation"}, session_id="s1"))
+    session = await endpoint._session_store.get_session("s1")
+    if session is not None:
+        state = ConversationState.model_validate(session.conversation_state)
+        if state.awaiting_booking_verification:
+            return await endpoint.process_message(ChatRequest(message="123456", session_id="s1"))
     return response
 
 

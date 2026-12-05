@@ -158,7 +158,7 @@ def classify_information(message: str, state: ConversationState) -> IntentType |
         if text.startswith("what is ") and state.phase == ConversationPhase.SEARCHING_COURSES and ctx.last_kind != "course":
             return None
         if re.search(r"\b(?:what|which|how much|price|cost|compare|difference|describe|about|offer|available|"
-                     r"bao nhieu|gia|so sanh|khac|co nhung|xem|liet ke|mo ta|nao|phut|more details|chi tiet)\b", text):
+                     r"bao nhieu|gia|so sanh|khac|co nhung|xem|liet ke|mo ta|nao|more details|chi tiet)\b", text):
             return IntentType.COURSE_INQUIRY
     if (ctx.last_kind == "course" and state.phase != ConversationPhase.SEARCHING_COURSES
             and any(text.strip(" .!?") == unaccent(name) for name in ctx.last_names)):
@@ -259,9 +259,9 @@ def _catalog_rows(courses, *, prices: bool, vi: bool) -> list[str]:
     return rows
 
 
-def _concepts(value: str) -> set[str]:
+def service_concepts(value: str) -> set[str]:
     """Normalize customer preferences and authored catalog text, without service-specific rules."""
-    text = unaccent(value)
+    text = " ".join(re.findall(r"\w+", unaccent(value)))
     concepts = set()
     groups = {
         "back": ("lung", "back"), "foot": ("chan", "foot", "feet"),
@@ -276,6 +276,11 @@ def _concepts(value: str) -> set[str]:
         if any(re.search(rf"\b{re.escape(word)}\b", text) for word in words):
             concepts.add(concept)
     return concepts
+
+
+def _concepts(value: str) -> set[str]:
+    """Compatibility alias for internal inquiry callers."""
+    return service_concepts(value)
 
 
 def _unsafe_medical_claim(value: str) -> bool:

@@ -1,0 +1,56 @@
+{
+  "database_backend": "SQLite (file-backed WAL/isolation per scenario)",
+  "note": "Does not prove PostgreSQL row-lock behavior under production traffic.",
+  "total_requests": 400,
+  "all_invariants_passed": true,
+  "scenarios": [
+    {
+      "scenario": "same_idempotency_key",
+      "requests": 100,
+      "status_counts": {
+        "201": 100
+      },
+      "db_bookings_created": 1,
+      "duplicate_bookings": 0,
+      "invariant_passed": true,
+      "elapsed_sec": 0.386
+    },
+    {
+      "scenario": "final_qualified_therapist",
+      "requests": 100,
+      "status_counts": {
+        "201": 1,
+        "422": 99
+      },
+      "db_bookings_created": 1,
+      "therapist_assignments": 1,
+      "therapist_overlaps": 0,
+      "invariant_passed": true,
+      "elapsed_sec": 6.613
+    },
+    {
+      "scenario": "final_available_bed",
+      "requests": 100,
+      "status_counts": {
+        "201": 1,
+        "422": 99
+      },
+      "db_bookings_created": 1,
+      "bed_overlaps": 0,
+      "invariant_passed": true,
+      "elapsed_sec": 10.333
+    },
+    {
+      "scenario": "create_vs_modify_race",
+      "requests": 100,
+      "status_counts": {
+        "201": 1,
+        "422": 99
+      },
+      "bookings_at_contested_slot_10_00": 1,
+      "slot_overlaps": 0,
+      "invariant_passed": true,
+      "elapsed_sec": 7.254
+    }
+  ]
+}

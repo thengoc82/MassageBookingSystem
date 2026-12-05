@@ -85,3 +85,34 @@ def test_shop_image_and_description_are_public(client, sample_shop):
     shops = client.get('/api/shops').get_json()['data']
     assert shops[0]['imageUrl'] == '/images/branch-shinjuku.jpg'
     assert shops[0]['description'] == 'Quiet branch.'
+
+
+def test_admin_can_create_and_update_shop_with_time_strings(client):
+    created = client.post('/api/admin/shops', headers=_headers(), json={
+        'shopName': 'Tây Ninh',
+        'address': '12 Nguyễn Huệ',
+        'phoneNumber': '0281111111',
+        'openTime': '08:00',
+        'closeTime': '21:00',
+    })
+    assert created.status_code == 201
+    shop_id = created.get_json()['data']['shopId']
+
+    updated = client.patch(f'/api/admin/shops/{shop_id}', headers=_headers(), json={
+        'openTime': '09:30',
+        'closeTime': '22:00',
+    })
+    assert updated.status_code == 200
+
+    fetched = client.get(f'/api/admin/shops/{shop_id}', headers=_headers())
+    assert fetched.status_code == 200
+    assert fetched.get_json()['data']['openTime'] == '09:30'
+    assert fetched.get_json()['data']['closeTime'] == '22:00'
+
+    invalid = client.post('/api/admin/shops', headers=_headers(), json={
+        'shopName': 'Invalid',
+        'address': '12 Nguyễn Huệ',
+        'phoneNumber': '0281111112',
+        'openTime': 'invalid',
+    })
+    assert invalid.status_code == 400

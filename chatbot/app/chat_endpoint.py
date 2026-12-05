@@ -37,7 +37,7 @@ from chatbot.conversation.catalog import valid_course_options as _valid_course_o
 from chatbot.conversation.draft_changes import DraftField, bare_change_field, correction_field
 from chatbot.conversation.intent_extractor import IntentExtractor
 from chatbot.conversation.self_service import SelfServiceHandler, classify_self_service_intent
-from chatbot.conversation.inquiries import InformationAssistant, classify_information
+from chatbot.conversation.inquiries import InformationAssistant, classify_information, service_concepts
 from chatbot.conversation.language import (
     canonicalize_vietnamese, detect_language, localize_reply, spoken_numbers_to_digits, unaccent,
 )
@@ -443,9 +443,26 @@ def _course_selection(message: str, courses: list[CourseInfo]) -> tuple[CourseIn
     if scored:
         best = max(score for score, _ in scored)
         matches = [course for score, course in scored if score == best]
-        if ordinal and (len(matches) != 1 or ordinal_choice is None or matches[0].courseId != ordinal_choice.courseId):
+        if len(matches) == 1:
+            if ordinal and (ordinal_choice is None or matches[0].courseId != ordinal_choice.courseId):
+                return None, "ambiguous"
+            return matches[0], "selected"
+        if best > 1:
             return None, "ambiguous"
-        return (matches[0], "selected") if len(matches) == 1 else (None, "ambiguous")
+    wanted_concepts = service_concepts(reply)
+    if wanted_concepts:
+        concept_matches = [
+            course for course in courses
+            if wanted_concepts.issubset(service_concepts(course.courseName))
+        ]
+        if len(concept_matches) == 1:
+            if ordinal and (ordinal_choice is None or concept_matches[0].courseId != ordinal_choice.courseId):
+                return None, "ambiguous"
+            return concept_matches[0], "selected"
+        if len(concept_matches) > 1:
+            return None, "ambiguous"
+    if scored:
+        return None, "ambiguous"
     if ordinal:
         return (ordinal_choice, "selected") if ordinal_choice else (None, "invalid")
     if re.search(r"\b(?:that one|that service|same service)\b", reply):
@@ -1036,7 +1053,8 @@ class ChatEndpoint:
                     )
             else:
                 displayed_choice = user_text
-            message = (canonicalize_vietnamese(spoken_numbers_to_digits(user_text))
+            draft_text = spoken_numbers_to_digits(user_text) if detect_language(user_text) == "vi" else user_text
+            message = (canonicalize_vietnamese(draft_text)
                        if detect_language(user_text) == "vi" else user_text)
             prior_write_status = state.last_write_status
             if state.pending_action and state.pending_action.status == "in_progress":
@@ -1202,10 +1220,14 @@ class ChatEndpoint:
                                    ConversationPhase.COLLECTING_INFO, ConversationPhase.SEARCHING_SLOTS,
                                    ConversationPhase.COLLECTING_PHONE,
                                }
-                               and not re.search(r"\b(?:my|existing|confirmed)\s+(?:booking|appointment|reservation)\b", message.casefold()))):
+                               and not re.search(
+                                   r"\b(?:my|existing|confirmed)\s+(?:booking|appointment|reservation)\b|"
+                                   r"\b(?:lich\s+da\s+dat|lich\s+hen\s+cu|lich\s+cua\s+toi|don\s+da\s+dat)\b",
+                                   unaccent(user_text),
+                               ))):
                     response = await self._start_booking_management(classified.intent, message, state, conversation, metrics)
-                elif (not (info_intent and not correction_field(message) and not state.awaiting_draft_change)
-                      and (response := await self._handle_draft_change(message, state, conversation)) is not None):
+                elif (not (info_intent and not (correction_field(draft_text) or (state.editing_draft and bare_change_field(draft_text))) and not state.awaiting_draft_change)
+                      and (response := await self._handle_draft_change(draft_text, state, conversation)) is not None):
                     if (not response.success and response.state.pending_action
                             and response.state.pending_action.tool_name == "createBooking"):
                         response.state.invalidate_availability()
@@ -2078,7 +2100,9 @@ class ChatEndpoint:
 
         if changed_existing & {"date", "duration", "number_of_people", "start_time", "time_preference"}:
             if "duration" in changed_existing:
-                ctx.selected_course_options = []
+                ctx.selected_course_options = [
+                    item for item in ctx.selected_course_options if item.get("courseType") == "addon"
+                ]
                 ctx.primary_price = None
             state.invalidate_availability()
             if "number_of_people" in changed_existing:
@@ -2144,7 +2168,11 @@ class ChatEndpoint:
             conversation.add_message("assistant", msg)
             return IntentResponse(False, msg, state, conversation)
         state.select_shop(current.shopId, current.shopName)
-        return await self._run_search_courses(state, conversation, get_metrics())
+        pending_course = state.booking_context.requested_course_query
+        state.booking_context.requested_course_query = None
+        return await self._run_search_courses(
+            state, conversation, get_metrics(), selection_message=pending_course
+        )
 
     def _set_primary_course(self, state: ConversationState, course: CourseInfo, catalog: list[CourseInfo], message: str = "") -> None:
         ctx = state.booking_context
@@ -2275,8 +2303,11 @@ class ChatEndpoint:
                 or ctx.service_selection_confirmed is not False
                 or not ctx.course_id or not ctx.selected_course_options):
             return None
-        if unaccent(message).strip().casefold() not in {
+        if unaccent(message).strip(" .!?").casefold() not in {
             "confirm services", "confirm service", "xac nhan dich vu",
+            "xac nhan", "dong y", "tiep tuc", "bo qua", "khong",
+            "khong them", "khong can", "skip", "continue", "done",
+            "no", "no extras", "no add-ons", "ok", "okay", "yes",
         }:
             return None
         return await self._confirm_service_selection(state, conversation)
@@ -2319,15 +2350,32 @@ class ChatEndpoint:
         self, message: str, state: ConversationState, conversation: Conversation
     ) -> IntentResponse | None:
         """Interpret the next reply using the displayed courses and their durations."""
-        if state.phase != ConversationPhase.SEARCHING_COURSES or not state.last_tool_result:
+        selecting_in_collecting = (
+            state.phase == ConversationPhase.COLLECTING_INFO and state.is_selecting_services()
+        )
+        if state.phase != ConversationPhase.SEARCHING_COURSES and not selecting_in_collecting:
             return None
-        if message.casefold().strip() in {"retry", "try again"}:
+        if not state.last_tool_result and not state.booking_context.catalog_courses:
+            return None
+        if state.phase == ConversationPhase.SEARCHING_COURSES and message.casefold().strip() in {"retry", "try again"}:
             return await self._run_search_courses(state, conversation, get_metrics())
-        try:
-            result = SearchCoursesResponse.model_validate(state.last_tool_result)
-        except ValueError:
-            return None
-        if not result.success or not result.data:
+        catalog: list[CourseInfo] = []
+        if state.last_tool_result:
+            try:
+                result = SearchCoursesResponse.model_validate(state.last_tool_result)
+                if result.success and result.data:
+                    catalog = [item for item in result.data if item.courseType in {'main', 'addon'}
+                               and item.status not in {'inactive', 'Inactive'} and _valid_course_options(item)]
+            except ValueError:
+                pass
+        if not catalog and state.booking_context.catalog_courses:
+            catalog = [
+                CourseInfo.model_validate(item) for item in state.booking_context.catalog_courses
+                if item.get("courseType") in {"main", "addon"}
+                and (item.get("status") or "").casefold() != "inactive"
+            ]
+            catalog = [item for item in catalog if _valid_course_options(item)]
+        if not catalog:
             return None
 
         intent = self._classify_intent(message).intent
@@ -2338,9 +2386,9 @@ class ChatEndpoint:
         }:
             return None
 
-        catalog = [item for item in result.data if item.courseType in {'main', 'addon'}
-                   and item.status not in {'inactive', 'Inactive'} and _valid_course_options(item)]
         course, status = _course_selection(message, catalog)
+        if selecting_in_collecting and (course is None or course.courseType != "main"):
+            return None
         if course is None:
             if status == "unrelated" and intent != IntentType.UNKNOWN:
                 return None
@@ -2384,7 +2432,23 @@ class ChatEndpoint:
         course = current
 
         ctx = state.booking_context
+        retained = [
+            item for item in ctx.selected_course_options
+            if item.get("courseType") == "addon"
+            and any(
+                candidate.courseId == item.get("courseId")
+                and candidate.courseType == "addon"
+                and any(
+                    opt.duration == item.get("duration") and opt.price == item.get("price")
+                    for opt in _valid_course_options(candidate)
+                )
+                for candidate in catalog
+            )
+        ]
         self._set_primary_course(state, course, catalog, message)
+        if retained:
+            ctx.selected_course_options = list(retained)
+            ctx.addon_ids = [item["courseId"] for item in retained]
         slots = _slots_from_message(message)
         for key in ("date", "start_time", "duration", "number_of_people"):
             if key in slots:
@@ -2399,9 +2463,10 @@ class ChatEndpoint:
         if invalid_duration:
             ctx.duration = None
 
-        state, ok = self._conversation_manager.transition(state, "choose_course")
-        if not ok:
-            return self._transition_failed(state, conversation)
+        if state.phase != ConversationPhase.COLLECTING_INFO:
+            state, ok = self._conversation_manager.transition(state, "choose_course")
+            if not ok:
+                return self._transition_failed(state, conversation)
         return await self._advance_booking_details(
             state, conversation, invalid_duration=invalid_duration
         )
@@ -3521,7 +3586,8 @@ class ChatEndpoint:
             ctx.duration = None
             ctx.selected_course_options = []
             invalid_duration = True
-        if ctx.duration is not None and not ctx.selected_course_options and ctx.catalog_courses:
+        has_main_option = any(item.get("courseType") == "main" for item in ctx.selected_course_options)
+        if ctx.duration is not None and not has_main_option and ctx.catalog_courses:
             primary = next((CourseInfo.model_validate(item) for item in ctx.catalog_courses
                             if item.get('courseId') == ctx.course_id), None)
             if primary:
@@ -3532,11 +3598,13 @@ class ChatEndpoint:
                     msg = f"Choose an exact option for {primary.courseName}: {labels}."
                     conversation.add_message("assistant", msg)
                     return IntentResponse(False, msg, state, conversation)
+                retained_addons = [item for item in ctx.selected_course_options if item.get("courseType") == "addon"]
                 ctx.selected_course_options = [{
                     'courseId': primary.courseId, 'courseName': primary.courseName,
                     'courseType': 'main', 'duration': choices[0].duration, 'price': choices[0].price,
-                }]
+                }, *retained_addons]
                 ctx.primary_price = choices[0].price
+                ctx.duration = sum(item["duration"] for item in ctx.selected_course_options)
         if ctx.selected_course_options and ctx.service_selection_confirmed is False:
             msg = "Review your services and total duration, add any extras if you like, then confirm services to continue."
         elif ctx.duration is None:
@@ -3595,45 +3663,36 @@ class ChatEndpoint:
 
         if any(k in lower for k in ["lookup", "find my booking", "check my booking", "check booking", "booking status"]):
             return Intent(intent=IntentType.LOOKUP_BOOKING)
-        if re.search(r"\bhuy\b.*\b(?:booking|appointment|reservation)\b", plain):
-            return Intent(intent=IntentType.CANCEL_BOOKING)
         if re.search(r"\b(?:is|was|has) my booking (?:confirmed|booked|successful)\b|\bdid you (?:confirm|book) my booking\b", lower):
             return Intent(intent=IntentType.LOOKUP_BOOKING)
+        if re.search(r"\bhuy\b.*\b(?:booking|appointment|reservation|lich)\b", plain):
+            return Intent(intent=IntentType.CANCEL_BOOKING)
         if not lower.startswith(("how do", "how can", "what is the policy")) and re.search(r"\b(cancel|modify|change|reschedule)\s+(?:my|the|a)?\s*(?:booking|appointment|reservation)\b", lower):
             return Intent(intent=IntentType.CANCEL_BOOKING if "cancel" in lower else IntentType.MODIFY_BOOKING)
-        if re.search(r"\b(?:show|list)\b.*\b(?:courses|services|menu)\b", lower) or lower == "what courses do you have":
+        if lower in {"branch locations", "shops"}:
+            return Intent(intent=IntentType.SEARCH_SHOPS)
+        if lower == "what courses do you have":
             return Intent(intent=IntentType.SEARCH_COURSES)
-        if _is_catalog_question(msg):
+        if lower in {"i have a question", "faq"} or _is_catalog_question(msg) or re.match(r"^what\s+is\s+.+\bmassage\b", lower):
             return Intent(intent=IntentType.FAQ)
-        if (re.search(r"\b(?:show|list|find|which|what)\b.*\b(?:shops?|branches|locations?)\b", lower)
-                or (re.search(r"\b(?:xem|liet ke|chon|tim|co nhung|co may|nhung)\b.*\bchi nhanh\b|\bchi nhanh nao\b", plain)
-                    and not re.search(r"\b(?:dich vu|lieu trinh|bang gia|gia|service|course)\b", plain))
-                or lower in {"branch locations", "shops"}):
-            return Intent(intent=IntentType.SEARCH_SHOPS)
-        if "branch" in lower and "available" in lower:
-            return Intent(intent=IntentType.SEARCH_SHOPS)
-        if any(k in lower for k in ["slot", "available", "when can"]):
-            return Intent(intent=IntentType.SEARCH_SLOTS)
-        if "therapist available" in lower:
-            return Intent(intent=IntentType.SEARCH_SLOTS)
-        if re.search(r"^(?:what|how|why|where|which|do|does|can|is|are|tell me|explain)\b", lower) or any(k in lower for k in ["faq", "question", "policy", "price", "cost"]):
-            if not re.search(r"\b(?:book|reserve|schedule)\b.*\b(?:today|tomorrow|on \d{4}-|at \d)\b", lower):
-                return Intent(intent=IntentType.FAQ)
-        if _is_booking_intent(msg):
-            slots = _slots_from_message(msg)
-            return Intent(intent=IntentType.BOOK_MASSAGE, slots=slots)
-        if any(k in lower for k in ["shop", "branch", "location", "near me"]):
-            return Intent(intent=IntentType.SEARCH_SHOPS)
-        if any(k in lower for k in ["course", "service", "menu"]):
-            return Intent(intent=IntentType.SEARCH_COURSES)
-        if any(k in lower for k in ["time", "therapist"]):
-            return Intent(intent=IntentType.SEARCH_SLOTS)
+        if lower.startswith(("what happens if", "do you provide")) or (
+            lower.startswith(("how do", "how can", "what is the policy")) and ("cancel" in lower or "book" in lower)
+        ):
+            return Intent(intent=IntentType.FAQ)
         if any(k in lower for k in ["eligibility", "eligible", "blocked"]):
             return Intent(intent=IntentType.CHECK_ELIGIBILITY)
-        if "cancel" in lower:
-            return Intent(intent=IntentType.CANCEL_BOOKING)
-        if "modify" in lower or "change" in lower or "reschedule" in lower:
-            return Intent(intent=IntentType.MODIFY_BOOKING)
+        if _is_booking_intent(msg) and not re.search(r"\b(?:huy|cancel|doi|chuyen|sua|modify|change|reschedule|shift)\b", plain):
+            return Intent(intent=IntentType.BOOK_MASSAGE, slots=_slots_from_message(msg))
+
+        from chatbot.conversation.nlu_classifier import predict_intent_ml
+
+        ml_intent, _ = predict_intent_ml(msg)
+        if ml_intent != IntentType.UNKNOWN:
+            if ml_intent == IntentType.BOOK_MASSAGE:
+                return Intent(intent=IntentType.BOOK_MASSAGE, slots=_slots_from_message(msg))
+            if ml_intent == IntentType.GREETING:
+                return Intent(intent=IntentType.GREETING, response=_welcome_message())
+            return Intent(intent=ml_intent)
 
         return Intent(intent=IntentType.UNKNOWN, response=_unknown_message())
 
@@ -3811,6 +3870,14 @@ class ChatEndpoint:
                     state, conversation, metrics,
                     selection_message=selection_message,
                 )
+            if state.booking_context.course_id is None and (
+                service_concepts(selection_message)
+                or re.search(
+                    r"\b(?:thai|swedish|deep tissue|herbal|thao duoc|bam huyet|acupressure|facial|scrub|cham soc)\b",
+                    unaccent(selection_message),
+                )
+            ):
+                state.booking_context.requested_course_query = selection_message
         prompt = "Which branch would you like to book at?"
         names = "\n".join(f"- {_shop_label(s)}" for s in shops)
         msg = prompt
@@ -4152,9 +4219,13 @@ class ChatEndpoint:
         state.pending_action = None
         self._clear_management_selection(state, keep_action=False)
         code_match = re.search(r"BK\d{12}", message.upper())
-        state.lookup_code = code_match.group(0) if code_match else None
         state.management_action = "cancel" if intent == IntentType.CANCEL_BOOKING else "modify"
         date_query = self._extract_lookup_date_query(message, intent=intent)
+        state.lookup_code = code_match.group(0) if code_match else (
+            state.completed_booking.booking_code
+            if state.completed_booking and not date_query
+            else None
+        )
         state.lookup_date_query = date_query
         state.lookup_date_filter = date_query["date"] if date_query else None
         state.phase = ConversationPhase.LOOKING_UP_BOOKING
@@ -4424,7 +4495,13 @@ class ChatEndpoint:
     ) -> IntentResponse:
         assert self._tool_registry is not None
         m = re.search(r"BK\d{12}", message.upper())
-        booking_code = m.group(0) if m else state.lookup_code
+        booking_code = m.group(0) if m else (
+            state.lookup_code or (
+                state.completed_booking.booking_code
+                if state.completed_booking and not state.lookup_date_filter
+                else None
+            )
+        )
         if message:
             parsed_date = self._extract_lookup_date_query(
                 message,
@@ -4857,14 +4934,18 @@ class ChatEndpoint:
             ConversationPhase.CONFIRMING_ACTION: "Please confirm these booking details or tell me what to change.",
         }
         if state.phase == ConversationPhase.COLLECTING_INFO:
-            if ctx.duration is None:
+            if ctx.selected_course_options and ctx.service_selection_confirmed is False:
+                prompt = "Review your services and total duration, add any extras if you like, then confirm services to continue."
+            elif ctx.duration is None:
                 prompt = "What duration would you like?"
             elif not ctx.date:
                 prompt = "What date would you like?"
             elif not ctx.start_time and not ctx.time_preference:
                 prompt = "What time would you prefer?"
-            else:
+            elif not ctx.number_of_people:
                 prompt = "For how many people?"
+            else:
+                prompt = None
         elif state.phase == ConversationPhase.SEARCHING_SLOTS:
             if state.offered_slot_time:
                 prompt = f"Would you like {state.offered_slot_time}?"

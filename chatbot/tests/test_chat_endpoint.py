@@ -194,6 +194,13 @@ def test_public_chat_rejects_guessable_session_id() -> None:
     assert 'UUIDv4' in response.json()['detail']
 
 
+def test_transcribe_route_rejects_missing_session_id() -> None:
+    client = TestClient(create_app())
+    response = client.post('/transcribe', content=b'audio', headers={'Content-Type': 'audio/webm'})
+    assert response.status_code == 422
+    assert 'X-Session-Id' in response.json()['detail']
+
+
 # --- Conversational intents (greeting, goodbye, help) ---
 
 

@@ -25,7 +25,7 @@ SHOPS = [
 @pytest.fixture
 def december_second(monkeypatch):
     """Pin the customer's December 3/4 repro independent of test run date."""
-    today = lambda: date(2026, 12, 2)
+    today = lambda *_args, **_kwargs: date(2026, 12, 2)
     monkeypatch.setattr("chatbot.conversation.booking_details.local_today", today)
     monkeypatch.setattr("chatbot.app.chat_endpoint.local_today", today)
     monkeypatch.setattr("chatbot.conversation.inquiries.local_today", today)

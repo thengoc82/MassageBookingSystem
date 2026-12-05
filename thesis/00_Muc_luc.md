@@ -8,6 +8,7 @@
 4. [Chương 4: Thiết kế Cơ sở Dữ liệu](04_Thiet_ke_Co_so_du_lieu.md)
 5. [Chương 5: Kiến trúc Chatbot AI và Hệ thống RAG](05_Kien_truc_Chatbot_AI_va_RAG.md)
 6. [Chương 6: Chi tiết Triển khai, Kiểm thử và Đánh giá](06_Trien_khai_va_Danh_gia.md)
+7. [Phụ lục: Kịch bản Thuyết trình Bảo vệ KLTN (PowerPoint Blueprint)](07_Noi_dung_Bao_ve_KLTN_PowerPoint.md)
 
 ## Sơ đồ UML và ERD (`diagrams/examples/`)
 

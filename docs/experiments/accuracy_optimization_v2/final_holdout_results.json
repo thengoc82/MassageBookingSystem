@@ -1,0 +1,778 @@
+{
+  "leakage": {
+    "nlu_v4": {
+      "exact": 0,
+      "near": 0
+    },
+    "rag_v3": {
+      "exact": 0,
+      "near": 0
+    }
+  },
+  "nlu": {
+    "holdout_v2": {
+      "dataset": "nlu_holdout_v2.jsonl",
+      "split": "holdout",
+      "fixed_local_date": "2026-12-01",
+      "sample_count": 100,
+      "intent_accuracy": 0.87,
+      "macro_f1": 0.7173319327731092,
+      "per_intent": {
+        "book_massage": {
+          "support": 20,
+          "precision": 0.8636363636363636,
+          "recall": 0.95,
+          "f1": 0.9047619047619048
+        },
+        "cancel_booking": {
+          "support": 10,
+          "precision": 0.9,
+          "recall": 0.9,
+          "f1": 0.9
+        },
+        "faq": {
+          "support": 10,
+          "precision": 0.7272727272727273,
+          "recall": 0.8,
+          "f1": 0.761904761904762
+        },
+        "greeting": {
+          "support": 4,
+          "precision": 1.0,
+          "recall": 0.75,
+          "f1": 0.8571428571428571
+        },
+        "lookup_booking": {
+          "support": 10,
+          "precision": 1.0,
+          "recall": 0.7,
+          "f1": 0.8235294117647058
+        },
+        "modify_booking": {
+          "support": 12,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "pause_package": {
+          "support": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "search_courses": {
+          "support": 10,
+          "precision": 0.8571428571428571,
+          "recall": 0.6,
+          "f1": 0.7058823529411764
+        },
+        "search_shops": {
+          "support": 10,
+          "precision": 0.9090909090909091,
+          "recall": 1.0,
+          "f1": 0.9523809523809523
+        },
+        "search_slots": {
+          "support": 10,
+          "precision": 0.9090909090909091,
+          "recall": 1.0,
+          "f1": 0.9523809523809523
+        },
+        "unknown": {
+          "support": 4,
+          "precision": 0.75,
+          "recall": 0.75,
+          "f1": 0.75
+        },
+        "view_loyalty": {
+          "support": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        }
+      },
+      "confusion": [
+        {
+          "gold": "book_massage",
+          "predicted": "book_massage",
+          "count": 19
+        },
+        {
+          "gold": "book_massage",
+          "predicted": "search_courses",
+          "count": 1
+        },
+        {
+          "gold": "cancel_booking",
+          "predicted": "book_massage",
+          "count": 1
+        },
+        {
+          "gold": "cancel_booking",
+          "predicted": "cancel_booking",
+          "count": 9
+        },
+        {
+          "gold": "faq",
+          "predicted": "faq",
+          "count": 8
+        },
+        {
+          "gold": "faq",
+          "predicted": "pause_package",
+          "count": 1
+        },
+        {
+          "gold": "faq",
+          "predicted": "view_loyalty",
+          "count": 1
+        },
+        {
+          "gold": "greeting",
+          "predicted": "greeting",
+          "count": 3
+        },
+        {
+          "gold": "greeting",
+          "predicted": "search_slots",
+          "count": 1
+        },
+        {
+          "gold": "lookup_booking",
+          "predicted": "cancel_booking",
+          "count": 1
+        },
+        {
+          "gold": "lookup_booking",
+          "predicted": "lookup_booking",
+          "count": 7
+        },
+        {
+          "gold": "lookup_booking",
+          "predicted": "search_shops",
+          "count": 1
+        },
+        {
+          "gold": "lookup_booking",
+          "predicted": "unknown",
+          "count": 1
+        },
+        {
+          "gold": "modify_booking",
+          "predicted": "modify_booking",
+          "count": 12
+        },
+        {
+          "gold": "search_courses",
+          "predicted": "book_massage",
+          "count": 1
+        },
+        {
+          "gold": "search_courses",
+          "predicted": "faq",
+          "count": 3
+        },
+        {
+          "gold": "search_courses",
+          "predicted": "search_courses",
+          "count": 6
+        },
+        {
+          "gold": "search_shops",
+          "predicted": "search_shops",
+          "count": 10
+        },
+        {
+          "gold": "search_slots",
+          "predicted": "search_slots",
+          "count": 10
+        },
+        {
+          "gold": "unknown",
+          "predicted": "book_massage",
+          "count": 1
+        },
+        {
+          "gold": "unknown",
+          "predicted": "unknown",
+          "count": 3
+        }
+      ],
+      "entity_exact_pairs": {
+        "true_positive": 105,
+        "predicted": 118,
+        "actual": 111,
+        "precision": 0.8898305084745762,
+        "recall": 0.9459459459459459,
+        "f1": 0.9170305676855895
+      },
+      "full_turn_slot_accuracy": 0.86,
+      "accumulated_slot_accuracy": 0.86,
+      "per_language": {
+        "en": {
+          "count": 29,
+          "intent_accuracy": 0.8275862068965517,
+          "intent_macro_f1": 0.6890043290043291,
+          "entity_exact_pairs": {
+            "true_positive": 30,
+            "predicted": 33,
+            "actual": 31,
+            "precision": 0.9090909090909091,
+            "recall": 0.967741935483871,
+            "f1": 0.9374999999999999
+          },
+          "full_turn_slot_accuracy": 0.8620689655172413,
+          "accumulated_slot_accuracy": 0.8620689655172413
+        },
+        "mixed": {
+          "count": 20,
+          "intent_accuracy": 1.0,
+          "intent_macro_f1": 1.0,
+          "entity_exact_pairs": {
+            "true_positive": 23,
+            "predicted": 24,
+            "actual": 23,
+            "precision": 0.9583333333333334,
+            "recall": 1.0,
+            "f1": 0.9787234042553191
+          },
+          "full_turn_slot_accuracy": 0.95,
+          "accumulated_slot_accuracy": 0.95
+        },
+        "vi": {
+          "count": 30,
+          "intent_accuracy": 0.8,
+          "intent_macro_f1": 0.7807142857142857,
+          "entity_exact_pairs": {
+            "true_positive": 29,
+            "predicted": 33,
+            "actual": 31,
+            "precision": 0.8787878787878788,
+            "recall": 0.9354838709677419,
+            "f1": 0.90625
+          },
+          "full_turn_slot_accuracy": 0.8666666666666667,
+          "accumulated_slot_accuracy": 0.8666666666666667
+        },
+        "vi_ascii": {
+          "count": 21,
+          "intent_accuracy": 0.9047619047619048,
+          "intent_macro_f1": 0.9242424242424242,
+          "entity_exact_pairs": {
+            "true_positive": 23,
+            "predicted": 28,
+            "actual": 26,
+            "precision": 0.8214285714285714,
+            "recall": 0.8846153846153846,
+            "f1": 0.8518518518518519
+          },
+          "full_turn_slot_accuracy": 0.7619047619047619,
+          "accumulated_slot_accuracy": 0.7619047619047619
+        }
+      }
+    },
+    "holdout_v3": {
+      "dataset": "nlu_final_holdout_v3.jsonl",
+      "split": "holdout",
+      "fixed_local_date": "2026-12-01",
+      "sample_count": 100,
+      "intent_accuracy": 0.94,
+      "macro_f1": 0.7910597200070885,
+      "per_intent": {
+        "book_massage": {
+          "support": 10,
+          "precision": 0.8333333333333334,
+          "recall": 1.0,
+          "f1": 0.9090909090909091
+        },
+        "cancel_booking": {
+          "support": 10,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "faq": {
+          "support": 10,
+          "precision": 0.9,
+          "recall": 0.9,
+          "f1": 0.9
+        },
+        "greeting": {
+          "support": 10,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "help": {
+          "support": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "lookup_booking": {
+          "support": 10,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "modify_booking": {
+          "support": 10,
+          "precision": 1.0,
+          "recall": 0.9,
+          "f1": 0.9473684210526316
+        },
+        "search_courses": {
+          "support": 10,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "search_shops": {
+          "support": 10,
+          "precision": 0.9,
+          "recall": 0.9,
+          "f1": 0.9
+        },
+        "search_slots": {
+          "support": 10,
+          "precision": 1.0,
+          "recall": 0.9,
+          "f1": 0.9473684210526316
+        },
+        "unknown": {
+          "support": 10,
+          "precision": 1.0,
+          "recall": 0.8,
+          "f1": 0.888888888888889
+        },
+        "view_loyalty": {
+          "support": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        }
+      },
+      "confusion": [
+        {
+          "gold": "book_massage",
+          "predicted": "book_massage",
+          "count": 10
+        },
+        {
+          "gold": "cancel_booking",
+          "predicted": "cancel_booking",
+          "count": 10
+        },
+        {
+          "gold": "faq",
+          "predicted": "faq",
+          "count": 9
+        },
+        {
+          "gold": "faq",
+          "predicted": "view_loyalty",
+          "count": 1
+        },
+        {
+          "gold": "greeting",
+          "predicted": "greeting",
+          "count": 10
+        },
+        {
+          "gold": "lookup_booking",
+          "predicted": "lookup_booking",
+          "count": 10
+        },
+        {
+          "gold": "modify_booking",
+          "predicted": "book_massage",
+          "count": 1
+        },
+        {
+          "gold": "modify_booking",
+          "predicted": "modify_booking",
+          "count": 9
+        },
+        {
+          "gold": "search_courses",
+          "predicted": "search_courses",
+          "count": 10
+        },
+        {
+          "gold": "search_shops",
+          "predicted": "faq",
+          "count": 1
+        },
+        {
+          "gold": "search_shops",
+          "predicted": "search_shops",
+          "count": 9
+        },
+        {
+          "gold": "search_slots",
+          "predicted": "search_shops",
+          "count": 1
+        },
+        {
+          "gold": "search_slots",
+          "predicted": "search_slots",
+          "count": 9
+        },
+        {
+          "gold": "unknown",
+          "predicted": "book_massage",
+          "count": 1
+        },
+        {
+          "gold": "unknown",
+          "predicted": "help",
+          "count": 1
+        },
+        {
+          "gold": "unknown",
+          "predicted": "unknown",
+          "count": 8
+        }
+      ],
+      "entity_exact_pairs": {
+        "true_positive": 72,
+        "predicted": 84,
+        "actual": 78,
+        "precision": 0.8571428571428571,
+        "recall": 0.9230769230769231,
+        "f1": 0.888888888888889
+      },
+      "full_turn_slot_accuracy": 0.86,
+      "accumulated_slot_accuracy": 0.86,
+      "per_language": {
+        "en": {
+          "count": 30,
+          "intent_accuracy": 0.9333333333333333,
+          "intent_macro_f1": 0.9457142857142857,
+          "entity_exact_pairs": {
+            "true_positive": 20,
+            "predicted": 24,
+            "actual": 23,
+            "precision": 0.8333333333333334,
+            "recall": 0.8695652173913043,
+            "f1": 0.851063829787234
+          },
+          "full_turn_slot_accuracy": 0.8666666666666667,
+          "accumulated_slot_accuracy": 0.8666666666666667
+        },
+        "mixed": {
+          "count": 20,
+          "intent_accuracy": 0.95,
+          "intent_macro_f1": 0.9466666666666667,
+          "entity_exact_pairs": {
+            "true_positive": 17,
+            "predicted": 20,
+            "actual": 18,
+            "precision": 0.85,
+            "recall": 0.9444444444444444,
+            "f1": 0.8947368421052632
+          },
+          "full_turn_slot_accuracy": 0.8,
+          "accumulated_slot_accuracy": 0.8
+        },
+        "vi": {
+          "count": 30,
+          "intent_accuracy": 0.9,
+          "intent_macro_f1": 0.9114285714285714,
+          "entity_exact_pairs": {
+            "true_positive": 22,
+            "predicted": 26,
+            "actual": 24,
+            "precision": 0.8461538461538461,
+            "recall": 0.9166666666666666,
+            "f1": 0.8799999999999999
+          },
+          "full_turn_slot_accuracy": 0.8333333333333334,
+          "accumulated_slot_accuracy": 0.8333333333333334
+        },
+        "vi_ascii": {
+          "count": 20,
+          "intent_accuracy": 1.0,
+          "intent_macro_f1": 1.0,
+          "entity_exact_pairs": {
+            "true_positive": 13,
+            "predicted": 14,
+            "actual": 13,
+            "precision": 0.9285714285714286,
+            "recall": 1.0,
+            "f1": 0.962962962962963
+          },
+          "full_turn_slot_accuracy": 0.95,
+          "accumulated_slot_accuracy": 0.95
+        }
+      }
+    },
+    "holdout_v4": {
+      "dataset": "nlu_holdout_v4.jsonl",
+      "split": "holdout",
+      "fixed_local_date": "2026-12-01",
+      "sample_count": 66,
+      "intent_accuracy": 0.8939393939393939,
+      "macro_f1": 0.8114431023521932,
+      "per_intent": {
+        "book_massage": {
+          "support": 10,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "cancel_booking": {
+          "support": 6,
+          "precision": 1.0,
+          "recall": 0.8333333333333334,
+          "f1": 0.9090909090909091
+        },
+        "faq": {
+          "support": 6,
+          "precision": 0.5714285714285714,
+          "recall": 0.6666666666666666,
+          "f1": 0.6153846153846153
+        },
+        "greeting": {
+          "support": 6,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "lookup_booking": {
+          "support": 6,
+          "precision": 0.8571428571428571,
+          "recall": 1.0,
+          "f1": 0.923076923076923
+        },
+        "modify_booking": {
+          "support": 8,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "search_courses": {
+          "support": 6,
+          "precision": 1.0,
+          "recall": 0.8333333333333334,
+          "f1": 0.9090909090909091
+        },
+        "search_shops": {
+          "support": 6,
+          "precision": 0.7142857142857143,
+          "recall": 0.8333333333333334,
+          "f1": 0.7692307692307692
+        },
+        "search_slots": {
+          "support": 6,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "unknown": {
+          "support": 6,
+          "precision": 1.0,
+          "recall": 0.6666666666666666,
+          "f1": 0.8
+        },
+        "view_loyalty": {
+          "support": 0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        }
+      },
+      "confusion": [
+        {
+          "gold": "book_massage",
+          "predicted": "book_massage",
+          "count": 10
+        },
+        {
+          "gold": "cancel_booking",
+          "predicted": "cancel_booking",
+          "count": 5
+        },
+        {
+          "gold": "cancel_booking",
+          "predicted": "lookup_booking",
+          "count": 1
+        },
+        {
+          "gold": "faq",
+          "predicted": "faq",
+          "count": 4
+        },
+        {
+          "gold": "faq",
+          "predicted": "search_shops",
+          "count": 1
+        },
+        {
+          "gold": "faq",
+          "predicted": "view_loyalty",
+          "count": 1
+        },
+        {
+          "gold": "greeting",
+          "predicted": "greeting",
+          "count": 6
+        },
+        {
+          "gold": "lookup_booking",
+          "predicted": "lookup_booking",
+          "count": 6
+        },
+        {
+          "gold": "modify_booking",
+          "predicted": "modify_booking",
+          "count": 8
+        },
+        {
+          "gold": "search_courses",
+          "predicted": "faq",
+          "count": 1
+        },
+        {
+          "gold": "search_courses",
+          "predicted": "search_courses",
+          "count": 5
+        },
+        {
+          "gold": "search_shops",
+          "predicted": "faq",
+          "count": 1
+        },
+        {
+          "gold": "search_shops",
+          "predicted": "search_shops",
+          "count": 5
+        },
+        {
+          "gold": "search_slots",
+          "predicted": "search_slots",
+          "count": 6
+        },
+        {
+          "gold": "unknown",
+          "predicted": "faq",
+          "count": 1
+        },
+        {
+          "gold": "unknown",
+          "predicted": "search_shops",
+          "count": 1
+        },
+        {
+          "gold": "unknown",
+          "predicted": "unknown",
+          "count": 4
+        }
+      ],
+      "entity_exact_pairs": {
+        "true_positive": 70,
+        "predicted": 75,
+        "actual": 70,
+        "precision": 0.9333333333333333,
+        "recall": 1.0,
+        "f1": 0.9655172413793104
+      },
+      "full_turn_slot_accuracy": 0.9242424242424242,
+      "accumulated_slot_accuracy": 0.9242424242424242,
+      "per_language": {
+        "en": {
+          "count": 21,
+          "intent_accuracy": 0.8571428571428571,
+          "intent_macro_f1": 0.8433333333333334,
+          "entity_exact_pairs": {
+            "true_positive": 18,
+            "predicted": 19,
+            "actual": 18,
+            "precision": 0.9473684210526315,
+            "recall": 1.0,
+            "f1": 0.972972972972973
+          },
+          "full_turn_slot_accuracy": 0.9523809523809523,
+          "accumulated_slot_accuracy": 0.9523809523809523
+        },
+        "mixed": {
+          "count": 12,
+          "intent_accuracy": 0.9166666666666666,
+          "intent_macro_f1": 0.9,
+          "entity_exact_pairs": {
+            "true_positive": 16,
+            "predicted": 18,
+            "actual": 16,
+            "precision": 0.8888888888888888,
+            "recall": 1.0,
+            "f1": 0.9411764705882353
+          },
+          "full_turn_slot_accuracy": 0.8333333333333334,
+          "accumulated_slot_accuracy": 0.8333333333333334
+        },
+        "vi": {
+          "count": 21,
+          "intent_accuracy": 0.9523809523809523,
+          "intent_macro_f1": 0.9466666666666667,
+          "entity_exact_pairs": {
+            "true_positive": 22,
+            "predicted": 24,
+            "actual": 22,
+            "precision": 0.9166666666666666,
+            "recall": 1.0,
+            "f1": 0.9565217391304348
+          },
+          "full_turn_slot_accuracy": 0.9047619047619048,
+          "accumulated_slot_accuracy": 0.9047619047619048
+        },
+        "vi_ascii": {
+          "count": 12,
+          "intent_accuracy": 0.8333333333333334,
+          "intent_macro_f1": 0.7666666666666667,
+          "entity_exact_pairs": {
+            "true_positive": 14,
+            "predicted": 14,
+            "actual": 14,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "full_turn_slot_accuracy": 1.0,
+          "accumulated_slot_accuracy": 1.0
+        }
+      }
+    }
+  },
+  "rag": {
+    "holdout_v2": {
+      "count": 100,
+      "recall_at_5": 0.8556,
+      "hit_at_5": 0.8778,
+      "mrr": 0.6976,
+      "precision_at_5": 0.2128,
+      "supported_coverage": 0.6667,
+      "supported_answered": "60/90",
+      "unsupported_abstention": 0.5,
+      "unsupported_abstained": "5/10",
+      "fp_count": 30,
+      "fn_count": 4,
+      "p50_ms": 29.33,
+      "p95_ms": 44.92
+    },
+    "holdout_v3": {
+      "count": 30,
+      "recall_at_5": 0.25,
+      "hit_at_5": 0.5,
+      "mrr": 0.4167,
+      "precision_at_5": 0.1492,
+      "supported_coverage": 0.4,
+      "supported_answered": "8/20",
+      "unsupported_abstention": 0.9,
+      "unsupported_abstained": "9/10",
+      "fp_count": 9,
+      "fn_count": 1,
+      "p50_ms": 27.81,
+      "p95_ms": 40.09
+    }
+  }
+}

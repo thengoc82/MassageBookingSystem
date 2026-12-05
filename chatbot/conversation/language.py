@@ -47,8 +47,7 @@ def canonicalize_vietnamese(message: str) -> str:
         return "cancel my booking " + message
     if (
         not is_policy_q
-        and not re.search(r"\b(?:dat lich|dat cho|dat massage)\b", plain)
-        and re.search(r"\b(?:doi|sua|thay doi|chuyen|cap nhat)\b.*\b(?:lich|lich hen|gio|ngay|thong tin|nhan vien|dich vu)\b", plain)
+        and re.search(r"\b(?:doi|sua|thay doi|chuyen|cap nhat)\b.*\b(?:lich|lich hen|gio|ngay|thong tin|nhan vien|dich vu|dat lich)\b", plain)
     ):
         return "change my booking " + message
     if re.search(r"\b(?:chi nhanh|cua hang)\b.*\b(?:con cho|trong|ranh)\b", plain):
@@ -605,6 +604,6 @@ def spoken_numbers_to_digits(text: str) -> str:
     joined = "".join(result)
     # "13 giờ rưỡi" / "13 giờ 30" -> "13:30 giờ" so the clock parser reads the minutes.
     joined = re.sub(r"\b(\d{1,2})\s+gi[oờ]\s+r[uưỡ]+[oỡi]*i?\b", r"\1:30 giờ", joined, flags=re.IGNORECASE)
-    joined = re.sub(r"\b(\d{1,2})\s+(?:giờ|gio|h)\s+(\d{1,2})\b(?!\s*(?:người|nguoi|khach|khách))",
+    joined = re.sub(r"\b(\d{1,2})\s+(?:giờ|gio|h)\s+(\d{1,2})\b(?!\s*(?:người|nguoi|khach|khách|phút|phut|p\b))",
                     r"\1:\2 giờ", joined, flags=re.IGNORECASE)
     return joined

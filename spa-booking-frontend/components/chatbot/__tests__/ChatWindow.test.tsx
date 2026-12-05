@@ -691,4 +691,71 @@ describe("ChatWindow", () => {
     expect(screen.queryByRole("link", { name: "Pay now" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Bank transfer payment")).not.toBeInTheDocument();
   });
+
+  it("updates next action and unlocks add-ons once primary service and duration are selected", () => {
+    mockUseChat.mockReturnValue({
+      messages: [],
+      input: "",
+      setInput: mockSetInput,
+      sendMessage: mockSendMessage,
+      sendChoice: jest.fn(),
+      isLoading: false,
+      error: null,
+      pendingConfirmation: false,
+      confirm: jest.fn(),
+      cancel: jest.fn(),
+      bookingProgress: {
+        active: true,
+        stage: "service",
+        details: { shop: "An Nhiên - Thảo Điền", service: "Massage toàn thân", people: 1 },
+        missing: ["duration", "time", "phone"],
+        requires_confirmation: false,
+      },
+      choices: [
+        { type: "service", courseId: 7, courseName: "Massage toàn thân", duration: 30, price: 300000, label: "30 min · 300,000đ" },
+        { type: "addon", courseId: 8, courseName: "Massage tinh dầu", duration: 15, price: 100000, label: "15 min · 100,000đ", action: "add", disabled: true },
+      ],
+    });
+    const { rerender } = render(<ChatWindow onClose={() => {}} />);
+    expect(screen.getByLabelText("Booking progress")).toHaveTextContent("Next: Choose a duration");
+    expect(screen.getByRole("button", { name: "Add Massage tinh dầu, 15 min · 100,000đ" })).toBeDisabled();
+
+    mockUseChat.mockReturnValue({
+      messages: [],
+      input: "",
+      setInput: mockSetInput,
+      sendMessage: mockSendMessage,
+      sendChoice: jest.fn(),
+      isLoading: false,
+      error: null,
+      pendingConfirmation: false,
+      confirm: jest.fn(),
+      cancel: jest.fn(),
+      bookingProgress: {
+        active: true,
+        stage: "service",
+        details: {
+          shop: "An Nhiên - Thảo Điền",
+          service: "Massage toàn thân",
+          duration: 30,
+          people: 1,
+          price_per_guest: 300000,
+          total_price: 300000,
+        },
+        missing: ["time", "phone"],
+        requires_confirmation: false,
+      },
+      choices: [
+        { type: "service", courseId: 7, courseName: "Massage toàn thân", duration: 30, price: 300000, label: "30 min · 300,000đ", selected: true },
+        { type: "addon", courseId: 8, courseName: "Massage tinh dầu", duration: 15, price: 100000, label: "15 min · 100,000đ", action: "add", disabled: false },
+        { type: "service_confirmation", label: "Confirm services" },
+      ],
+    });
+    rerender(<ChatWindow onClose={() => {}} />);
+    const progress = screen.getByLabelText("Booking progress");
+    expect(progress).toHaveTextContent("Next: Confirm services");
+    expect(progress).not.toHaveTextContent("Next: Choose services");
+    expect(screen.getByRole("button", { name: "Add Massage tinh dầu, 15 min · 100,000đ" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Confirm services" })).toBeEnabled();
+  });
 });

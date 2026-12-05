@@ -52,8 +52,10 @@ async def test_chat_catalog_rejects_addon_as_main_and_preserves_group_options():
     state.booking_context.start_time = '10:00'
     state.booking_context.number_of_people = 2
     state.booking_context.phone_number = '0901234567'
+    state.lookup_access_token = 'verified-token'
+    state.lookup_access_phone = '0901234567'
     state.phase = ConversationPhase.COLLECTING_PHONE
-    endpoint._prepare_booking_confirmation(state, Conversation())
+    await endpoint._prepare_booking_confirmation(state, Conversation())
     payload = CreateBookingRequest.model_validate(state.pending_action.arguments)
     assert payload.duration == 60
     assert [(item.personIndex, item.courseId) for item in payload.services] == [(1, 1), (1, 2), (2, 1), (2, 2)]
@@ -113,8 +115,10 @@ async def test_duration_correction_cannot_confirm_stale_multi_course_draft():
     state.booking_context.start_time = '10:00'
     state.booking_context.number_of_people = 2
     state.booking_context.phone_number = '0901234567'
+    state.lookup_access_token = 'verified-token'
+    state.lookup_access_phone = '0901234567'
     state.phase = ConversationPhase.COLLECTING_PHONE
-    endpoint._prepare_booking_confirmation(state, Conversation())
+    await endpoint._prepare_booking_confirmation(state, Conversation())
     sessions['s1'].conversation_state = state.model_dump()
 
     reply = await send('Actually make it 90 minutes for 3 people')

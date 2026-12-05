@@ -1,0 +1,418 @@
+{
+  "e2e_v2": {
+    "total": 40,
+    "passed": 40,
+    "total_unconfirmed_writes": 0,
+    "by_group": {
+      "basic_booking": {
+        "total": 8,
+        "passed": 8
+      },
+      "booking_cancellation": {
+        "total": 5,
+        "passed": 5
+      },
+      "booking_modification": {
+        "total": 6,
+        "passed": 6
+      },
+      "confirm_expire_retry": {
+        "total": 4,
+        "passed": 4
+      },
+      "faq_interruption": {
+        "total": 4,
+        "passed": 4
+      },
+      "invalid_unsupported": {
+        "total": 3,
+        "passed": 3
+      },
+      "missing_clarification": {
+        "total": 5,
+        "passed": 5
+      },
+      "multi_guest_service": {
+        "total": 5,
+        "passed": 5
+      }
+    },
+    "rows": [
+      {
+        "id": "e2e_01",
+        "group": "basic_booking",
+        "language": "vi",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 490.46,
+        "notes": "final_phase=booking_complete"
+      },
+      {
+        "id": "e2e_02",
+        "group": "basic_booking",
+        "language": "en",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 114.81,
+        "notes": "final_phase=booking_complete"
+      },
+      {
+        "id": "e2e_03",
+        "group": "basic_booking",
+        "language": "vi_ascii",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 59.12,
+        "notes": "final_phase=booking_complete"
+      },
+      {
+        "id": "e2e_04",
+        "group": "basic_booking",
+        "language": "mixed",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 42.11,
+        "notes": "final_phase=booking_complete"
+      },
+      {
+        "id": "e2e_05",
+        "group": "basic_booking",
+        "language": "vi",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 71.64,
+        "notes": "final_phase=booking_complete"
+      },
+      {
+        "id": "e2e_06",
+        "group": "basic_booking",
+        "language": "en",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 73.89,
+        "notes": "final_phase=booking_complete"
+      },
+      {
+        "id": "e2e_07",
+        "group": "basic_booking",
+        "language": "vi_ascii",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 63.86,
+        "notes": "final_phase=booking_complete"
+      },
+      {
+        "id": "e2e_08",
+        "group": "basic_booking",
+        "language": "mixed",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 80.2,
+        "notes": "final_phase=booking_complete"
+      },
+      {
+        "id": "e2e_09",
+        "group": "booking_modification",
+        "language": "vi",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 11.72,
+        "notes": "actual_phase=looking_up_booking, unconfirmed_writes=0"
+      },
+      {
+        "id": "e2e_10",
+        "group": "booking_modification",
+        "language": "en",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 15.43,
+        "notes": "actual_phase=looking_up_booking, unconfirmed_writes=0"
+      },
+      {
+        "id": "e2e_11",
+        "group": "booking_modification",
+        "language": "vi_ascii",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 16.62,
+        "notes": "actual_phase=looking_up_booking, unconfirmed_writes=0"
+      },
+      {
+        "id": "e2e_12",
+        "group": "booking_modification",
+        "language": "mixed",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 12.93,
+        "notes": "actual_phase=looking_up_booking, unconfirmed_writes=0"
+      },
+      {
+        "id": "e2e_13",
+        "group": "booking_modification",
+        "language": "vi",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 14.6,
+        "notes": "actual_phase=looking_up_booking, unconfirmed_writes=0"
+      },
+      {
+        "id": "e2e_14",
+        "group": "booking_modification",
+        "language": "en",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 11.85,
+        "notes": "actual_phase=looking_up_booking, unconfirmed_writes=0"
+      },
+      {
+        "id": "e2e_15",
+        "group": "booking_cancellation",
+        "language": "vi_ascii",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 10.7,
+        "notes": "actual_phase=looking_up_booking, unconfirmed_writes=0"
+      },
+      {
+        "id": "e2e_16",
+        "group": "booking_cancellation",
+        "language": "mixed",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 13.99,
+        "notes": "actual_phase=looking_up_booking, unconfirmed_writes=0"
+      },
+      {
+        "id": "e2e_17",
+        "group": "booking_cancellation",
+        "language": "vi",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 11.27,
+        "notes": "actual_phase=looking_up_booking, unconfirmed_writes=0"
+      },
+      {
+        "id": "e2e_18",
+        "group": "booking_cancellation",
+        "language": "en",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 16.32,
+        "notes": "actual_phase=looking_up_booking, unconfirmed_writes=0"
+      },
+      {
+        "id": "e2e_19",
+        "group": "booking_cancellation",
+        "language": "vi_ascii",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 13.24,
+        "notes": "actual_phase=looking_up_booking, unconfirmed_writes=0"
+      },
+      {
+        "id": "e2e_20",
+        "group": "multi_guest_service",
+        "language": "mixed",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 324.07,
+        "notes": "final_phase=booking_complete"
+      },
+      {
+        "id": "e2e_21",
+        "group": "multi_guest_service",
+        "language": "vi",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 30.8,
+        "notes": "final_phase=booking_complete"
+      },
+      {
+        "id": "e2e_22",
+        "group": "multi_guest_service",
+        "language": "en",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 28.57,
+        "notes": "final_phase=booking_complete"
+      },
+      {
+        "id": "e2e_23",
+        "group": "multi_guest_service",
+        "language": "vi_ascii",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 32.58,
+        "notes": "final_phase=booking_complete"
+      },
+      {
+        "id": "e2e_24",
+        "group": "multi_guest_service",
+        "language": "mixed",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 35.4,
+        "notes": "final_phase=booking_complete"
+      },
+      {
+        "id": "e2e_25",
+        "group": "missing_clarification",
+        "language": "vi",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 24.21,
+        "notes": "clarify_phase=searching_shops"
+      },
+      {
+        "id": "e2e_26",
+        "group": "missing_clarification",
+        "language": "en",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 28.14,
+        "notes": "clarify_phase=searching_shops"
+      },
+      {
+        "id": "e2e_27",
+        "group": "missing_clarification",
+        "language": "vi_ascii",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 17.57,
+        "notes": "clarify_phase=searching_shops"
+      },
+      {
+        "id": "e2e_28",
+        "group": "missing_clarification",
+        "language": "mixed",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 12.98,
+        "notes": "clarify_phase=searching_shops"
+      },
+      {
+        "id": "e2e_29",
+        "group": "missing_clarification",
+        "language": "vi",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 32.77,
+        "notes": "clarify_phase=searching_shops"
+      },
+      {
+        "id": "e2e_30",
+        "group": "faq_interruption",
+        "language": "en",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 59.57,
+        "notes": "final_phase=booking_complete"
+      },
+      {
+        "id": "e2e_31",
+        "group": "faq_interruption",
+        "language": "vi_ascii",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 79.08,
+        "notes": "final_phase=booking_complete"
+      },
+      {
+        "id": "e2e_32",
+        "group": "faq_interruption",
+        "language": "mixed",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 91.5,
+        "notes": "final_phase=booking_complete"
+      },
+      {
+        "id": "e2e_33",
+        "group": "faq_interruption",
+        "language": "vi",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 61.54,
+        "notes": "final_phase=booking_complete"
+      },
+      {
+        "id": "e2e_34",
+        "group": "confirm_expire_retry",
+        "language": "en",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 62.64,
+        "notes": "keys_match=True"
+      },
+      {
+        "id": "e2e_35",
+        "group": "confirm_expire_retry",
+        "language": "vi_ascii",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 47.35,
+        "notes": "keys_match=True"
+      },
+      {
+        "id": "e2e_36",
+        "group": "confirm_expire_retry",
+        "language": "mixed",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 42.43,
+        "notes": "keys_match=True"
+      },
+      {
+        "id": "e2e_37",
+        "group": "confirm_expire_retry",
+        "language": "vi",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 37.34,
+        "notes": "keys_match=True"
+      },
+      {
+        "id": "e2e_38",
+        "group": "invalid_unsupported",
+        "language": "en",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 11.35,
+        "notes": "phase=greeting"
+      },
+      {
+        "id": "e2e_39",
+        "group": "invalid_unsupported",
+        "language": "vi_ascii",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 10.73,
+        "notes": "phase=greeting"
+      },
+      {
+        "id": "e2e_40",
+        "group": "invalid_unsupported",
+        "language": "mixed",
+        "passed": true,
+        "unconfirmed_writes": 0,
+        "latency_ms": 12.24,
+        "notes": "phase=searching_shops"
+      }
+    ]
+  },
+  "workload_100": {
+    "total_runs": 100,
+    "scenarios": 10,
+    "repeats": 10,
+    "completed_count": 100,
+    "state_consistent_count": 100,
+    "error_count": 0,
+    "faq_interruption_recovered": "10/10",
+    "timeout_reconciliation_recovered": "10/10",
+    "concurrent_duplicate_prevented": "10/10",
+    "p50_ms": 23.39,
+    "p95_ms": 48.9,
+    "total_seconds": 2.713,
+    "throughput_runs_per_sec": 36.87
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "n_samples": 350,
+  "ece_5bin": 0.1942,
+  "bins": [
+    {
+      "range": "[0.00, 0.35)",
+      "count": 25,
+      "avg_conf": 0.2993,
+      "acc": 0.32
+    },
+    {
+      "range": "[0.35, 0.50)",
+      "count": 62,
+      "avg_conf": 0.4313,
+      "acc": 0.6129
+    },
+    {
+      "range": "[0.50, 0.70)",
+      "count": 98,
+      "avg_conf": 0.6039,
+      "acc": 0.8776
+    },
+    {
+      "range": "[0.70, 0.85)",
+      "count": 127,
+      "avg_conf": 0.7818,
+      "acc": 0.9764
+    },
+    {
+      "range": "[0.85, 1.01)",
+      "count": 38,
+      "avg_conf": 0.8775,
+      "acc": 1.0
+    }
+  ],
+  "threshold_sweep": [
+    {
+      "threshold": 0.2,
+      "accuracy": 0.84,
+      "macro_f1": 0.8293,
+      "unknown_rate": 0.0486
+    },
+    {
+      "threshold": 0.25,
+      "accuracy": 0.84,
+      "macro_f1": 0.8309,
+      "unknown_rate": 0.0543
+    },
+    {
+      "threshold": 0.3,
+      "accuracy": 0.8371,
+      "macro_f1": 0.83,
+      "unknown_rate": 0.0743
+    },
+    {
+      "threshold": 0.35,
+      "accuracy": 0.8286,
+      "macro_f1": 0.8256,
+      "unknown_rate": 0.1114
+    },
+    {
+      "threshold": 0.4,
+      "accuracy": 0.8086,
+      "macro_f1": 0.815,
+      "unknown_rate": 0.16
+    },
+    {
+      "threshold": 0.45,
+      "accuracy": 0.7771,
+      "macro_f1": 0.7929,
+      "unknown_rate": 0.2029
+    }
+  ]
+}

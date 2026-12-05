@@ -219,6 +219,11 @@ async def test_explicit_previous_booking_request_uses_verified_flask_lookup(utte
     endpoint, sessions, _, create_tool = setup_journey([("17:00", 2)])
     endpoint._rate_limiter.check = MagicMock()
     await complete_journey(endpoint)
+    st = saved(sessions)
+    st.lookup_access_token = None
+    st.lookup_access_phone = None
+    st.lookup_access_verified_at = None
+    sessions["s1"].conversation_state = st.model_dump()
     lookup = MagicMock()
     lookup.execute = AsyncMock(return_value=LookupBookingResponse(
         success=True, message="Found", data=[{
@@ -310,6 +315,7 @@ async def test_corrections_replace_pending_booking_and_recheck_slots() -> None:
     endpoint, sessions, slots_tool, create_tool = setup_journey([
         ("17:00", 3), ("18:00", 3),
     ])
+    endpoint._rate_limiter.check = MagicMock()
     await send(endpoint, "Book a massage for 2 people tomorrow at 5pm for 15m")
     await send(endpoint, "Shinjuku Store")
     await send(endpoint, "Full Body Massage")

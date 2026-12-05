@@ -57,6 +57,7 @@ class BookingContext(BaseModel):
     therapist_preference_value: int | str | None = None
     phone_number: str | None = None
     booking_code: str | None = None
+    requested_course_query: str | None = None
     service_selection_confirmed: bool | None = None
 
 
@@ -197,6 +198,7 @@ class ConversationState(BaseModel):
             ctx.catalog_courses = []
             ctx.selected_course_options = []
             ctx.addon_ids = []
+            ctx.requested_course_query = None
             ctx.primary_price = ctx.duration = None
             ctx.therapist_id = ctx.therapist_preference_type = ctx.therapist_preference_value = None
             self.invalidate_availability()

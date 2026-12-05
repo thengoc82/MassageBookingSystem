@@ -4,6 +4,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 from app.utils.booking_clock import booking_now
+from tests.conftest import admin_headers
 
 
 def test_flask_route_correlates_without_persisting_credentials(client, tmp_path, monkeypatch):
@@ -36,7 +37,7 @@ def test_confirmed_booking_has_correlated_flask_write_event(
         'startTime': '10:00', 'duration': 60, 'numberOfPeople': 1,
         'services': [{'personIndex': 1, 'courseId': sample_courses[0].id}],
         'idempotencyKey': operation_id,
-    }, headers={'X-Request-ID': request_id, 'X-Operation-ID': operation_id})
+    }, headers={**admin_headers(), 'X-Request-ID': request_id, 'X-Operation-ID': operation_id})
     assert response.status_code == 201
     with sqlite3.connect(path) as db:
         rows = db.execute('SELECT request_id, operation_id, name, outcome FROM events').fetchall()
@@ -52,10 +53,14 @@ def test_gateway_to_flask_booking_trace(client, sample_shop, sample_courses,
     from chatbot.observability.events import record, trace
     from chatbot.observability.tracing import set_operation_id, set_trace_id
 
+    auth_header = admin_headers()['Authorization']
+
     class FlaskTransport(httpx.AsyncBaseTransport):
         async def handle_async_request(self, request):
+            req_headers = dict(request.headers)
+            req_headers.setdefault('Authorization', auth_header)
             flask_response = client.open(request.url.path, method=request.method,
-                                         data=request.content, headers=dict(request.headers))
+                                         data=request.content, headers=req_headers)
             return httpx.Response(flask_response.status_code,
                                   json=flask_response.get_json(), request=request)
 

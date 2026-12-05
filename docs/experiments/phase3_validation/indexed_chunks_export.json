@@ -1,0 +1,662 @@
+[
+  {
+    "chunk_id": "1835bffbfefbd53f0cc9cbe6-00000",
+    "document_id": "general-faq",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq.md",
+    "title": "Frequently Asked Questions",
+    "heading": "How can I book a massage?",
+    "language": "en",
+    "category": "faq",
+    "content": "How can I book a massage?\n\nYou can make a booking through this website or chatbot. Choose a shop, date, time, and bookable main course; add-ons are optional. A booking is confirmed only after the booking API accepts it and returns a booking code. Available times can change before confirmation."
+  },
+  {
+    "chunk_id": "1835bffbfefbd53f0cc9cbe6-00001",
+    "document_id": "general-faq",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq.md",
+    "title": "Frequently Asked Questions",
+    "heading": "Can I choose a therapist?",
+    "language": "en",
+    "category": "faq",
+    "content": "Can I choose a therapist?\n\nFor one guest, you can choose no preference, an available therapist gender, or a specific therapist offered for the selected time. For a group, the booking system assigns a different available therapist to each guest."
+  },
+  {
+    "chunk_id": "1835bffbfefbd53f0cc9cbe6-00002",
+    "document_id": "general-faq",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq.md",
+    "title": "Frequently Asked Questions",
+    "heading": "Can I book for a group or couple?",
+    "language": "en",
+    "category": "faq",
+    "content": "Can I book for a group or couple?\n\nYes. Select two or more guests and a time with enough available therapists. Each guest receives the same selected main courses and add-ons."
+  },
+  {
+    "chunk_id": "1835bffbfefbd53f0cc9cbe6-00003",
+    "document_id": "general-faq",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq.md",
+    "title": "Frequently Asked Questions",
+    "heading": "Do you have private couples rooms?",
+    "language": "en",
+    "category": "faq",
+    "content": "Do you have private couples rooms?\n\nRoom type and couples facilities are not documented. A booking for two guests does not establish that a private room is available. Ask the shop directly about its facilities."
+  },
+  {
+    "chunk_id": "1835bffbfefbd53f0cc9cbe6-00004",
+    "document_id": "general-faq",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq.md",
+    "title": "Frequently Asked Questions",
+    "heading": "How can I cancel or change my booking?",
+    "language": "en",
+    "category": "faq",
+    "content": "How can I cancel or change my booking?\n\nA customer can access their own booking after phone-code verification. A booking can be changed or cancelled only while its status is Booked. The booking API makes the final decision when you submit a change or cancellation. A cancellation fee or notice-period policy is not documented; ask the shop for that policy. Note that cancelling less than 2 hours before the appointment start time is recorded as a late cancellation, and 3 late cancellations within 90 days trigger an account restriction."
+  },
+  {
+    "chunk_id": "1835bffbfefbd53f0cc9cbe6-00005",
+    "document_id": "general-faq",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq.md",
+    "title": "Frequently Asked Questions",
+    "heading": "What is the cancellation or refund policy?",
+    "language": "en",
+    "category": "faq",
+    "content": "What is the cancellation or refund policy?\n\nThe system allows cancellation of a verified booking while its status is Booked. A cancellation deadline, fee, and refund policy have not been published in this knowledge base. Ask the branch directly before relying on a particular fee or refund outcome. For bookings already paid, cancelling refunds the paid booking in full; for daily membership packages, cancelling refunds the remaining unused days based on the per-day price."
+  },
+  {
+    "chunk_id": "1835bffbfefbd53f0cc9cbe6-00006",
+    "document_id": "general-faq",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq.md",
+    "title": "Frequently Asked Questions",
+    "heading": "What payment methods do you accept?",
+    "language": "en",
+    "category": "faq",
+    "content": "What payment methods do you accept?\n\nAccepted payment methods, including cash, cards, transfers, and online payment, have not been published in this knowledge base. The booking system does not process online payments. Ask the branch which payment methods it currently accepts. (The system records cash at counter, VietQR, and manual bank transfer confirmed by an admin.)"
+  },
+  {
+    "chunk_id": "1835bffbfefbd53f0cc9cbe6-00007",
+    "document_id": "general-faq",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq.md",
+    "title": "Frequently Asked Questions",
+    "heading": "What is phone OTP verification and why is it required?",
+    "language": "en",
+    "category": "faq",
+    "content": "What is phone OTP verification and why is it required?\n\nPhone verification protects your booking privacy. You request a 6-digit one-time code for your phone number, which expires after 5 minutes (up to 5 attempts). Once verified, you receive a 30-minute access token to view, modify, or cancel bookings under that phone number."
+  },
+  {
+    "chunk_id": "1835bffbfefbd53f0cc9cbe6-00008",
+    "document_id": "general-faq",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq.md",
+    "title": "Frequently Asked Questions",
+    "heading": "What if I arrive late?",
+    "language": "en",
+    "category": "faq",
+    "content": "What if I arrive late?\n\nA late-arrival grace period, shortened-treatment rule, and late fee have not been published. Contact the branch about your arrival time; the chatbot cannot promise that the appointment can be extended or moved."
+  },
+  {
+    "chunk_id": "1835bffbfefbd53f0cc9cbe6-00009",
+    "document_id": "general-faq",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq.md",
+    "title": "Frequently Asked Questions",
+    "heading": "Can I walk in without a reservation?",
+    "language": "en",
+    "category": "faq",
+    "content": "Can I walk in without a reservation?\n\nA walk-in policy has not been published. Available online slots are provisional and do not establish walk-in capacity. Contact the branch before arriving without a reservation."
+  },
+  {
+    "chunk_id": "1835bffbfefbd53f0cc9cbe6-00010",
+    "document_id": "general-faq",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq.md",
+    "title": "Frequently Asked Questions",
+    "heading": "How should I prepare before a massage?",
+    "language": "en",
+    "category": "faq",
+    "content": "How should I prepare before a massage?\n\nNo business-specific preparation instructions have been published. Ask the branch for instructions for your chosen service. For personal medical suitability or treatment advice, consult a qualified clinician."
+  },
+  {
+    "chunk_id": "1835bffbfefbd53f0cc9cbe6-00011",
+    "document_id": "general-faq",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq.md",
+    "title": "Frequently Asked Questions",
+    "heading": "How do loyalty points and membership ranks work?",
+    "language": "en",
+    "category": "faq",
+    "content": "How do loyalty points and membership ranks work?\n\nCustomers earn Reward Points after payment and service completion. Membership ranks (Bronze, Silver, Gold, Platinum) are based on rolling 12-month spend. Silver starts at 10,000,000 VND (5% discount), Gold at 30,000,000 VND (10% discount), and Platinum at 60,000,000 VND (15% discount). Points can be redeemed for up to 30% of the bill after member discount, and expire after 365 days."
+  },
+  {
+    "chunk_id": "1835bffbfefbd53f0cc9cbe6-00012",
+    "document_id": "general-faq",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq.md",
+    "title": "Frequently Asked Questions",
+    "heading": "Do you offer recurring massage packages?",
+    "language": "en",
+    "category": "faq",
+    "content": "Do you offer recurring massage packages?\n\nYes, the spa supports daily and weekly recurring massage packages. Daily packages provide fixed-time 60-minute full-body massage sessions over 30, 90, 180, or 365 days with bonus tickets. Weekly packages reserve a fixed weekday and time slot over a chosen number of weeks or months, with optional makeup sessions. Check the Packages page or ask the chatbot for package details."
+  },
+  {
+    "chunk_id": "1835bffbfefbd53f0cc9cbe6-00013",
+    "document_id": "general-faq",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq.md",
+    "title": "Frequently Asked Questions",
+    "heading": "What are main courses and add-ons?",
+    "language": "en",
+    "category": "faq",
+    "content": "What are main courses and add-ons?\n\nA main course is a primary service. An add-on is an optional supplementary service. Each guest selects one or more bookable main courses and may select add-ons. The selected course durations must add up to the booking duration. The current service names, duration options, and prices come from the shop's live catalog."
+  },
+  {
+    "chunk_id": "1835bffbfefbd53f0cc9cbe6-00014",
+    "document_id": "general-faq",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq.md",
+    "title": "Frequently Asked Questions",
+    "heading": "What massage advice or treatment details can you provide?",
+    "language": "en",
+    "category": "faq",
+    "content": "What massage advice or treatment details can you provide?\n\nThe current catalog does not contain service descriptions or medical guidance. I cannot verify treatment effects, suitability for a health condition, or contraindications from this knowledge base. Ask the shop about its services; for personal medical advice, consult a qualified clinician."
+  },
+  {
+    "chunk_id": "76f733315d09664f02f707e8-00000",
+    "document_id": "general-faq-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq_vi.md",
+    "title": "Câu hỏi thường gặp",
+    "heading": "Làm thế nào để đặt lịch massage?",
+    "language": "vi",
+    "category": "faq",
+    "content": "Làm thế nào để đặt lịch massage?\n\nBạn có thể đặt lịch qua website hoặc chatbot này. Hãy chọn chi nhánh, ngày, giờ và dịch vụ chính (main course); dịch vụ bổ sung (add-on) là tùy chọn. Lịch hẹn chỉ được xác nhận khi hệ thống đặt lịch (booking API) chấp nhận và trả về mã đặt lịch. Khung giờ trống có thể thay đổi trước khi xác nhận."
+  },
+  {
+    "chunk_id": "76f733315d09664f02f707e8-00001",
+    "document_id": "general-faq-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq_vi.md",
+    "title": "Câu hỏi thường gặp",
+    "heading": "Tôi có thể chọn nhân viên (kỹ thuật viên) không?",
+    "language": "vi",
+    "category": "faq",
+    "content": "Tôi có thể chọn nhân viên (kỹ thuật viên) không?\n\nVới lịch đặt cho 1 khách, bạn có thể chọn không ưu tiên, chọn giới tính nhân viên còn trống, hoặc chọn một nhân viên cụ thể còn lịch vào khung giờ đã chọn. Với lịch đặt theo nhóm, hệ thống sẽ phân công mỗi khách một nhân viên khác nhau còn trống."
+  },
+  {
+    "chunk_id": "76f733315d09664f02f707e8-00002",
+    "document_id": "general-faq-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq_vi.md",
+    "title": "Câu hỏi thường gặp",
+    "heading": "Tôi có thể đặt lịch cho nhóm hoặc cặp đôi không?",
+    "language": "vi",
+    "category": "faq",
+    "content": "Tôi có thể đặt lịch cho nhóm hoặc cặp đôi không?\n\nCó. Hãy chọn từ 2 khách trở lên và khung giờ có đủ nhân viên còn trống. Mỗi khách trong nhóm sẽ sử dụng cùng các dịch vụ chính và dịch vụ bổ sung đã chọn."
+  },
+  {
+    "chunk_id": "76f733315d09664f02f707e8-00003",
+    "document_id": "general-faq-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq_vi.md",
+    "title": "Câu hỏi thường gặp",
+    "heading": "Spa có phòng riêng cho cặp đôi không?",
+    "language": "vi",
+    "category": "faq",
+    "content": "Spa có phòng riêng cho cặp đôi không?\n\nLoại phòng và tiện ích phòng riêng cho cặp đôi chưa được ghi nhận trong tài liệu hướng dẫn này. Việc đặt lịch cho 2 khách không đảm bảo có phòng riêng. Vui lòng liên hệ trực tiếp chi nhánh để hỏi về tiện ích phòng."
+  },
+  {
+    "chunk_id": "76f733315d09664f02f707e8-00004",
+    "document_id": "general-faq-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq_vi.md",
+    "title": "Câu hỏi thường gặp",
+    "heading": "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?",
+    "language": "vi",
+    "category": "faq",
+    "content": "Tôi muốn hủy lịch hoặc đổi giờ đặt lịch thì làm thế nào?\n\nKhách hàng có thể xem, thay đổi hoặc hủy lịch của mình sau khi xác thực mã OTP qua số điện thoại. Lịch hẹn chỉ có thể thay đổi hoặc hủy khi đang ở trạng thái Đã đặt (Booked). Hệ thống đặt lịch sẽ quyết định cuối cùng khi bạn gửi yêu cầu. Lưu ý: hủy lịch trước giờ hẹn dưới 2 tiếng sẽ bị tính là hủy muộn, và 3 lần hủy muộn trong 90 ngày sẽ dẫn đến hạn chế đặt lịch."
+  },
+  {
+    "chunk_id": "76f733315d09664f02f707e8-00005",
+    "document_id": "general-faq-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq_vi.md",
+    "title": "Câu hỏi thường gặp",
+    "heading": "Chính sách hủy lịch và hoàn tiền như thế nào?",
+    "language": "vi",
+    "category": "faq",
+    "content": "Chính sách hủy lịch và hoàn tiền như thế nào?\n\nHệ thống cho phép hủy lịch đã xác thực khi trạng thái vẫn là Đã đặt (Booked). Mức phí hủy cụ thể hoặc thời hạn báo trước ngoài quy tắc hủy muộn 2 tiếng chưa được công bố chi tiết tại đây; vui lòng hỏi trực tiếp chi nhánh. Đối với lịch lẻ đã thanh toán, khi hủy sẽ được hoàn tiền toàn bộ. Đối với gói massage theo ngày đã thanh toán, số tiền hoàn bằng giá gói trừ đi (số ngày đã sử dụng nhân đơn giá mỗi ngày)."
+  },
+  {
+    "chunk_id": "76f733315d09664f02f707e8-00006",
+    "document_id": "general-faq-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq_vi.md",
+    "title": "Câu hỏi thường gặp",
+    "heading": "Spa chấp nhận những phương thức thanh toán nào?",
+    "language": "vi",
+    "category": "faq",
+    "content": "Spa chấp nhận những phương thức thanh toán nào?\n\nThông tin đầy đủ về các phương thức thanh toán tại từng chi nhánh chưa được công bố cố định trong tài liệu này; vui lòng hỏi trực tiếp chi nhánh. Hệ thống đặt lịch hiện hỗ trợ ghi nhận thanh toán tiền mặt tại quầy, VietQR và chuyển khoản ngân hàng (do quản trị viên xác nhận thủ công)."
+  },
+  {
+    "chunk_id": "76f733315d09664f02f707e8-00007",
+    "document_id": "general-faq-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq_vi.md",
+    "title": "Câu hỏi thường gặp",
+    "heading": "Xác thực số điện thoại bằng mã OTP là gì?",
+    "language": "vi",
+    "category": "faq",
+    "content": "Xác thực số điện thoại bằng mã OTP là gì?\n\nXác thực OTP giúp bảo vệ thông tin lịch hẹn của bạn. Bạn yêu cầu mã gồm 6 chữ số gửi cho số điện thoại của mình; mã có hiệu lực trong 5 phút và tối đa 5 lần nhập. Sau khi xác thực thành công, bạn nhận được phiên truy cập 30 phút để xem, sửa hoặc hủy các lịch hẹn thuộc số điện thoại đó."
+  },
+  {
+    "chunk_id": "76f733315d09664f02f707e8-00008",
+    "document_id": "general-faq-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq_vi.md",
+    "title": "Câu hỏi thường gặp",
+    "heading": "Nếu tôi đến muộn thì sao?",
+    "language": "vi",
+    "category": "faq",
+    "content": "Nếu tôi đến muộn thì sao?\n\nThời gian chờ tối đa khi đến muộn, quy định rút ngắn thời lượng hoặc phụ phí đến muộn chưa được công bố trong tài liệu này. Vui lòng liên hệ trực tiếp chi nhánh về thời gian bạn đến; chatbot không thể cam kết kéo dài hoặc dời giờ hẹn."
+  },
+  {
+    "chunk_id": "76f733315d09664f02f707e8-00009",
+    "document_id": "general-faq-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq_vi.md",
+    "title": "Câu hỏi thường gặp",
+    "heading": "Tôi có thể đến trực tiếp không cần đặt trước (walk-in) không?",
+    "language": "vi",
+    "category": "faq",
+    "content": "Tôi có thể đến trực tiếp không cần đặt trước (walk-in) không?\n\nChính sách tiếp nhận khách đến trực tiếp chưa được công bố trong tài liệu này. Các khung giờ hiển thị trực tuyến chỉ mang tính tham khảo và không đảm bảo còn chỗ cho khách đến trực tiếp. Vui lòng liên hệ chi nhánh trước khi đến."
+  },
+  {
+    "chunk_id": "76f733315d09664f02f707e8-00010",
+    "document_id": "general-faq-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq_vi.md",
+    "title": "Câu hỏi thường gặp",
+    "heading": "Tôi cần chuẩn bị gì trước khi massage?",
+    "language": "vi",
+    "category": "faq",
+    "content": "Tôi cần chuẩn bị gì trước khi massage?\n\nChưa có hướng dẫn chuẩn bị riêng từ spa được công bố tại đây. Vui lòng hỏi trực tiếp chi nhánh về dịch vụ bạn chọn. Nếu bạn cần tư vấn về tình trạng sức khỏe hoặc bệnh lý cá nhân, hãy tham khảo ý kiến bác sĩ hoặc chuyên gia y tế."
+  },
+  {
+    "chunk_id": "76f733315d09664f02f707e8-00011",
+    "document_id": "general-faq-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq_vi.md",
+    "title": "Câu hỏi thường gặp",
+    "heading": "Điểm thưởng (loyalty) và hạng thành viên hoạt động như thế nào?",
+    "language": "vi",
+    "category": "faq",
+    "content": "Điểm thưởng (loyalty) và hạng thành viên hoạt động như thế nào?\n\nKhách hàng tích lũy điểm thưởng sau khi thanh toán và hoàn tất dịch vụ. Hạng thành viên (Bronze, Silver, Gold, Platinum) được xét theo tổng chi tiêu trong 12 tháng gần nhất: Silver từ 10.000.000 VNĐ (giảm 5%), Gold từ 30.000.000 VNĐ (giảm 10%), Platinum từ 60.000.000 VNĐ (giảm 15%). Điểm có thể quy đổi giảm tối đa 30% hóa đơn sau giảm giá hạng thành viên và có hạn sử dụng 365 ngày."
+  },
+  {
+    "chunk_id": "76f733315d09664f02f707e8-00012",
+    "document_id": "general-faq-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/faq_vi.md",
+    "title": "Câu hỏi thường gặp",
+    "heading": "Spa có gói massage định kỳ (gói ngày / gói tuần) không?",
+    "language": "vi",
+    "category": "faq",
+    "content": "Spa có gói massage định kỳ (gói ngày / gói tuần) không?\n\nCó, spa hỗ trợ cả gói massage định kỳ hàng ngày và hàng tuần. Gói hàng ngày áp dụng cho liệu trình massage toàn thân 60 phút vào khung giờ cố định với các gói 30, 90, 180 hoặc 365 ngày kèm vé tặng. Gói hàng tuần đặt cố định một thứ trong tuần và khung giờ cố định theo số tuần hoặc số tháng, có thể hỗ trợ buổi bù nếu gói cho phép."
+  },
+  {
+    "chunk_id": "838e826159deddc5e1a83d25-00000",
+    "document_id": "packages-guide-en",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/packages.md",
+    "title": "Recurring Massage Packages Guide",
+    "heading": "How do daily recurring massage packages work?",
+    "language": "en",
+    "category": "packages",
+    "content": "How do daily recurring massage packages work?\n\nDaily packages let you prepay for a 60-minute full-body massage at a fixed daily time at a chosen branch. Standard plans cover 30, 90, 180, or 365 non-skipped days with 20%, 25%, 30%, or 35% discounts and 1, 5, 15, or 40 bonus tickets respectively. Appointments are automatically scheduled for the next 14 days as the package runs."
+  },
+  {
+    "chunk_id": "838e826159deddc5e1a83d25-00001",
+    "document_id": "packages-guide-en",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/packages.md",
+    "title": "Recurring Massage Packages Guide",
+    "heading": "How do weekly recurring massage packages work?",
+    "language": "en",
+    "category": "packages",
+    "content": "How do weekly recurring massage packages work?\n\nWeekly packages reserve a recurring massage appointment on a fixed weekday (Monday through Sunday) and fixed time slot over a chosen duration in weeks or months. All occurrences are checked for branch, bed, and therapist availability when reserved."
+  },
+  {
+    "chunk_id": "838e826159deddc5e1a83d25-00002",
+    "document_id": "packages-guide-en",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/packages.md",
+    "title": "Recurring Massage Packages Guide",
+    "heading": "How do I purchase a package and when does it become active?",
+    "language": "en",
+    "category": "packages",
+    "content": "How do I purchase a package and when does it become active?\n\nYou select a package plan, branch, start date, and fixed time slot. A package starts in pending status and becomes active once payment is confirmed by an admin (cash, VietQR, or bank transfer). While pending, you can still adjust your schedule; once active, covered appointments are confirmed."
+  },
+  {
+    "chunk_id": "838e826159deddc5e1a83d25-00003",
+    "document_id": "packages-guide-en",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/packages.md",
+    "title": "Recurring Massage Packages Guide",
+    "heading": "Can I reschedule or cancel a single session in a package?",
+    "language": "en",
+    "category": "packages",
+    "content": "Can I reschedule or cancel a single session in a package?\n\nFor daily packages, cancelling a covered day at least 2 hours before the start time returns that day to the end of your package term. Cancelling less than 2 hours ahead or missing the session (no-show) consumes the day. For weekly packages, if makeup sessions are enabled on your plan and you have remaining makeup credits, you can book a separate makeup session before the package end date without changing your fixed weekly schedule."
+  },
+  {
+    "chunk_id": "838e826159deddc5e1a83d25-00004",
+    "document_id": "packages-guide-en",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/packages.md",
+    "title": "Recurring Massage Packages Guide",
+    "heading": "Can I pause (hold) or transfer my package?",
+    "language": "en",
+    "category": "packages",
+    "content": "Can I pause (hold) or transfer my package?\n\nDaily packages can be put on hold for up to 60 days in total, starting after today; booked days in the hold range are released and the end date extends by the same number of days (a session starting within 2 hours blocks the hold). A daily package can also be transferred once to another phone number, moving future booked days with it."
+  },
+  {
+    "chunk_id": "838e826159deddc5e1a83d25-00005",
+    "document_id": "packages-guide-en",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/packages.md",
+    "title": "Recurring Massage Packages Guide",
+    "heading": "How do package payments, loyalty points, and refunds work?",
+    "language": "en",
+    "category": "packages",
+    "content": "How do package payments, loyalty points, and refunds work?\n\nPackages are always prepaid. Package purchases and package-covered visits do not earn Reward Points and cannot use member tier discounts because the package price already includes a discount. If you cancel a paid daily package, the refund equals the package price minus (used days multiplied by the per-day price), or 100% if no days were used. Bonus tickets are complimentary and are lost upon cancellation. Approved refunds are returned to the original payment method within 7 to 15 working days."
+  },
+  {
+    "chunk_id": "593887905852658eb15da947-00000",
+    "document_id": "packages-guide-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/packages_vi.md",
+    "title": "Hướng dẫn Gói Massage Định kỳ",
+    "heading": "Gói massage hàng ngày hoạt động như thế nào?",
+    "language": "vi",
+    "category": "packages",
+    "content": "Gói massage hàng ngày hoạt động như thế nào?\n\nGói hàng ngày cho phép bạn thanh toán trước cho liệu trình massage toàn thân 60 phút vào một khung giờ cố định mỗi ngày tại chi nhánh đã chọn. Các gói tiêu chuẩn gồm 30, 90, 180 hoặc 365 ngày sử dụng thực tế, tương ứng mức giảm giá 20%, 25%, 30%, 35% và tặng kèm 1, 5, 15 hoặc 40 vé thưởng. Hệ thống tự động lên lịch trước cho 14 ngày tiếp theo."
+  },
+  {
+    "chunk_id": "593887905852658eb15da947-00001",
+    "document_id": "packages-guide-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/packages_vi.md",
+    "title": "Hướng dẫn Gói Massage Định kỳ",
+    "heading": "Gói massage hàng tuần hoạt động như thế nào?",
+    "language": "vi",
+    "category": "packages",
+    "content": "Gói massage hàng tuần hoạt động như thế nào?\n\nGói hàng tuần đặt lịch định kỳ vào một thứ cố định trong tuần (từ Thứ Hai đến Chủ Nhật) và một khung giờ cố định trong suốt số tuần hoặc số tháng bạn chọn. Tất cả các buổi trong gói được kiểm tra khả năng đáp ứng về giường và nhân viên tại thời điểm giữ chỗ."
+  },
+  {
+    "chunk_id": "593887905852658eb15da947-00002",
+    "document_id": "packages-guide-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/packages_vi.md",
+    "title": "Hướng dẫn Gói Massage Định kỳ",
+    "heading": "Quy trình mua gói và kích hoạt gói như thế nào?",
+    "language": "vi",
+    "category": "packages",
+    "content": "Quy trình mua gói và kích hoạt gói như thế nào?\n\nBạn chọn gói dịch vụ, chi nhánh, ngày bắt đầu và khung giờ cố định. Gói mới tạo ở trạng thái chờ (pending) và chuyển sang hoạt động (active) sau khi quản trị viên xác nhận đã nhận thanh toán (tiền mặt, VietQR hoặc chuyển khoản). Khi đang chờ thanh toán, bạn vẫn có thể điều chỉnh lịch; khi đã kích hoạt, các buổi hẹn sẽ được xác nhận."
+  },
+  {
+    "chunk_id": "593887905852658eb15da947-00003",
+    "document_id": "packages-guide-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/packages_vi.md",
+    "title": "Hướng dẫn Gói Massage Định kỳ",
+    "heading": "Tôi có thể đổi giờ hoặc hủy một buổi trong gói không?",
+    "language": "vi",
+    "category": "packages",
+    "content": "Tôi có thể đổi giờ hoặc hủy một buổi trong gói không?\n\nVới gói hàng ngày, nếu bạn hủy một buổi trước giờ hẹn từ 2 tiếng trở lên, ngày đó sẽ được hoàn lại vào cuối thời hạn gói. Nếu hủy muộn dưới 2 tiếng hoặc vắng mặt (no-show), ngày đó vẫn bị tính đã sử dụng. Với gói hàng tuần, nếu gói có bật tính năng buổi bù và bạn còn lượt bù, bạn có thể đặt một buổi bù riêng trước ngày hết hạn gói mà không làm thay đổi lịch cố định hàng tuần."
+  },
+  {
+    "chunk_id": "593887905852658eb15da947-00004",
+    "document_id": "packages-guide-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/packages_vi.md",
+    "title": "Hướng dẫn Gói Massage Định kỳ",
+    "heading": "Tôi có thể tạm dừng (bảo lưu) hoặc chuyển nhượng gói không?",
+    "language": "vi",
+    "category": "packages",
+    "content": "Tôi có thể tạm dừng (bảo lưu) hoặc chuyển nhượng gói không?\n\nGói hàng ngày có thể tạm dừng (hold) tối đa tổng cộng 60 ngày, bắt đầu sau ngày hôm nay; các buổi đã đặt trong khoảng thời gian tạm dừng sẽ được giải phóng và ngày hết hạn được cộng thêm tương ứng (không thể tạm dừng nếu có buổi sắp diễn ra trong vòng 2 tiếng). Gói hàng ngày cũng có thể chuyển nhượng 1 lần sang số điện thoại khác cùng các buổi hẹn tương lai."
+  },
+  {
+    "chunk_id": "593887905852658eb15da947-00005",
+    "document_id": "packages-guide-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/packages_vi.md",
+    "title": "Hướng dẫn Gói Massage Định kỳ",
+    "heading": "Quy định thanh toán, điểm thưởng và hoàn tiền gói như thế nào?",
+    "language": "vi",
+    "category": "packages",
+    "content": "Quy định thanh toán, điểm thưởng và hoàn tiền gói như thế nào?\n\nTất cả các gói đều yêu cầu thanh toán trước. Giao dịch mua gói và các buổi sử dụng từ gói không được tích điểm thưởng và không áp dụng thêm giảm giá hạng thành viên vì giá gói đã bao gồm ưu đãi. Nếu hủy gói hàng ngày đã thanh toán, số tiền hoàn lại bằng giá gói trừ đi (số ngày đã dùng nhân đơn giá mỗi ngày), hoặc hoàn 100% nếu chưa sử dụng ngày nào. Vé tặng kèm sẽ mất khi hủy gói. Tiền hoàn được chuyển về phương thức thanh toán ban đầu trong vòng 7 đến 15 ngày làm việc."
+  },
+  {
+    "chunk_id": "bacb90503385b3071b632002-00000",
+    "document_id": "policies-guide-en",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/policies.md",
+    "title": "Spa Policies and Loyalty Rules",
+    "heading": "What are the booking requirements and overlap rules?",
+    "language": "en",
+    "category": "policies",
+    "content": "What are the booking requirements and overlap rules?\n\nA single-guest booking cannot overlap another active single-guest booking under the same phone number at any branch. If you need two appointments at the same time, book them together as a group booking so each guest is assigned a separate therapist and bed."
+  },
+  {
+    "chunk_id": "bacb90503385b3071b632002-00001",
+    "document_id": "policies-guide-en",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/policies.md",
+    "title": "Spa Policies and Loyalty Rules",
+    "heading": "How does phone OTP verification work?",
+    "language": "en",
+    "category": "policies",
+    "content": "How does phone OTP verification work?\n\nTo view, modify, or cancel your bookings, you must verify your phone number with a 6-digit one-time code (OTP). The code is valid for 5 minutes, single-use, and allows up to 5 attempts. Requests are rate-limited to 3 per phone number every 15 minutes and 20 per IP per hour. Verification issues a 30-minute customer access token scoped to that phone number."
+  },
+  {
+    "chunk_id": "bacb90503385b3071b632002-00002",
+    "document_id": "policies-guide-en",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/policies.md",
+    "title": "Spa Policies and Loyalty Rules",
+    "heading": "What is the cancellation deadline and late-cancellation policy?",
+    "language": "en",
+    "category": "policies",
+    "content": "What is the cancellation deadline and late-cancellation policy?\n\nYou can cancel a verified booking while its status is Booked. Cancelling less than 2 hours before the appointment start time is recorded as a late cancellation. Three late cancellations under the same phone number within 90 days trigger an automatic account restriction, which can only be lifted by an administrator."
+  },
+  {
+    "chunk_id": "bacb90503385b3071b632002-00003",
+    "document_id": "policies-guide-en",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/policies.md",
+    "title": "Spa Policies and Loyalty Rules",
+    "heading": "What happens if I miss an appointment (no-show)?",
+    "language": "en",
+    "category": "policies",
+    "content": "What happens if I miss an appointment (no-show)?\n\nFor single bookings, repeated no-shows or late cancellations can lead to booking restrictions. For daily recurring packages, a no-show or a cancellation within 2 hours of the session consumes that package day."
+  },
+  {
+    "chunk_id": "bacb90503385b3071b632002-00004",
+    "document_id": "policies-guide-en",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/policies.md",
+    "title": "Spa Policies and Loyalty Rules",
+    "heading": "What are the payment and refund policies?",
+    "language": "en",
+    "category": "policies",
+    "content": "What are the payment and refund policies?\n\nBookings can be paid by cash at the counter, VietQR, or bank transfer (online transfers are confirmed by an administrator). Cancelling a paid single booking refunds the paid amount in full. Changing the price of a booking cancels any pending payment and is not allowed on an already-paid booking."
+  },
+  {
+    "chunk_id": "bacb90503385b3071b632002-00005",
+    "document_id": "policies-guide-en",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/policies.md",
+    "title": "Spa Policies and Loyalty Rules",
+    "heading": "How do loyalty tiers and Reward Points work?",
+    "language": "en",
+    "category": "policies",
+    "content": "How do loyalty tiers and Reward Points work?\n\nMembership tiers are determined by rolling 12-month spend: Bronze (0 VND, 0% discount, 1.0x earn), Silver (10,000,000 VND, 5% discount, 1.2x earn), Gold (30,000,000 VND, 10% discount, 1.5x earn), and Platinum (60,000,000 VND, 15% discount, 2.0x earn). Reward Points are credited after both payment and service completion. Every 100 Reward Points equals 10,000 VND, redeemable for up to 30% of the bill after the member tier discount. Points expire after 365 days. Discounts do not stack with package prices."
+  },
+  {
+    "chunk_id": "6e0b948f22de5b93047ebcf0-00000",
+    "document_id": "policies-guide-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/policies_vi.md",
+    "title": "Chính sách Đặt lịch và Thành viên",
+    "heading": "Quy định đặt lịch và chống trùng lịch như thế nào?",
+    "language": "vi",
+    "category": "policies",
+    "content": "Quy định đặt lịch và chống trùng lịch như thế nào?\n\nMột lịch đặt cho 1 khách không thể trùng giờ với một lịch đặt 1 khách khác đang hoạt động của cùng số điện thoại tại bất kỳ chi nhánh nào. Nếu bạn cần đặt 2 suất cùng lúc, hãy đặt dưới dạng lịch nhóm để mỗi khách được bố trí giường và nhân viên riêng."
+  },
+  {
+    "chunk_id": "6e0b948f22de5b93047ebcf0-00001",
+    "document_id": "policies-guide-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/policies_vi.md",
+    "title": "Chính sách Đặt lịch và Thành viên",
+    "heading": "Quy định xác thực OTP qua số điện thoại như thế nào?",
+    "language": "vi",
+    "category": "policies",
+    "content": "Quy định xác thực OTP qua số điện thoại như thế nào?\n\nĐể xem, chỉnh sửa hoặc hủy lịch đã đặt, bạn cần xác thực số điện thoại bằng mã OTP gồm 6 chữ số. Mã có hiệu lực trong 5 phút, dùng 1 lần và cho phép nhập sai tối đa 5 lần. Hệ thống giới hạn tối đa 3 lần gửi mã mỗi 15 phút cho một số điện thoại và 20 lần mỗi giờ theo địa chỉ IP. Sau khi xác thực, bạn có quyền truy cập trong 30 phút đối với các lịch thuộc số điện thoại đó."
+  },
+  {
+    "chunk_id": "6e0b948f22de5b93047ebcf0-00002",
+    "document_id": "policies-guide-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/policies_vi.md",
+    "title": "Chính sách Đặt lịch và Thành viên",
+    "heading": "Thời hạn hủy lịch và quy định hủy muộn ra sao?",
+    "language": "vi",
+    "category": "policies",
+    "content": "Thời hạn hủy lịch và quy định hủy muộn ra sao?\n\nBạn có thể hủy lịch đã xác thực khi trạng thái là Đã đặt (Booked). Việc hủy lịch dưới 2 tiếng trước giờ bắt đầu được tính là hủy muộn. Nếu một số điện thoại có 3 lần hủy muộn trong vòng 90 ngày, hệ thống sẽ tự động hạn chế đặt lịch và chỉ quản trị viên mới có thể mở khóa."
+  },
+  {
+    "chunk_id": "6e0b948f22de5b93047ebcf0-00003",
+    "document_id": "policies-guide-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/policies_vi.md",
+    "title": "Chính sách Đặt lịch và Thành viên",
+    "heading": "Chính sách khi vắng mặt (no-show) là gì?",
+    "language": "vi",
+    "category": "policies",
+    "content": "Chính sách khi vắng mặt (no-show) là gì?\n\nĐối với lịch đặt lẻ, việc vắng mặt hoặc hủy muộn nhiều lần có thể dẫn đến hạn chế đặt lịch. Đối với gói massage hàng ngày, việc vắng mặt hoặc hủy dưới 2 tiếng sẽ bị trừ ngày sử dụng đó khỏi gói."
+  },
+  {
+    "chunk_id": "6e0b948f22de5b93047ebcf0-00004",
+    "document_id": "policies-guide-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/policies_vi.md",
+    "title": "Chính sách Đặt lịch và Thành viên",
+    "heading": "Chính sách thanh toán và hoàn tiền như thế nào?",
+    "language": "vi",
+    "category": "policies",
+    "content": "Chính sách thanh toán và hoàn tiền như thế nào?\n\nKhách hàng có thể thanh toán tiền mặt tại quầy, VietQR hoặc chuyển khoản ngân hàng (chuyển khoản được quản trị viên xác nhận). Khi hủy một lịch lẻ đã thanh toán, khách hàng được hoàn lại 100% số tiền đã trả. Không thể thay đổi giá của lịch đã thanh toán; nếu đổi dịch vụ trên lịch chưa thanh toán, giao dịch thanh toán đang chờ sẽ bị hủy để tạo lại."
+  },
+  {
+    "chunk_id": "6e0b948f22de5b93047ebcf0-00005",
+    "document_id": "policies-guide-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/policies_vi.md",
+    "title": "Chính sách Đặt lịch và Thành viên",
+    "heading": "Hạng thành viên và điểm thưởng (Reward Points) được tính như thế nào?",
+    "language": "vi",
+    "category": "policies",
+    "content": "Hạng thành viên và điểm thưởng (Reward Points) được tính như thế nào?\n\nHạng thành viên dựa trên tổng chi tiêu trong 12 tháng gần nhất: Bronze (0 VNĐ, giảm 0%, tích điểm 1.0x), Silver (10.000.000 VNĐ, giảm 5%, tích điểm 1.2x), Gold (30.000.000 VNĐ, giảm 10%, tích điểm 1.5x), và Platinum (60.000.000 VNĐ, giảm 15%, tích điểm 2.0x). Điểm thưởng được cộng sau khi hoàn tất cả thanh toán lẫn dịch vụ. Mỗi 100 điểm tương đương 10.000 VNĐ, dùng tối đa 30% giá trị hóa đơn sau giảm giá hạng thành viên. Điểm có hạn sử dụng 365 ngày và không cộng dồn với giá gói định kỳ."
+  },
+  {
+    "chunk_id": "ca5e6f4aa157c09fdac851ad-00000",
+    "document_id": "services-guide-en",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/services.md",
+    "title": "Services Guide",
+    "heading": "How are massage services structured?",
+    "language": "en",
+    "category": "services",
+    "content": "How are massage services structured?\n\nServices are divided into main courses (primary treatments such as full-body, foot, or neck-shoulder massage when offered by a branch) and optional add-ons (supplementary services). Every booking requires at least one bookable main course."
+  },
+  {
+    "chunk_id": "ca5e6f4aa157c09fdac851ad-00001",
+    "document_id": "services-guide-en",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/services.md",
+    "title": "Services Guide",
+    "heading": "How do service durations work?",
+    "language": "en",
+    "category": "services",
+    "content": "How do service durations work?\n\nEach main course and add-on has a configured duration in minutes. The total duration of your selected main courses and add-ons must equal the booking duration you choose."
+  },
+  {
+    "chunk_id": "ca5e6f4aa157c09fdac851ad-00002",
+    "document_id": "services-guide-en",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/services.md",
+    "title": "Services Guide",
+    "heading": "Where do service prices, descriptions, and availability come from?",
+    "language": "en",
+    "category": "services",
+    "content": "Where do service prices, descriptions, and availability come from?\n\nCurrent service names, duration options, descriptions, and prices come from each branch's live catalog API, not from static documents. Ask the chatbot about services or prices at a specific branch to retrieve the latest catalog."
+  },
+  {
+    "chunk_id": "ca5e6f4aa157c09fdac851ad-00003",
+    "document_id": "services-guide-en",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/services.md",
+    "title": "Services Guide",
+    "heading": "Can you recommend a massage for pain or medical conditions?",
+    "language": "en",
+    "category": "services",
+    "content": "Can you recommend a massage for pain or medical conditions?\n\nI can help you browse available services in the live catalog (for example, relaxation, foot massage, or neck and shoulder focus if offered by the branch), but I cannot provide medical advice, diagnose conditions, or guarantee treatment outcomes. For personal medical suitability or contraindications, consult a qualified clinician."
+  },
+  {
+    "chunk_id": "4cb05f720cc64a07d2900109-00000",
+    "document_id": "services-guide-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/services_vi.md",
+    "title": "Hướng dẫn Dịch vụ Massage",
+    "heading": "Các dịch vụ massage được phân loại như thế nào?",
+    "language": "vi",
+    "category": "services",
+    "content": "Các dịch vụ massage được phân loại như thế nào?\n\nDịch vụ được chia thành dịch vụ chính (main course — các liệu trình chính như massage toàn thân, massage chân, hoặc massage cổ vai gáy tùy theo danh mục từng chi nhánh) và dịch vụ bổ sung tùy chọn (add-on). Mỗi lượt đặt lịch cần ít nhất một dịch vụ chính có thể đặt."
+  },
+  {
+    "chunk_id": "4cb05f720cc64a07d2900109-00001",
+    "document_id": "services-guide-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/services_vi.md",
+    "title": "Hướng dẫn Dịch vụ Massage",
+    "heading": "Thời lượng dịch vụ được tính như thế nào?",
+    "language": "vi",
+    "category": "services",
+    "content": "Thời lượng dịch vụ được tính như thế nào?\n\nMỗi dịch vụ chính và dịch vụ bổ sung có thời lượng riêng tính bằng phút. Tổng thời lượng của các dịch vụ bạn chọn phải bằng đúng tổng thời lượng của lịch đặt."
+  },
+  {
+    "chunk_id": "4cb05f720cc64a07d2900109-00002",
+    "document_id": "services-guide-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/services_vi.md",
+    "title": "Hướng dẫn Dịch vụ Massage",
+    "heading": "Giá dịch vụ, mô tả và lịch trống lấy từ đâu?",
+    "language": "vi",
+    "category": "services",
+    "content": "Giá dịch vụ, mô tả và lịch trống lấy từ đâu?\n\nTên dịch vụ, tùy chọn thời lượng, mô tả và giá hiện hành được lấy trực tiếp từ danh mục thực tế của từng chi nhánh qua hệ thống API, không lưu cố định trong tài liệu tĩnh. Hãy hỏi chatbot về dịch vụ hoặc giá tại chi nhánh bạn muốn để xem thông tin mới nhất."
+  },
+  {
+    "chunk_id": "4cb05f720cc64a07d2900109-00003",
+    "document_id": "services-guide-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/services_vi.md",
+    "title": "Hướng dẫn Dịch vụ Massage",
+    "heading": "Chatbot có tư vấn dịch vụ cho đau mỏi vai gáy hay bệnh lý không?",
+    "language": "vi",
+    "category": "services",
+    "content": "Chatbot có tư vấn dịch vụ cho đau mỏi vai gáy hay bệnh lý không?\n\nTôi có thể giúp bạn tìm kiếm các dịch vụ phù hợp đang có trong danh mục của chi nhánh (ví dụ: thư giãn, massage chân, hoặc tập trung vùng cổ vai gáy nếu chi nhánh có cung cấp), nhưng không thể đưa ra lời khuyên y tế hay cam kết điều trị bệnh lý. Với các vấn đề sức khỏe cá nhân hoặc chống chỉ định, vui lòng tham khảo ý kiến bác sĩ."
+  },
+  {
+    "chunk_id": "47eb80e7cfd592e2d5a4e19a-00000",
+    "document_id": "branches-guide-en",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/branches.md",
+    "title": "Branches and Facilities Guide",
+    "heading": "Where can I find branch addresses and opening hours?",
+    "language": "en",
+    "category": "branches",
+    "content": "Where can I find branch addresses and opening hours?\n\nBranch names, addresses, phone numbers, and opening/closing hours are stored in the live branch catalog. Ask the chatbot for branches, addresses, or opening hours to get the latest information from the booking system."
+  },
+  {
+    "chunk_id": "47eb80e7cfd592e2d5a4e19a-00001",
+    "document_id": "branches-guide-en",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/branches.md",
+    "title": "Branches and Facilities Guide",
+    "heading": "Do all branches offer the same services and therapists?",
+    "language": "en",
+    "category": "branches",
+    "content": "Do all branches offer the same services and therapists?\n\nNo. Each branch has its own active services, bed capacity, therapist roster, and shift schedules. Temporary staff transfers between branches can also affect therapist availability on specific dates."
+  },
+  {
+    "chunk_id": "47eb80e7cfd592e2d5a4e19a-00002",
+    "document_id": "branches-guide-en",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/branches.md",
+    "title": "Branches and Facilities Guide",
+    "heading": "What facilities or room types are available at each branch?",
+    "language": "en",
+    "category": "branches",
+    "content": "What facilities or room types are available at each branch?\n\nSpecific room types and special branch facilities are not documented in this knowledge base. Please contact the branch directly to confirm specific room or facility availability."
+  },
+  {
+    "chunk_id": "ee7d5b32e18cf438ba7ab8f3-00000",
+    "document_id": "branches-guide-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/branches_vi.md",
+    "title": "Thông tin Chi nhánh và Tiện ích",
+    "heading": "Tôi xem địa chỉ và giờ mở cửa các chi nhánh ở đâu?",
+    "language": "vi",
+    "category": "branches",
+    "content": "Tôi xem địa chỉ và giờ mở cửa các chi nhánh ở đâu?\n\nTên chi nhánh, địa chỉ, số điện thoại và giờ mở cửa/đóng cửa được lưu trong dữ liệu trực tiếp của hệ thống. Bạn có thể hỏi chatbot danh sách chi nhánh, địa chỉ hoặc giờ mở cửa để lấy thông tin mới nhất."
+  },
+  {
+    "chunk_id": "ee7d5b32e18cf438ba7ab8f3-00001",
+    "document_id": "branches-guide-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/branches_vi.md",
+    "title": "Thông tin Chi nhánh và Tiện ích",
+    "heading": "Các chi nhánh có cùng dịch vụ và nhân viên giống nhau không?",
+    "language": "vi",
+    "category": "branches",
+    "content": "Các chi nhánh có cùng dịch vụ và nhân viên giống nhau không?\n\nKhông. Mỗi chi nhánh có danh mục dịch vụ đang hoạt động, số lượng giường, danh sách kỹ thuật viên và ca làm việc riêng. Nhân viên cũng có thể được điều chuyển tạm thời giữa các chi nhánh theo ngày."
+  },
+  {
+    "chunk_id": "ee7d5b32e18cf438ba7ab8f3-00002",
+    "document_id": "branches-guide-vi",
+    "source_file": "/Users/thengoc/Documents/Obsidian Vault/AI Massage Booking Project/docs/knowledge/branches_vi.md",
+    "title": "Thông tin Chi nhánh và Tiện ích",
+    "heading": "Mỗi chi nhánh có phòng VIP, phòng cặp đôi hay xông hơi không?",
+    "language": "vi",
+    "category": "branches",
+    "content": "Mỗi chi nhánh có phòng VIP, phòng cặp đôi hay xông hơi không?\n\nThông tin chi tiết về loại phòng và tiện ích riêng tại từng chi nhánh chưa được ghi nhận trong cơ sở tri thức này. Vui lòng liên hệ trực tiếp chi nhánh để xác nhận tiện ích cụ thể."
+  }
+]

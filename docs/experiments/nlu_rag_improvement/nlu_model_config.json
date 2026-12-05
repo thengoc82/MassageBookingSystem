@@ -1,0 +1,21 @@
+{
+  "winner": "tfidf_linear_svm",
+  "cv_params": {
+    "C": 8.0,
+    "threshold": 0.26,
+    "cv_macro_f1": 0.8349,
+    "cv_accuracy": 0.8429
+  },
+  "intents": [
+    "book_massage",
+    "modify_booking",
+    "cancel_booking",
+    "lookup_booking",
+    "search_shops",
+    "search_courses",
+    "search_slots",
+    "faq",
+    "greeting",
+    "unknown"
+  ]
+}

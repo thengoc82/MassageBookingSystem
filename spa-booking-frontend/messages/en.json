@@ -1024,6 +1024,8 @@
   "Resend code": "Resend code",
   "Sending...": "Sending...",
   "Verification code sent. Check the API terminal for the 6-digit code.": "Verification code sent. Check the API terminal for the 6-digit code.",
+  "Verification code sent. Check your phone for the 6-digit code.": "Verification code sent. Check your phone for the 6-digit code.",
+  "The payment attempt did not succeed. Your package has not been activated yet.": "The payment attempt did not succeed. Your package has not been activated yet.",
   "Verification code sent to your phone number.": "Verification code sent to your phone number.",
   "Could not send verification code.": "Could not send verification code.",
   "6-digit code": "6-digit code",

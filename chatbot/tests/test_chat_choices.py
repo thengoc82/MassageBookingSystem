@@ -186,15 +186,16 @@ async def test_change_selected_staff_reopens_choices_and_updates_saved_draft():
     assert saved.booking_context.therapist_preference_value == 3
 
 
-def test_staff_prompt_falls_back_to_names_without_ids_when_cards_fail(monkeypatch):
+@pytest.mark.asyncio
+async def test_staff_prompt_falls_back_to_names_without_ids_when_cards_fail(monkeypatch):
     from chatbot.app import chat_endpoint
     state = staff_state()
     endpoint, _ = endpoint_with_state(state, slots=staff_slots())
-    normal = endpoint._offer_therapist_choice(state, Conversation())
+    normal = await endpoint._offer_therapist_choice(state, Conversation())
     assert normal.message == "Would you prefer any available staff member or choose one below?"
     assert len(choices_for_state(state)) == 5
     monkeypatch.setattr(chat_endpoint, "choices_for_state", lambda _state: [])
-    fallback = endpoint._offer_therapist_choice(state, Conversation())
+    fallback = await endpoint._offer_therapist_choice(state, Conversation())
     assert "Aiko Tanaka" in fallback.message and "Minh Nguyen" in fallback.message
     assert "Busy Staff" not in fallback.message and "ID" not in fallback.message
 
@@ -403,8 +404,10 @@ async def test_addon_choices_share_draft_with_text_and_update_total_duration_and
     saved.booking_context.date = (local_today() + timedelta(days=2)).isoformat()
     saved.booking_context.start_time = "10:00"
     saved.booking_context.phone_number = "0901234567"
+    saved.lookup_access_token = "verified-token"
+    saved.lookup_access_phone = "0901234567"
     saved.phase = ConversationPhase.COLLECTING_PHONE
-    endpoint._prepare_booking_confirmation(saved, Conversation())
+    await endpoint._prepare_booking_confirmation(saved, Conversation())
     payload = saved.pending_action.arguments
     assert payload["duration"] == 95
     assert payload["services"] == [{"personIndex": 1, "courseId": 7}, {"personIndex": 2, "courseId": 7}]
@@ -725,7 +728,7 @@ def test_only_create_confirmation_gets_booking_actions():
                               pending_action=PendingAction(tool_name="createBooking", arguments={}))
     assert {item.action for item in choices_for_state(state)} == {"confirm", "change", "cancel"}
     state.pending_action = PendingAction(tool_name="cancelBooking", arguments={})
-    assert choices_for_state(state) == []
+    assert {item.action for item in choices_for_state(state)} == {"confirm", "cancel"}
 
 
 @pytest.mark.asyncio
@@ -828,3 +831,137 @@ async def test_confirmed_addons_are_not_repeated_in_date_guest_time_staff_or_pho
     assert [item["courseName"] for item in saved.booking_context.selected_course_options] == [
         "Massage toàn thân", "Massage tinh dầu",
     ]
+
+
+@pytest.mark.asyncio
+async def test_initial_message_with_all_details_preserves_slots_and_avoids_duplicate_questions():
+    day = local_today() + timedelta(days=1)
+    thao_dien = ShopInfo(
+        shopId=15, shopName="An Nhiên - Thảo Điền", address="88 Thảo Điền",
+        phoneNumber="0909888777", status="Open", openTime=time(9), closeTime=time(21),
+    )
+    catalog = [
+        *addons(),
+        CourseInfo(
+            courseId=10, courseName="Massage chân", description="Foot massage",
+            courseType="main", status="Active", durations=[{"duration": 30, "price": 240000}],
+        ),
+    ]
+    slots = SearchAvailableSlotsResponse(
+        success=True,
+        data=[SlotInfo(startTime=time(12, 0), endTime=time(12, 30), availableCapacity=2, availableTherapistIds=[1])],
+        therapists=[{"therapistId": 1, "name": "Minh Anh", "gender": "Female"}],
+        message="ok",
+    )
+    for initial_msg in (
+        "Tôi muốn đặt massage toàn thân ở An Nhiên - Thảo Điền vào ngày mai lúc 12:00 cho 1 người",
+        "I want to book a full-body massage at An Nhiên - Thảo Điền tomorrow at 12:00 for 1 person",
+    ):
+        endpoint, session = endpoint_with_state(
+            ConversationState(), shops=[shop(), thao_dien], courses=catalog, slots=slots,
+        )
+        first = await endpoint.process_message(ChatRequest(session_id="choice-test", message=initial_msg))
+        assert first.phase == ConversationPhase.COLLECTING_INFO
+        assert first.booking_progress["details"]["shop"] == "An Nhiên - Thảo Điền"
+        assert first.booking_progress["details"]["service"] == "Massage toàn thân"
+        assert first.booking_progress["details"]["date"] == day.isoformat()
+        assert first.booking_progress["details"]["people"] == 1
+        assert "which service" not in first.message.lower()
+        assert "chọn dịch vụ nào" not in first.message.lower()
+        assert any(c.type == "addon" and c.disabled for c in first.choices)
+
+        dur = await endpoint.process_message(ChatRequest(session_id="choice-test", message="Massage toàn thân 30 phút", locale="vi"))
+        assert dur.phase == ConversationPhase.COLLECTING_INFO
+        assert "Bạn muốn đặt trong bao lâu?" not in dur.message
+        assert "What duration would you like?" not in dur.message
+        assert dur.booking_progress["details"]["duration"] == 30
+        assert dur.booking_progress["details"]["price_per_guest"] == 300000
+        assert any(c.type == "addon" and not c.disabled for c in dur.choices)
+        assert any(c.type == "service_confirmation" for c in dur.choices)
+
+        confirmed = await endpoint.process_message(ChatRequest(session_id="choice-test", message="không", locale="vi"))
+        saved = ConversationState.model_validate(session.conversation_state)
+        assert saved.booking_context.shop_id == 15
+        assert saved.booking_context.course_id == 7
+        assert saved.booking_context.duration == 30
+        assert saved.booking_context.date == day.isoformat()
+        assert saved.booking_context.start_time == "12:00"
+        assert saved.booking_context.number_of_people == 1
+        assert saved.booking_context.service_selection_confirmed is True
+        assert confirmed.phase in {ConversationPhase.SEARCHING_SLOTS, ConversationPhase.SELECTING_THERAPIST}
+
+
+@pytest.mark.asyncio
+async def test_service_requested_before_branch_is_reused_after_branch_selection():
+    thao_dien = ShopInfo(
+        shopId=15, shopName="An Nhiên - Thảo Điền", address="88 Thảo Điền",
+        phoneNumber="0909888777", status="Open", openTime=time(9), closeTime=time(21),
+    )
+    catalog = [
+        *addons(),
+        CourseInfo(
+            courseId=10, courseName="Massage chân", description="Foot massage",
+            courseType="main", status="Active", durations=[{"duration": 30, "price": 240000}],
+        ),
+    ]
+    endpoint, session = endpoint_with_state(ConversationState(), shops=[shop(), thao_dien], courses=catalog)
+    turn1 = await endpoint.process_message(ChatRequest(
+        session_id="choice-test", message="I want to book a full-body massage tomorrow at 12:00 for 1 person",
+    ))
+    assert turn1.phase == ConversationPhase.SEARCHING_SHOPS
+
+    turn2 = await endpoint.process_message(ChatRequest(
+        session_id="choice-test", choice=BranchChoice(type="branch", branchId=15),
+    ))
+    assert turn2.phase == ConversationPhase.COLLECTING_INFO
+    assert turn2.booking_progress["details"]["shop"] == "An Nhiên - Thảo Điền"
+    assert turn2.booking_progress["details"]["service"] == "Massage toàn thân"
+    assert turn2.booking_progress["details"]["people"] == 1
+    assert "duration" in turn2.message.lower() or "thời lượng" in turn2.message.lower()
+    assert "which service" not in turn2.message.lower()
+
+
+@pytest.mark.asyncio
+async def test_text_and_button_service_duration_selection_share_state_and_unlock_addons():
+    for use_button in (False, True):
+        state = ConversationState(
+            phase=ConversationPhase.SEARCHING_COURSES,
+            last_tool_result=SearchCoursesResponse(success=True, data=addons(), message="ok").model_dump(mode="json"),
+        )
+        state.booking_context.shop_id = 12
+        state.booking_context.shop_name = shop().shopName
+        state.booking_context.date = (local_today() + timedelta(days=1)).isoformat()
+        state.booking_context.start_time = "12:00"
+        state.booking_context.number_of_people = 1
+        endpoint, session = endpoint_with_state(state, courses=addons())
+
+        if use_button:
+            res = await endpoint.process_message(ChatRequest(
+                session_id="choice-test",
+                choice=ServiceChoice(type="service", courseId=7, duration=30, price=300000),
+            ))
+        else:
+            await endpoint.process_message(ChatRequest(session_id="choice-test", message="Massage toàn thân"))
+            res = await endpoint.process_message(ChatRequest(session_id="choice-test", message="30 phút", locale="vi"))
+
+        assert res.phase == ConversationPhase.COLLECTING_INFO
+        assert res.booking_progress["stage"] == "service"
+        assert res.booking_progress["details"]["service"] == "Massage toàn thân"
+        assert res.booking_progress["details"]["duration"] == 30
+        assert res.booking_progress["details"]["price_per_guest"] == 300000
+        assert res.booking_progress["details"]["total_price"] == 300000
+        assert any(c.type == "addon" and not c.disabled for c in res.choices)
+        assert any(c.type == "service_confirmation" for c in res.choices)
+        assert "Bạn muốn đặt trong bao lâu?" not in res.message
+
+        addon_res = await endpoint.process_message(ChatRequest(
+            session_id="choice-test",
+            choice={"type": "addon", "courseId": 8, "duration": 15, "price": 100000, "action": "add"},
+        ))
+        assert addon_res.booking_progress["details"]["duration"] == 45
+        assert addon_res.booking_progress["details"]["total_price"] == 400000
+        saved = ConversationState.model_validate(session.conversation_state)
+        assert saved.booking_context.addon_ids == [8]
+        assert saved.booking_context.date == (local_today() + timedelta(days=1)).isoformat()
+        assert saved.booking_context.start_time == "12:00"
+        assert saved.booking_context.number_of_people == 1

@@ -1,0 +1,2652 @@
+{
+  "train_dev_size": 350,
+  "cv_tuning": {
+    "logreg": {
+      "C": 8.0,
+      "threshold": 0.22,
+      "cv_macro_f1": 0.8103,
+      "cv_accuracy": 0.8171
+    },
+    "linear_svm": {
+      "C": 8.0,
+      "threshold": 0.26,
+      "cv_macro_f1": 0.8349,
+      "cv_accuracy": 0.8429
+    }
+  },
+  "evaluations": {
+    "holdout_v2": {
+      "baseline_keyword": {
+        "count": 100,
+        "accuracy": 0.2,
+        "macro_f1": 0.2162,
+        "macro_precision": 0.4364,
+        "macro_recall": 0.25,
+        "per_intent": {
+          "book_massage": {
+            "precision": 0.8333,
+            "recall": 0.25,
+            "f1-score": 0.3846,
+            "support": 20
+          },
+          "modify_booking": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1-score": 0.0,
+            "support": 12
+          },
+          "cancel_booking": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1-score": 0.0,
+            "support": 10
+          },
+          "lookup_booking": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1-score": 0.0,
+            "support": 10
+          },
+          "search_shops": {
+            "precision": 0.8,
+            "recall": 0.4,
+            "f1-score": 0.5333,
+            "support": 10
+          },
+          "search_courses": {
+            "precision": 1.0,
+            "recall": 0.1,
+            "f1-score": 0.1818,
+            "support": 10
+          },
+          "search_slots": {
+            "precision": 0.4,
+            "recall": 0.2,
+            "f1-score": 0.2667,
+            "support": 10
+          },
+          "faq": {
+            "precision": 0.2727,
+            "recall": 0.3,
+            "f1-score": 0.2857,
+            "support": 10
+          },
+          "greeting": {
+            "precision": 1.0,
+            "recall": 0.25,
+            "f1-score": 0.4,
+            "support": 4
+          },
+          "unknown": {
+            "precision": 0.058,
+            "recall": 1.0,
+            "f1-score": 0.1096,
+            "support": 4
+          }
+        },
+        "confusion_matrix_labels": [
+          "book_massage",
+          "modify_booking",
+          "cancel_booking",
+          "lookup_booking",
+          "search_shops",
+          "search_courses",
+          "search_slots",
+          "faq",
+          "greeting",
+          "unknown"
+        ],
+        "confusion_matrix": [
+          [
+            5,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            14
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            11
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            10
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            9
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            4,
+            0,
+            0,
+            1,
+            0,
+            5
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            3,
+            0,
+            4
+          ],
+          [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2,
+            2,
+            0,
+            5
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            3,
+            0,
+            5
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1,
+            2
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            4
+          ]
+        ],
+        "per_language": {
+          "en": {
+            "count": 29,
+            "accuracy": 0.3103,
+            "macro_f1": 0.2401
+          },
+          "mixed": {
+            "count": 20,
+            "accuracy": 0.25,
+            "macro_f1": 0.2533
+          },
+          "vi": {
+            "count": 30,
+            "accuracy": 0.1333,
+            "macro_f1": 0.1196
+          },
+          "vi_ascii": {
+            "count": 21,
+            "accuracy": 0.0952,
+            "macro_f1": 0.0772
+          }
+        },
+        "p50_ms": 0.039,
+        "p95_ms": 0.117,
+        "error_count": 80,
+        "errors": [
+          {
+            "id": "hld001",
+            "language": "vi",
+            "text": "Em ơi xếp giúp anh một suất xoa bóp toàn thân 60 phút lúc 10:30 trưa mai",
+            "gold": "book_massage",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld002",
+            "language": "vi",
+            "text": "Mình và bạn muốn đi thư giãn 2 người vào ngày 2026-12-12 lúc 15 giờ",
+            "gold": "book_massage",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld003",
+            "language": "vi",
+            "text": "Giữ cho chị một chỗ làm cổ vai 90 phút tối hôm nay lúc 19 giờ 30",
+            "gold": "book_massage",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld004",
+            "language": "vi",
+            "text": "Đăng ký lịch bấm huyệt bàn chân 45 phút sáng ngày kia",
+            "gold": "book_massage",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld006",
+            "language": "vi_ascii",
+            "text": "Xep lich cho anh 1 suat thu gian 60 phut chieu mai luc 14 gio",
+            "gold": "book_massage",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld007",
+            "language": "vi_ascii",
+            "text": "Dang ky 2 nguoi di spa ngay 2026-12-14 luc 16 gio 30",
+            "gold": "book_massage",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld008",
+            "language": "vi_ascii",
+            "text": "Giu cho chi buoi cham soc da 75 phut hom nay luc 18 gio",
+            "gold": "book_massage",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld009",
+            "language": "vi_ascii",
+            "text": "Nhom 3 ban muon hen lich vao sang ngay mai luc 9 gio 30",
+            "gold": "book_massage",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld010",
+            "language": "vi_ascii",
+            "text": "Lam on dat cho toi mot ca 90 phut luc 20 gio 30 toi nay",
+            "gold": "book_massage",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld012",
+            "language": "en",
+            "text": "Reserve spots for two of us on 2026-12-15 at 17:00",
+            "gold": "book_massage",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld013",
+            "language": "en",
+            "text": "Could I get a 90-minute hot stone session this evening at 8pm?",
+            "gold": "book_massage",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld017",
+            "language": "mixed",
+            "text": "Giu slot cho 2 guests on 2026-12-18 at 14:30",
+            "gold": "book_massage",
+            "pred": "search_slots"
+          },
+          {
+            "id": "hld018",
+            "language": "mixed",
+            "text": "Minh muon reserve gio tri lieu hom nay at 6pm",
+            "gold": "book_massage",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld019",
+            "language": "mixed",
+            "text": "Dat lich 90min cho cap doi ngay mai",
+            "gold": "book_massage",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld020",
+            "language": "vi",
+            "text": "Mình muốn đi massage nhưng chưa rõ nên chọn khung giờ nào",
+            "gold": "book_massage",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld021",
+            "language": "vi",
+            "text": "Nhờ bạn lùi lịch hẹn của mình sang 16 giờ ngày mai nhé",
+            "gold": "modify_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld022",
+            "language": "vi",
+            "text": "Tôi muốn điều chỉnh thời gian từ sáng sang 17 giờ 30 hôm nay",
+            "gold": "modify_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld023",
+            "language": "vi",
+            "text": "Tăng số lượng khách trong đơn của mình lên 3 người giúp nhé",
+            "gold": "modify_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld024",
+            "language": "vi_ascii",
+            "text": "Lui lich sang ngay 2026-12-11 luc 11 gio giup anh",
+            "gold": "modify_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld025",
+            "language": "vi_ascii",
+            "text": "Sua thoi luong thanh 90 phut cho lich ngay mai",
+            "gold": "modify_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld026",
+            "language": "en",
+            "text": "Push my appointment back to 2026-12-13 at 15:30",
+            "gold": "modify_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld027",
+            "language": "en",
+            "text": "Adjust the party size to 4 people instead of 2",
+            "gold": "modify_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld028",
+            "language": "en",
+            "text": "Switch my treatment length to 90 minutes please",
+            "gold": "modify_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld029",
+            "language": "mixed",
+            "text": "Push lich hen sang 18:30 ngay mai giup minh",
+            "gold": "modify_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld030",
+            "language": "mixed",
+            "text": "Adjust ngay dat sang 2026-12-16 at 9am",
+            "gold": "modify_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld031",
+            "language": "vi",
+            "text": "Thôi không đi buổi sáng nữa, chuyển qua 15 giờ chiều mai",
+            "gold": "modify_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld032",
+            "language": "en",
+            "text": "Can we revise tomorrow's booking time to 19:00?",
+            "gold": "modify_booking",
+            "pred": "faq"
+          },
+          {
+            "id": "hld033",
+            "language": "vi",
+            "text": "Cho mình xin hủy cuộc hẹn vào ngày mai nhé",
+            "gold": "cancel_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld034",
+            "language": "vi",
+            "text": "Bận họp gấp nên anh không qua được, hủy đơn giúp anh",
+            "gold": "cancel_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld035",
+            "language": "vi_ascii",
+            "text": "Xin huy buoi hen toi nay giup chi voi",
+            "gold": "cancel_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld036",
+            "language": "vi_ascii",
+            "text": "Khong di duoc nua, xoa lich dat giup minh",
+            "gold": "cancel_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld037",
+            "language": "en",
+            "text": "I won't make it tomorrow, please drop my booking",
+            "gold": "cancel_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld038",
+            "language": "en",
+            "text": "Void my pending spa appointment please",
+            "gold": "cancel_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld039",
+            "language": "mixed",
+            "text": "Drop giup minh cai booking ngay mai nha",
+            "gold": "cancel_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld040",
+            "language": "mixed",
+            "text": "Xoa lich cua toi on 2026-12-12",
+            "gold": "cancel_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld041",
+            "language": "vi",
+            "text": "Hủy suất lúc 16 giờ ngày mai vì mình đổi kế hoạch",
+            "gold": "cancel_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld042",
+            "language": "en",
+            "text": "Remove my 5pm reservation scheduled for today",
+            "gold": "cancel_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld043",
+            "language": "vi",
+            "text": "Mình muốn tra lại mã đặt lịch đã tạo hôm nay",
+            "gold": "lookup_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld044",
+            "language": "vi",
+            "text": "Cho chị xem danh sách lịch hẹn hiện tại của chị",
+            "gold": "lookup_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld045",
+            "language": "vi_ascii",
+            "text": "Xem giup anh lich da book cho ngay mai",
+            "gold": "lookup_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld046",
+            "language": "vi_ascii",
+            "text": "Trang thai don dat lich cua toi nhu the nao roi?",
+            "gold": "lookup_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld047",
+            "language": "en",
+            "text": "Pull up my active spa reservations please",
+            "gold": "lookup_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld048",
+            "language": "en",
+            "text": "Verify whether my appointment tomorrow is confirmed",
+            "gold": "lookup_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld049",
+            "language": "mixed",
+            "text": "Verify giup minh reservation ngay 2026-12-10",
+            "gold": "lookup_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld050",
+            "language": "mixed",
+            "text": "Xem status lich hen cua toi hom nay",
+            "gold": "lookup_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld051",
+            "language": "vi",
+            "text": "Đơn hẹn lúc 15 giờ của mình có kỹ thuật viên nào nhận chưa?",
+            "gold": "lookup_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld052",
+            "language": "en",
+            "text": "Where can I inspect my existing appointment details?",
+            "gold": "lookup_booking",
+            "pred": "faq"
+          },
+          {
+            "id": "hld053",
+            "language": "vi",
+            "text": "Hệ thống có bao nhiêu chi nhánh và địa chỉ ở đâu?",
+            "gold": "search_shops",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld054",
+            "language": "vi",
+            "text": "Mình muốn xem danh sách các cơ sở spa gần trung tâm",
+            "gold": "search_shops",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld055",
+            "language": "vi_ascii",
+            "text": "Co so nao dang hoat dong vao cuoi tuan khong?",
+            "gold": "search_shops",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld056",
+            "language": "vi_ascii",
+            "text": "Gui minh dia chi va gio mo cua cac chi nhanh",
+            "gold": "search_shops",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld060",
+            "language": "mixed",
+            "text": "Gui cho minh address cua cac chi nhanh",
+            "gold": "search_shops",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld062",
+            "language": "en",
+            "text": "Where are your massage parlors located?",
+            "gold": "search_shops",
+            "pred": "faq"
+          },
+          {
+            "id": "hld063",
+            "language": "vi",
+            "text": "Cho mình tham khảo danh sách liệu trình massage hiện có",
+            "gold": "search_courses",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld064",
+            "language": "vi",
+            "text": "Bên bạn có những gói dịch vụ nào và giá từng loại ra sao?",
+            "gold": "search_courses",
+            "pred": "faq"
+          },
+          {
+            "id": "hld066",
+            "language": "vi_ascii",
+            "text": "Gia mot suat massage body 60 phut la bao nhieu?",
+            "gold": "search_courses",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld067",
+            "language": "en",
+            "text": "Could you share the catalog of main treatments and extras?",
+            "gold": "search_courses",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld068",
+            "language": "en",
+            "text": "What massage options and pricing tiers are available?",
+            "gold": "search_courses",
+            "pred": "faq"
+          },
+          {
+            "id": "hld069",
+            "language": "mixed",
+            "text": "Cho xem catalog dich vu va add-on options di shop",
+            "gold": "search_courses",
+            "pred": "search_shops"
+          },
+          {
+            "id": "hld070",
+            "language": "mixed",
+            "text": "Gia cua 90 minute treatment la bao nhieu?",
+            "gold": "search_courses",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld071",
+            "language": "vi",
+            "text": "Spa có dịch vụ xông tinh dầu hay đá nóng bổ sung không?",
+            "gold": "search_courses",
+            "pred": "faq"
+          },
+          {
+            "id": "hld072",
+            "language": "en",
+            "text": "Tell me about the available add-on therapies",
+            "gold": "search_courses",
+            "pred": "search_slots"
+          },
+          {
+            "id": "hld073",
+            "language": "vi",
+            "text": "Ngày mai tầm 11 giờ có còn trống lịch không bạn?",
+            "gold": "search_slots",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld074",
+            "language": "vi",
+            "text": "Hôm nay còn khung giờ nào cho nhóm 3 người không?",
+            "gold": "search_slots",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld075",
+            "language": "vi_ascii",
+            "text": "Ngay mai con gio nao trong cho lieu trinh 90 phut?",
+            "gold": "search_slots",
+            "pred": "book_massage"
+          },
+          {
+            "id": "hld076",
+            "language": "vi_ascii",
+            "text": "Chieu nay luc 15:30 co KTV nao ranh khong?",
+            "gold": "search_slots",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld077",
+            "language": "en",
+            "text": "Do you have an opening tomorrow at 1:30pm?",
+            "gold": "search_slots",
+            "pred": "faq"
+          },
+          {
+            "id": "hld080",
+            "language": "mixed",
+            "text": "Check gio ranh hom nay cho 2 people giup minh",
+            "gold": "search_slots",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld081",
+            "language": "vi",
+            "text": "Cuối chiều nay còn suất nào nhận khách không?",
+            "gold": "search_slots",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld082",
+            "language": "en",
+            "text": "Which time windows remain free on 2026-12-04 for 60 minutes?",
+            "gold": "search_slots",
+            "pred": "faq"
+          },
+          {
+            "id": "hld083",
+            "language": "vi",
+            "text": "Nếu mình hủy lịch sát giờ hẹn thì bị tính thế nào?",
+            "gold": "faq",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld084",
+            "language": "vi",
+            "text": "Khách hàng có thể thanh toán bằng hình thức nào tại spa?",
+            "gold": "faq",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld085",
+            "language": "vi_ascii",
+            "text": "Toi khong dat truoc ma den thang cua hang co duoc khong?",
+            "gold": "faq",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld086",
+            "language": "vi_ascii",
+            "text": "Diem thuong loyalty tinh va su dung nhu the nao?",
+            "gold": "faq",
+            "pred": "view_loyalty"
+          },
+          {
+            "id": "hld088",
+            "language": "en",
+            "text": "Can I pause or transfer my recurring membership package?",
+            "gold": "faq",
+            "pred": "pause_package"
+          },
+          {
+            "id": "hld089",
+            "language": "mixed",
+            "text": "Tai sao can OTP verification khi xem lich hen?",
+            "gold": "faq",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld090",
+            "language": "mixed",
+            "text": "Co phong private room cho 2 nguoi khong?",
+            "gold": "faq",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld093",
+            "language": "vi",
+            "text": "Chào bạn, chúc một ngày tốt lành",
+            "gold": "greeting",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld094",
+            "language": "vi_ascii",
+            "text": "Xin chao tro ly ao",
+            "gold": "greeting",
+            "pred": "unknown"
+          },
+          {
+            "id": "hld095",
+            "language": "en",
+            "text": "Hey, anybody available to chat?",
+            "gold": "greeting",
+            "pred": "search_slots"
+          }
+        ]
+      },
+      "tfidf_logreg": {
+        "count": 100,
+        "accuracy": 0.9,
+        "macro_f1": 0.8931,
+        "macro_precision": 0.9104,
+        "macro_recall": 0.885,
+        "per_intent": {
+          "book_massage": {
+            "precision": 0.9444,
+            "recall": 0.85,
+            "f1-score": 0.8947,
+            "support": 20
+          },
+          "modify_booking": {
+            "precision": 0.9231,
+            "recall": 1.0,
+            "f1-score": 0.96,
+            "support": 12
+          },
+          "cancel_booking": {
+            "precision": 0.9,
+            "recall": 0.9,
+            "f1-score": 0.9,
+            "support": 10
+          },
+          "lookup_booking": {
+            "precision": 0.8,
+            "recall": 0.8,
+            "f1-score": 0.8,
+            "support": 10
+          },
+          "search_shops": {
+            "precision": 0.9091,
+            "recall": 1.0,
+            "f1-score": 0.9524,
+            "support": 10
+          },
+          "search_courses": {
+            "precision": 0.8182,
+            "recall": 0.9,
+            "f1-score": 0.8571,
+            "support": 10
+          },
+          "search_slots": {
+            "precision": 0.9091,
+            "recall": 1.0,
+            "f1-score": 0.9524,
+            "support": 10
+          },
+          "faq": {
+            "precision": 0.9,
+            "recall": 0.9,
+            "f1-score": 0.9,
+            "support": 10
+          },
+          "greeting": {
+            "precision": 1.0,
+            "recall": 0.75,
+            "f1-score": 0.8571,
+            "support": 4
+          },
+          "unknown": {
+            "precision": 1.0,
+            "recall": 0.75,
+            "f1-score": 0.8571,
+            "support": 4
+          }
+        },
+        "confusion_matrix_labels": [
+          "book_massage",
+          "modify_booking",
+          "cancel_booking",
+          "lookup_booking",
+          "search_shops",
+          "search_courses",
+          "search_slots",
+          "faq",
+          "greeting",
+          "unknown"
+        ],
+        "confusion_matrix": [
+          [
+            17,
+            1,
+            0,
+            0,
+            0,
+            2,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            12,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            9,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1,
+            8,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            10,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            9,
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            10,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            9,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            3,
+            0
+          ],
+          [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            3
+          ]
+        ],
+        "per_language": {
+          "en": {
+            "count": 29,
+            "accuracy": 0.8966,
+            "macro_f1": 0.7423
+          },
+          "mixed": {
+            "count": 20,
+            "accuracy": 0.9,
+            "macro_f1": 0.9
+          },
+          "vi": {
+            "count": 30,
+            "accuracy": 0.9,
+            "macro_f1": 0.9207
+          },
+          "vi_ascii": {
+            "count": 21,
+            "accuracy": 0.9048,
+            "macro_f1": 0.9156
+          }
+        },
+        "p50_ms": 0.644,
+        "p95_ms": 0.864,
+        "error_count": 10,
+        "errors": [
+          {
+            "id": "hld005",
+            "language": "vi",
+            "text": "Nhóm tụi mình có 4 khách muốn làm dịch vụ lúc 13 giờ ngày mai",
+            "gold": "book_massage",
+            "pred": "search_courses"
+          },
+          {
+            "id": "hld009",
+            "language": "vi_ascii",
+            "text": "Nhom 3 ban muon hen lich vao sang ngay mai luc 9 gio 30",
+            "gold": "book_massage",
+            "pred": "modify_booking"
+          },
+          {
+            "id": "hld020",
+            "language": "vi",
+            "text": "Mình muốn đi massage nhưng chưa rõ nên chọn khung giờ nào",
+            "gold": "book_massage",
+            "pred": "search_courses"
+          },
+          {
+            "id": "hld040",
+            "language": "mixed",
+            "text": "Xoa lich cua toi on 2026-12-12",
+            "gold": "cancel_booking",
+            "pred": "lookup_booking"
+          },
+          {
+            "id": "hld044",
+            "language": "vi",
+            "text": "Cho chị xem danh sách lịch hẹn hiện tại của chị",
+            "gold": "lookup_booking",
+            "pred": "search_shops"
+          },
+          {
+            "id": "hld047",
+            "language": "en",
+            "text": "Pull up my active spa reservations please",
+            "gold": "lookup_booking",
+            "pred": "cancel_booking"
+          },
+          {
+            "id": "hld066",
+            "language": "vi_ascii",
+            "text": "Gia mot suat massage body 60 phut la bao nhieu?",
+            "gold": "search_courses",
+            "pred": "faq"
+          },
+          {
+            "id": "hld089",
+            "language": "mixed",
+            "text": "Tai sao can OTP verification khi xem lich hen?",
+            "gold": "faq",
+            "pred": "lookup_booking"
+          },
+          {
+            "id": "hld095",
+            "language": "en",
+            "text": "Hey, anybody available to chat?",
+            "gold": "greeting",
+            "pred": "search_slots"
+          },
+          {
+            "id": "hld099",
+            "language": "en",
+            "text": "Book a hotel room in Tokyo for three nights",
+            "gold": "unknown",
+            "pred": "book_massage"
+          }
+        ]
+      },
+      "tfidf_linear_svm": {
+        "count": 100,
+        "accuracy": 0.93,
+        "macro_f1": 0.9217,
+        "macro_precision": 0.9445,
+        "macro_recall": 0.91,
+        "per_intent": {
+          "book_massage": {
+            "precision": 0.9,
+            "recall": 0.9,
+            "f1-score": 0.9,
+            "support": 20
+          },
+          "modify_booking": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 12
+          },
+          "cancel_booking": {
+            "precision": 0.9091,
+            "recall": 1.0,
+            "f1-score": 0.9524,
+            "support": 10
+          },
+          "lookup_booking": {
+            "precision": 1.0,
+            "recall": 0.8,
+            "f1-score": 0.8889,
+            "support": 10
+          },
+          "search_shops": {
+            "precision": 0.9091,
+            "recall": 1.0,
+            "f1-score": 0.9524,
+            "support": 10
+          },
+          "search_courses": {
+            "precision": 0.8182,
+            "recall": 0.9,
+            "f1-score": 0.8571,
+            "support": 10
+          },
+          "search_slots": {
+            "precision": 0.9091,
+            "recall": 1.0,
+            "f1-score": 0.9524,
+            "support": 10
+          },
+          "faq": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 10
+          },
+          "greeting": {
+            "precision": 1.0,
+            "recall": 0.75,
+            "f1-score": 0.8571,
+            "support": 4
+          },
+          "unknown": {
+            "precision": 1.0,
+            "recall": 0.75,
+            "f1-score": 0.8571,
+            "support": 4
+          }
+        },
+        "confusion_matrix_labels": [
+          "book_massage",
+          "modify_booking",
+          "cancel_booking",
+          "lookup_booking",
+          "search_shops",
+          "search_courses",
+          "search_slots",
+          "faq",
+          "greeting",
+          "unknown"
+        ],
+        "confusion_matrix": [
+          [
+            18,
+            0,
+            0,
+            0,
+            0,
+            2,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            12,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            10,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1,
+            8,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            10,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            0,
+            0,
+            0,
+            9,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            10,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            10,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            3,
+            0
+          ],
+          [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            3
+          ]
+        ],
+        "per_language": {
+          "en": {
+            "count": 29,
+            "accuracy": 0.8966,
+            "macro_f1": 0.7423
+          },
+          "mixed": {
+            "count": 20,
+            "accuracy": 1.0,
+            "macro_f1": 1.0
+          },
+          "vi": {
+            "count": 30,
+            "accuracy": 0.9,
+            "macro_f1": 0.9207
+          },
+          "vi_ascii": {
+            "count": 21,
+            "accuracy": 0.9524,
+            "macro_f1": 0.9576
+          }
+        },
+        "p50_ms": 1.719,
+        "p95_ms": 1.826,
+        "error_count": 7,
+        "errors": [
+          {
+            "id": "hld005",
+            "language": "vi",
+            "text": "Nhóm tụi mình có 4 khách muốn làm dịch vụ lúc 13 giờ ngày mai",
+            "gold": "book_massage",
+            "pred": "search_courses"
+          },
+          {
+            "id": "hld020",
+            "language": "vi",
+            "text": "Mình muốn đi massage nhưng chưa rõ nên chọn khung giờ nào",
+            "gold": "book_massage",
+            "pred": "search_courses"
+          },
+          {
+            "id": "hld044",
+            "language": "vi",
+            "text": "Cho chị xem danh sách lịch hẹn hiện tại của chị",
+            "gold": "lookup_booking",
+            "pred": "search_shops"
+          },
+          {
+            "id": "hld047",
+            "language": "en",
+            "text": "Pull up my active spa reservations please",
+            "gold": "lookup_booking",
+            "pred": "cancel_booking"
+          },
+          {
+            "id": "hld066",
+            "language": "vi_ascii",
+            "text": "Gia mot suat massage body 60 phut la bao nhieu?",
+            "gold": "search_courses",
+            "pred": "book_massage"
+          },
+          {
+            "id": "hld095",
+            "language": "en",
+            "text": "Hey, anybody available to chat?",
+            "gold": "greeting",
+            "pred": "search_slots"
+          },
+          {
+            "id": "hld099",
+            "language": "en",
+            "text": "Book a hotel room in Tokyo for three nights",
+            "gold": "unknown",
+            "pred": "book_massage"
+          }
+        ]
+      }
+    },
+    "holdout_v3": {
+      "baseline_keyword": {
+        "count": 100,
+        "accuracy": 0.31,
+        "macro_f1": 0.3212,
+        "macro_precision": 0.5394,
+        "macro_recall": 0.31,
+        "per_intent": {
+          "book_massage": {
+            "precision": 0.5,
+            "recall": 0.5,
+            "f1-score": 0.5,
+            "support": 10
+          },
+          "modify_booking": {
+            "precision": 1.0,
+            "recall": 0.2,
+            "f1-score": 0.3333,
+            "support": 10
+          },
+          "cancel_booking": {
+            "precision": 0.6667,
+            "recall": 0.2,
+            "f1-score": 0.3077,
+            "support": 10
+          },
+          "lookup_booking": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1-score": 0.0,
+            "support": 10
+          },
+          "search_shops": {
+            "precision": 0.5714,
+            "recall": 0.4,
+            "f1-score": 0.4706,
+            "support": 10
+          },
+          "search_courses": {
+            "precision": 1.0,
+            "recall": 0.2,
+            "f1-score": 0.3333,
+            "support": 10
+          },
+          "search_slots": {
+            "precision": 0.2857,
+            "recall": 0.2,
+            "f1-score": 0.2353,
+            "support": 10
+          },
+          "faq": {
+            "precision": 0.2222,
+            "recall": 0.2,
+            "f1-score": 0.2105,
+            "support": 10
+          },
+          "greeting": {
+            "precision": 1.0,
+            "recall": 0.4,
+            "f1-score": 0.5714,
+            "support": 10
+          },
+          "unknown": {
+            "precision": 0.1481,
+            "recall": 0.8,
+            "f1-score": 0.25,
+            "support": 10
+          }
+        },
+        "confusion_matrix_labels": [
+          "book_massage",
+          "modify_booking",
+          "cancel_booking",
+          "lookup_booking",
+          "search_shops",
+          "search_courses",
+          "search_slots",
+          "faq",
+          "greeting",
+          "unknown"
+        ],
+        "confusion_matrix": [
+          [
+            5,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            4
+          ],
+          [
+            1,
+            2,
+            0,
+            0,
+            0,
+            0,
+            2,
+            1,
+            0,
+            4
+          ],
+          [
+            3,
+            0,
+            2,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            5
+          ],
+          [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            8
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            4,
+            0,
+            0,
+            1,
+            0,
+            5
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            2,
+            1,
+            1,
+            0,
+            6
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            2,
+            2,
+            0,
+            5
+          ],
+          [
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1,
+            2,
+            0,
+            5
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            2,
+            0,
+            0,
+            0,
+            4,
+            4
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            8
+          ]
+        ],
+        "per_language": {
+          "en": {
+            "count": 30,
+            "accuracy": 0.3667,
+            "macro_f1": 0.3568
+          },
+          "mixed": {
+            "count": 20,
+            "accuracy": 0.55,
+            "macro_f1": 0.5144
+          },
+          "vi": {
+            "count": 30,
+            "accuracy": 0.1333,
+            "macro_f1": 0.0564
+          },
+          "vi_ascii": {
+            "count": 20,
+            "accuracy": 0.25,
+            "macro_f1": 0.2056
+          }
+        },
+        "p50_ms": 0.033,
+        "p95_ms": 0.076,
+        "error_count": 69,
+        "errors": [
+          {
+            "id": "nlu3_hold_002",
+            "language": "vi_ascii",
+            "text": "len lich massage 60p cho 1 khach luc 18h toi nay",
+            "gold": "book_massage",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_005",
+            "language": "vi",
+            "text": "Nhờ bạn đặt giúp anh một buổi trị liệu vai gáy sáng mai 9 giờ",
+            "gold": "book_massage",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_007",
+            "language": "en",
+            "text": "Reserve two spots for aromatherapy tomorrow evening at 7:30pm",
+            "gold": "book_massage",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_008",
+            "language": "mixed",
+            "text": "Cho anh dat 1 slot 90m massage vao 10:30 ngay mai",
+            "gold": "book_massage",
+            "pred": "search_slots"
+          },
+          {
+            "id": "nlu3_hold_009",
+            "language": "vi",
+            "text": "Mình muốn hẹn lịch xoa bóp thư giãn cho hai vợ chồng lúc 20:00",
+            "gold": "book_massage",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_011",
+            "language": "vi",
+            "text": "Lịch hẹn lúc 17h của mình đổi sang 18h30 được không bạn?",
+            "gold": "modify_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_012",
+            "language": "vi_ascii",
+            "text": "nho doi lich da dat tu 2 nguoi thanh 3 nguoi giup minh",
+            "gold": "modify_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_013",
+            "language": "en",
+            "text": "Can we shift my booking from today to tomorrow at 3pm?",
+            "gold": "modify_booking",
+            "pred": "faq"
+          },
+          {
+            "id": "nlu3_hold_014",
+            "language": "mixed",
+            "text": "Doi time cho booking cua em sang 11:00 trua mai nha",
+            "gold": "modify_booking",
+            "pred": "search_slots"
+          },
+          {
+            "id": "nlu3_hold_015",
+            "language": "vi",
+            "text": "Mình muốn tăng thời lượng buổi massage đã đặt lên 90 phút",
+            "gold": "modify_booking",
+            "pred": "book_massage"
+          },
+          {
+            "id": "nlu3_hold_016",
+            "language": "vi_ascii",
+            "text": "chuyen giup anh lich hen sang chi nhanh khac duoc ko",
+            "gold": "modify_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_019",
+            "language": "vi",
+            "text": "Sửa giúp tôi ngày hẹn sang ngày mai nhé",
+            "gold": "modify_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_020",
+            "language": "en",
+            "text": "I need to alter my appointment time to 5:30pm",
+            "gold": "modify_booking",
+            "pred": "search_slots"
+          },
+          {
+            "id": "nlu3_hold_021",
+            "language": "vi",
+            "text": "Hủy giúp mình đơn đặt lịch chiều nay nhé, mình bận đột xuất",
+            "gold": "cancel_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_022",
+            "language": "vi_ascii",
+            "text": "toi muon huy bo cuoc hen massage ngay mai",
+            "gold": "cancel_booking",
+            "pred": "book_massage"
+          },
+          {
+            "id": "nlu3_hold_023",
+            "language": "en",
+            "text": "Please void my massage appointment for tonight",
+            "gold": "cancel_booking",
+            "pred": "book_massage"
+          },
+          {
+            "id": "nlu3_hold_025",
+            "language": "vi",
+            "text": "Cho anh xin hủy lịch đặt chỗ ngày mai lúc 10h ạ",
+            "gold": "cancel_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_026",
+            "language": "vi_ascii",
+            "text": "khong den duoc nua huy lich giup em nhe",
+            "gold": "cancel_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_027",
+            "language": "en",
+            "text": "I have to call off my reservation tomorrow",
+            "gold": "cancel_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_029",
+            "language": "vi",
+            "text": "Nhờ shop hủy giúp mình suất massage đã đặt",
+            "gold": "cancel_booking",
+            "pred": "book_massage"
+          },
+          {
+            "id": "nlu3_hold_030",
+            "language": "en",
+            "text": "Take my booking off the schedule please",
+            "gold": "cancel_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_031",
+            "language": "vi",
+            "text": "Cho mình xem lại chi tiết lịch hẹn đã đặt bằng số 0908889900",
+            "gold": "lookup_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_032",
+            "language": "vi_ascii",
+            "text": "kiem tra xem don dat lich cua toi duoc duyet chua",
+            "gold": "lookup_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_033",
+            "language": "en",
+            "text": "Can you pull up my reservation details?",
+            "gold": "lookup_booking",
+            "pred": "faq"
+          },
+          {
+            "id": "nlu3_hold_034",
+            "language": "mixed",
+            "text": "Check trang thai booking ngay mai giup minh nha",
+            "gold": "lookup_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_035",
+            "language": "vi",
+            "text": "Mình muốn tra cứu xem tối nay mình đặt lúc mấy giờ",
+            "gold": "lookup_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_036",
+            "language": "vi_ascii",
+            "text": "tim thong tin lich hen theo sdt 0911223344",
+            "gold": "lookup_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_037",
+            "language": "en",
+            "text": "Did my booking go through under 0903334455?",
+            "gold": "lookup_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_038",
+            "language": "mixed",
+            "text": "Xem lai lich massage da book cua anh duoc ko",
+            "gold": "lookup_booking",
+            "pred": "book_massage"
+          },
+          {
+            "id": "nlu3_hold_039",
+            "language": "vi",
+            "text": "Kiểm tra giúp em xem đơn đặt lịch hôm nay còn hiệu lực không",
+            "gold": "lookup_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_040",
+            "language": "en",
+            "text": "Retrieve my upcoming appointment status",
+            "gold": "lookup_booking",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_041",
+            "language": "vi",
+            "text": "Hiện tại spa mình đang có bao nhiêu cơ sở hoạt động?",
+            "gold": "search_shops",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_045",
+            "language": "vi",
+            "text": "Mình muốn tìm cơ sở massage gần nhất để ghé qua",
+            "gold": "search_shops",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_046",
+            "language": "vi_ascii",
+            "text": "liet ke cac cua hang thuoc he thong giup toi",
+            "gold": "search_shops",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_048",
+            "language": "mixed",
+            "text": "Cho xin list chi nhanh va address nhe",
+            "gold": "search_shops",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_049",
+            "language": "vi",
+            "text": "Các chi nhánh bên bạn nằm ở những khu vực nào?",
+            "gold": "search_shops",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_050",
+            "language": "en",
+            "text": "Where can I find your massage centers?",
+            "gold": "search_shops",
+            "pred": "faq"
+          },
+          {
+            "id": "nlu3_hold_051",
+            "language": "vi",
+            "text": "Spa mình có những gói trị liệu nào, gửi mình xem với",
+            "gold": "search_courses",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_052",
+            "language": "vi_ascii",
+            "text": "liet ke cac dich vu massage va gia tien giup minh",
+            "gold": "search_courses",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_053",
+            "language": "en",
+            "text": "What kinds of massage treatments are available?",
+            "gold": "search_courses",
+            "pred": "search_slots"
+          },
+          {
+            "id": "nlu3_hold_055",
+            "language": "vi",
+            "text": "Bên bạn phục vụ những liệu trình gì cho cổ vai gáy?",
+            "gold": "search_courses",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_057",
+            "language": "en",
+            "text": "Can I browse your service menu and durations?",
+            "gold": "search_courses",
+            "pred": "faq"
+          },
+          {
+            "id": "nlu3_hold_058",
+            "language": "mixed",
+            "text": "List giup anh cac package va add-on cua spa",
+            "gold": "search_courses",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_059",
+            "language": "vi",
+            "text": "Cho em tham khảo danh sách các gói dịch vụ hiện có",
+            "gold": "search_courses",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_060",
+            "language": "en",
+            "text": "Show me what body treatments you provide",
+            "gold": "search_courses",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_061",
+            "language": "vi",
+            "text": "Tối nay tầm 19h bên mình còn trống chỗ cho 2 người không?",
+            "gold": "search_slots",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_062",
+            "language": "vi_ascii",
+            "text": "ngay mai con khung gio nao ranh buoi chieu khong ban",
+            "gold": "search_slots",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_064",
+            "language": "mixed",
+            "text": "Check ho minh xem 14:00 tomorrow con giuong trong ko",
+            "gold": "search_slots",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_065",
+            "language": "vi",
+            "text": "Chiều nay có kỹ thuật viên nào trống lịch lúc 15:00 không?",
+            "gold": "search_slots",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_066",
+            "language": "vi_ascii",
+            "text": "con cho trong cho 3 nguoi vao sang mai khong a",
+            "gold": "search_slots",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_067",
+            "language": "en",
+            "text": "What openings remain for a 60-minute session tomorrow?",
+            "gold": "search_slots",
+            "pred": "faq"
+          },
+          {
+            "id": "nlu3_hold_069",
+            "language": "vi",
+            "text": "Xem giúp mình lịch trống ngày mai ở chi nhánh chính nhé",
+            "gold": "search_slots",
+            "pred": "search_shops"
+          },
+          {
+            "id": "nlu3_hold_070",
+            "language": "en",
+            "text": "Is there availability around 6pm this evening?",
+            "gold": "search_slots",
+            "pred": "faq"
+          },
+          {
+            "id": "nlu3_hold_071",
+            "language": "vi",
+            "text": "Nếu mình đến trễ 10 phút thì liệu trình có bị rút ngắn không?",
+            "gold": "faq",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_072",
+            "language": "vi_ascii",
+            "text": "spa co chap nhan thanh toan bang the tin dung khong",
+            "gold": "faq",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_073",
+            "language": "en",
+            "text": "Is parking available for customers arriving by car?",
+            "gold": "faq",
+            "pred": "search_slots"
+          },
+          {
+            "id": "nlu3_hold_074",
+            "language": "mixed",
+            "text": "Chinh sach refund khi cancel truoc 2 gio la nhu nao?",
+            "gold": "faq",
+            "pred": "cancel_booking"
+          },
+          {
+            "id": "nlu3_hold_075",
+            "language": "vi",
+            "text": "Khách đi cùng cặp đôi có được bố trí phòng riêng không ạ?",
+            "gold": "faq",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_076",
+            "language": "vi_ascii",
+            "text": "toi bi dau lung co nen massage bam huyet khong",
+            "gold": "faq",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_078",
+            "language": "mixed",
+            "text": "Goi membership co duoc chia se cho nguoi than dung chung ko?",
+            "gold": "faq",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_079",
+            "language": "vi",
+            "text": "Điểm thưởng thành viên tích lũy có thời hạn sử dụng không?",
+            "gold": "faq",
+            "pred": "view_loyalty"
+          },
+          {
+            "id": "nlu3_hold_081",
+            "language": "vi",
+            "text": "Chào shop, mình cần tư vấn một chút ạ",
+            "gold": "greeting",
+            "pred": "search_shops"
+          },
+          {
+            "id": "nlu3_hold_082",
+            "language": "vi_ascii",
+            "text": "xin chao ban oi",
+            "gold": "greeting",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_085",
+            "language": "vi",
+            "text": "Xin chào, rất vui được hỗ trợ",
+            "gold": "greeting",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_086",
+            "language": "vi_ascii",
+            "text": "chao anh chi nhan vien a",
+            "gold": "greeting",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_087",
+            "language": "en",
+            "text": "Hey, good afternoon!",
+            "gold": "greeting",
+            "pred": "unknown"
+          },
+          {
+            "id": "nlu3_hold_089",
+            "language": "vi",
+            "text": "Alo, chào buổi sáng shop",
+            "gold": "greeting",
+            "pred": "search_shops"
+          },
+          {
+            "id": "nlu3_hold_093",
+            "language": "en",
+            "text": "Help me debug this React state hook error",
+            "gold": "unknown",
+            "pred": "help"
+          },
+          {
+            "id": "nlu3_hold_100",
+            "language": "en",
+            "text": "Explain quantum entanglement in simple terms",
+            "gold": "unknown",
+            "pred": "faq"
+          }
+        ]
+      },
+      "tfidf_logreg": {
+        "count": 100,
+        "accuracy": 0.94,
+        "macro_f1": 0.9398,
+        "macro_precision": 0.9433,
+        "macro_recall": 0.94,
+        "per_intent": {
+          "book_massage": {
+            "precision": 0.8333,
+            "recall": 1.0,
+            "f1-score": 0.9091,
+            "support": 10
+          },
+          "modify_booking": {
+            "precision": 0.9,
+            "recall": 0.9,
+            "f1-score": 0.9,
+            "support": 10
+          },
+          "cancel_booking": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 10
+          },
+          "lookup_booking": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 10
+          },
+          "search_shops": {
+            "precision": 0.9,
+            "recall": 0.9,
+            "f1-score": 0.9,
+            "support": 10
+          },
+          "search_courses": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 10
+          },
+          "search_slots": {
+            "precision": 0.9,
+            "recall": 0.9,
+            "f1-score": 0.9,
+            "support": 10
+          },
+          "faq": {
+            "precision": 0.9,
+            "recall": 0.9,
+            "f1-score": 0.9,
+            "support": 10
+          },
+          "greeting": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 10
+          },
+          "unknown": {
+            "precision": 1.0,
+            "recall": 0.8,
+            "f1-score": 0.8889,
+            "support": 10
+          }
+        },
+        "confusion_matrix_labels": [
+          "book_massage",
+          "modify_booking",
+          "cancel_booking",
+          "lookup_booking",
+          "search_shops",
+          "search_courses",
+          "search_slots",
+          "faq",
+          "greeting",
+          "unknown"
+        ],
+        "confusion_matrix": [
+          [
+            10,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            9,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            10,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            10,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            9,
+            0,
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            10,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            9,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            9,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            10,
+            0
+          ],
+          [
+            1,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            8
+          ]
+        ],
+        "per_language": {
+          "en": {
+            "count": 30,
+            "accuracy": 0.9,
+            "macro_f1": 0.8981
+          },
+          "mixed": {
+            "count": 20,
+            "accuracy": 0.95,
+            "macro_f1": 0.9467
+          },
+          "vi": {
+            "count": 30,
+            "accuracy": 0.9333,
+            "macro_f1": 0.9314
+          },
+          "vi_ascii": {
+            "count": 20,
+            "accuracy": 1.0,
+            "macro_f1": 1.0
+          }
+        },
+        "p50_ms": 0.593,
+        "p95_ms": 0.672,
+        "error_count": 6,
+        "errors": [
+          {
+            "id": "nlu3_hold_015",
+            "language": "vi",
+            "text": "Mình muốn tăng thời lượng buổi massage đã đặt lên 90 phút",
+            "gold": "modify_booking",
+            "pred": "book_massage"
+          },
+          {
+            "id": "nlu3_hold_050",
+            "language": "en",
+            "text": "Where can I find your massage centers?",
+            "gold": "search_shops",
+            "pred": "faq"
+          },
+          {
+            "id": "nlu3_hold_069",
+            "language": "vi",
+            "text": "Xem giúp mình lịch trống ngày mai ở chi nhánh chính nhé",
+            "gold": "search_slots",
+            "pred": "search_shops"
+          },
+          {
+            "id": "nlu3_hold_073",
+            "language": "en",
+            "text": "Is parking available for customers arriving by car?",
+            "gold": "faq",
+            "pred": "search_slots"
+          },
+          {
+            "id": "nlu3_hold_097",
+            "language": "en",
+            "text": "Write an email apologizing to my manager",
+            "gold": "unknown",
+            "pred": "modify_booking"
+          },
+          {
+            "id": "nlu3_hold_098",
+            "language": "mixed",
+            "text": "Dat cho minh ve xem phim toi nay",
+            "gold": "unknown",
+            "pred": "book_massage"
+          }
+        ]
+      },
+      "tfidf_linear_svm": {
+        "count": 100,
+        "accuracy": 0.97,
+        "macro_f1": 0.9699,
+        "macro_precision": 0.9718,
+        "macro_recall": 0.97,
+        "per_intent": {
+          "book_massage": {
+            "precision": 0.9091,
+            "recall": 1.0,
+            "f1-score": 0.9524,
+            "support": 10
+          },
+          "modify_booking": {
+            "precision": 1.0,
+            "recall": 0.9,
+            "f1-score": 0.9474,
+            "support": 10
+          },
+          "cancel_booking": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 10
+          },
+          "lookup_booking": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 10
+          },
+          "search_shops": {
+            "precision": 0.9,
+            "recall": 0.9,
+            "f1-score": 0.9,
+            "support": 10
+          },
+          "search_courses": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 10
+          },
+          "search_slots": {
+            "precision": 1.0,
+            "recall": 0.9,
+            "f1-score": 0.9474,
+            "support": 10
+          },
+          "faq": {
+            "precision": 0.9091,
+            "recall": 1.0,
+            "f1-score": 0.9524,
+            "support": 10
+          },
+          "greeting": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 10
+          },
+          "unknown": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 10
+          }
+        },
+        "confusion_matrix_labels": [
+          "book_massage",
+          "modify_booking",
+          "cancel_booking",
+          "lookup_booking",
+          "search_shops",
+          "search_courses",
+          "search_slots",
+          "faq",
+          "greeting",
+          "unknown"
+        ],
+        "confusion_matrix": [
+          [
+            10,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            9,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            10,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            10,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            9,
+            0,
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            10,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            9,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            10,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            10,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            10
+          ]
+        ],
+        "per_language": {
+          "en": {
+            "count": 30,
+            "accuracy": 0.9667,
+            "macro_f1": 0.9657
+          },
+          "mixed": {
+            "count": 20,
+            "accuracy": 1.0,
+            "macro_f1": 1.0
+          },
+          "vi": {
+            "count": 30,
+            "accuracy": 0.9333,
+            "macro_f1": 0.9314
+          },
+          "vi_ascii": {
+            "count": 20,
+            "accuracy": 1.0,
+            "macro_f1": 1.0
+          }
+        },
+        "p50_ms": 1.731,
+        "p95_ms": 1.809,
+        "error_count": 3,
+        "errors": [
+          {
+            "id": "nlu3_hold_015",
+            "language": "vi",
+            "text": "Mình muốn tăng thời lượng buổi massage đã đặt lên 90 phút",
+            "gold": "modify_booking",
+            "pred": "book_massage"
+          },
+          {
+            "id": "nlu3_hold_050",
+            "language": "en",
+            "text": "Where can I find your massage centers?",
+            "gold": "search_shops",
+            "pred": "faq"
+          },
+          {
+            "id": "nlu3_hold_069",
+            "language": "vi",
+            "text": "Xem giúp mình lịch trống ngày mai ở chi nhánh chính nhé",
+            "gold": "search_slots",
+            "pred": "search_shops"
+          }
+        ]
+      }
+    }
+  },
+  "independent_slot_extraction": {
+    "holdout_v2": {
+      "full_turn_slot_accuracy": 0.82,
+      "entity_exact_pairs": {
+        "true_positive": 97,
+        "predicted": 108,
+        "actual": 111,
+        "precision": 0.8981481481481481,
+        "recall": 0.8738738738738738,
+        "f1": 0.8858447488584474
+      }
+    },
+    "holdout_v3": {
+      "full_turn_slot_accuracy": 0.6,
+      "entity_exact_pairs": {
+        "true_positive": 26,
+        "predicted": 64,
+        "actual": 78,
+        "precision": 0.40625,
+        "recall": 0.3333333333333333,
+        "f1": 0.36619718309859156
+      }
+    }
+  }
+}
