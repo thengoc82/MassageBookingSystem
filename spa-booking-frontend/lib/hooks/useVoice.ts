@@ -41,6 +41,8 @@ export function plainSpeech(markdown: string): string {
     .trim();
 }
 
+const SILENCE_MS = 1800;
+
 /** Dictation: fills the message box with what the user says. */
 export function useSpeechInput(locale: string, onText: (text: string) => void, onFinal?: (text: string) => void) {
   const [listening, setListening] = useState(false);
@@ -48,6 +50,7 @@ export function useSpeechInput(locale: string, onText: (text: string) => void, o
   const callback = useRef(onText);
   const finalCallback = useRef(onFinal);
   const lastText = useRef("");
+  const silence = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => { callback.current = onText; finalCallback.current = onFinal; }, [onText, onFinal]);
   const supported = useClientValue(() => recognitionCtor() !== null);
 
@@ -60,12 +63,19 @@ export function useSpeechInput(locale: string, onText: (text: string) => void, o
     const next = new Ctor();
     next.lang = speechLang(locale);
     next.interimResults = true;
-    next.continuous = false;
+    // Keep listening through short pauses ("mười ... ba giờ"); stop after a quiet moment.
+    next.continuous = true;
     next.onresult = (event) => {
       const text = Array.from(event.results).map((result) => result[0].transcript).join(" ").trim();
-      if (text) { lastText.current = text; callback.current(text); }
+      if (text) {
+        lastText.current = text;
+        callback.current(text);
+        if (silence.current) clearTimeout(silence.current);
+        silence.current = setTimeout(() => next.stop(), SILENCE_MS);
+      }
     };
     next.onend = () => {
+      if (silence.current) clearTimeout(silence.current);
       setListening(false);
       const text = lastText.current;
       lastText.current = "";
@@ -84,6 +94,9 @@ export function useSpeechInput(locale: string, onText: (text: string) => void, o
 }
 
 const MAX_RECORDING_MS = 60_000;
+const NO_SPEECH_MS = 8_000;   // nobody spoke: stop instead of recording silence
+const END_SILENCE_MS = 1_500; // quiet after speech: the sentence is finished
+const SPEECH_LEVEL = 0.03;    // RMS of the mic signal that counts as speech
 const RECORDING_TYPES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
 
 function recordingSupported(): boolean {
@@ -104,7 +117,11 @@ export function useVoiceMessage(
   onError: (reason: "unavailable" | "failed" | "denied" | "empty") => void,
 ) {
   const [status, setStatus] = useState<VoiceMessageStatus>("idle");
+  const [level, setLevel] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
   const supported = useClientValue(recordingSupported);
+  const meter = useRef<{ timer: ReturnType<typeof setInterval>; context: AudioContext } | null>(null);
+  const heardSpeech = useRef(false);
   const recorder = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -115,6 +132,12 @@ export function useVoiceMessage(
   const release = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
+    if (meter.current) {
+      clearInterval(meter.current.timer);
+      void meter.current.context.close().catch(() => {});
+      meter.current = null;
+    }
+    setLevel(0);
     stream.current?.getTracks().forEach((track) => track.stop());
     stream.current = null;
   }, []);
@@ -144,23 +167,60 @@ export function useVoiceMessage(
     cancelled.current = false;
     let media: MediaStream;
     try {
-      media = await navigator.mediaDevices.getUserMedia({ audio: true });
+      media = await navigator.mediaDevices.getUserMedia({
+        // Clean, mono speech is what makes recognition accurate.
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
     } catch {
       callbacks.current.onError("denied");
       return;
     }
     stream.current = media;
     const mimeType = RECORDING_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
-    const next = new MediaRecorder(media, mimeType ? { mimeType } : undefined);
+    const next = new MediaRecorder(media, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: 64_000 });
     const chunks: Blob[] = [];
     next.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
     next.onstop = () => {
       recorder.current = null;
       release();
-      if (cancelled.current || !chunks.length) { setStatus("idle"); return; }
+      if (cancelled.current) { setStatus("idle"); return; }
+      if (!chunks.length || !heardSpeech.current) { setStatus("idle"); callbacks.current.onError("empty"); return; }
       void upload(new Blob(chunks, { type: next.mimeType || mimeType || "audio/webm" }));
     };
     recorder.current = next;
+    heardSpeech.current = false;
+    // Without Web Audio we cannot tell speech from silence, so keep the recording.
+    const Audio = window.AudioContext
+      || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (Audio) {
+      try {
+        const context = new Audio();
+        const analyser = context.createAnalyser();
+        analyser.fftSize = 512;
+        context.createMediaStreamSource(media).connect(analyser);
+        const samples = new Uint8Array(analyser.fftSize);
+        const startedAt = Date.now();
+        let lastLoud = startedAt;
+        const timer = setInterval(() => {
+          analyser.getByteTimeDomainData(samples);
+          let sum = 0;
+          for (const value of samples) sum += ((value - 128) / 128) ** 2;
+          const rms = Math.sqrt(sum / samples.length);
+          const now = Date.now();
+          setLevel(Math.min(1, rms * 5));
+          setElapsed(Math.floor((now - startedAt) / 1000));
+          if (rms > SPEECH_LEVEL) { heardSpeech.current = true; lastLoud = now; }
+          const done = heardSpeech.current ? now - lastLoud > END_SILENCE_MS : now - startedAt > NO_SPEECH_MS;
+          if (done && next.state === "recording") next.stop();
+        }, 100);
+        meter.current = { timer, context };
+      } catch {
+        heardSpeech.current = true;
+      }
+    } else {
+      heardSpeech.current = true;
+    }
+    setElapsed(0);
     next.start();
     setStatus("recording");
     timer.current = setTimeout(() => { if (next.state === "recording") next.stop(); }, MAX_RECORDING_MS);
@@ -170,13 +230,18 @@ export function useVoiceMessage(
     if (recorder.current?.state === "recording") recorder.current.stop();
   }, []);
 
+  const cancel = useCallback(() => {
+    cancelled.current = true;
+    if (recorder.current?.state === "recording") recorder.current.stop();
+  }, []);
+
   useEffect(() => () => {
     cancelled.current = true;
     if (recorder.current?.state === "recording") recorder.current.stop();
     release();
   }, [release]);
 
-  return { supported, status, start, stop };
+  return { supported, status, level, elapsed, start, stop, cancel };
 }
 
 /** Reads assistant replies aloud when the user turns it on; the choice is remembered. */

@@ -20,6 +20,7 @@ from chatbot.app.chat_choices import (
 
 from chatbot.app.config import Settings
 from chatbot.app.llm import LLMService, OpenAILLMService
+from chatbot.app.local_stt import LocalWhisper, local_stt_installed
 from chatbot.conversation.booking_details import (
     LOCAL_ZONE,
     ambiguous_booking_fields,
@@ -517,6 +518,7 @@ class ChatEndpoint:
         self._response_generator = ResponseGenerator(self._llm_service)
         self._tool_orchestrator: ToolOrchestrator | None = None
         self._initialized = False
+        self._local_stt: LocalWhisper | None = None
         self._session_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
     async def initialize(self) -> None:
@@ -574,10 +576,15 @@ class ChatEndpoint:
         self._planner = Planner(self._llm_service, self._tool_registry)
         self._initialized = True
 
+    @property
+    def transcription_available(self) -> bool:
+        has_openai = bool(self._settings.openai_api_key) and getattr(self._llm_service, "client", None) is not None
+        return has_openai or (self._settings.local_stt_enabled and local_stt_installed())
+
     async def transcribe_audio(self, audio: bytes, content_type: str, session_id: str,
                                locale: str | None) -> str:
         """Speech-to-text for a recorded voice message; the text then goes through /chat."""
-        if not self._settings.openai_api_key:
+        if not self.transcription_available:
             raise HTTPException(status_code=503, detail="Speech recognition is not configured")
         self._rate_limiter.check(session_id)
         mime = (content_type or "audio/webm").split(";")[0].strip().lower()
@@ -585,9 +592,19 @@ class ChatEndpoint:
                      "audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-wav": "wav"}.get(mime)
         if extension is None:
             raise HTTPException(status_code=415, detail="Unsupported audio format")
-        client = getattr(self._llm_service, "client", None)
+        client = getattr(self._llm_service, "client", None) if self._settings.openai_api_key else None
         if client is None:
-            raise HTTPException(status_code=503, detail="Speech recognition is not configured")
+            # No OpenAI key: transcribe on this machine with faster-whisper.
+            if self._local_stt is None:
+                self._local_stt = LocalWhisper(
+                    self._settings.local_stt_model, self._settings.local_stt_device,
+                    self._settings.local_stt_compute_type)
+            try:
+                text = await self._local_stt.transcribe(audio, extension, locale)
+            except Exception as exc:
+                self._logger.exception("Local speech transcription failed", extra={"error": str(exc)})
+                raise HTTPException(status_code=502, detail="Speech recognition failed") from exc
+            return spoken_numbers_to_digits(text)
         options: dict[str, str] = {}
         if locale == "vi":
             # Pin Vietnamese (short clips are often misdetected). An English UI leaves
@@ -4730,6 +4747,10 @@ def create_app() -> FastAPI:
         if session_key.version != 4 or str(session_key) != request.session_id:
             raise HTTPException(status_code=422, detail="session_id must be a UUIDv4 bearer secret")
         return await chat_endpoint.process_message(request)
+
+    @app.get("/transcribe/status")
+    async def transcribe_status() -> dict:
+        return {"available": chat_endpoint.transcription_available}
 
     @app.post("/transcribe")
     async def transcribe(request: Request) -> dict:

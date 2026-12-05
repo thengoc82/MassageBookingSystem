@@ -55,6 +55,16 @@ export default function ChatWindow({ onClose }: Props) {
   // Recording + server transcription is preferred; browser dictation is the fallback
   // (no API key on the server, or no MediaRecorder).
   const [serverStt, setServerStt] = useState(true);
+  // Ask once whether the server can transcribe, so the first tap already uses the right mode.
+  useEffect(() => {
+    if (typeof fetch !== "function" || typeof MediaRecorder === "undefined") return;
+    let active = true;
+    fetch(`${CHAT_BASE_URL}/transcribe/status`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body: { available?: boolean } | null) => { if (active && body && body.available === false) setServerStt(false); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
   const voiceIn = useSpeechInput(locale, setInput, (text) => { setInput(""); void sendMessage(text); });
   const voiceMsg = useVoiceMessage(
@@ -606,6 +616,15 @@ export default function ChatWindow({ onClose }: Props) {
           >
             {t("Send")}</button>
         </div>
+        {useRecorder && voiceMsg.status === "recording" && <div role="status" aria-label={t("Recording")}
+          className="mb-2 flex items-center gap-2 rounded-[10px] bg-booked-soft px-3 py-2 text-xs text-booked-deep">
+          <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-booked-deep" />
+          <span className="tabular-nums">{Math.floor(voiceMsg.elapsed / 60)}:{String(voiceMsg.elapsed % 60).padStart(2, "0")}</span>
+          <span aria-hidden="true" className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/70">
+            <span className="block h-full rounded-full bg-booked-deep transition-[width] duration-100" style={{ width: `${Math.round(voiceMsg.level * 100)}%` }} />
+          </span>
+          <button type="button" onClick={voiceMsg.cancel} className="font-semibold underline">{t("Cancel")}</button>
+        </div>}
         {voiceNotice && <p role="status" className="mt-2 text-xs leading-snug text-booked-deep">{voiceNotice}</p>}
         <p className="mt-2 text-xs leading-snug text-ink-soft">
           {t("Times are checked again when you confirm, so a slot can change if someone books first.")}</p>
