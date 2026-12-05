@@ -118,6 +118,8 @@ from chatbot.tools.write_tools import (
     PurchasePackageTool,
 )
 
+MAX_AUDIO_BYTES = 5 * 1024 * 1024
+
 BOOKING_PHONE_RE = re.compile(r"(?<![\d+])(?:0\d{9,10}|\+84\d{9,10}|84\d{9,10}|\+[1-9]\d{8,14})(?!\d)")
 
 
@@ -595,6 +597,36 @@ class ChatEndpoint:
         self._tool_orchestrator = ToolOrchestrator(self._tool_registry)
         self._planner = Planner(self._llm_service, self._tool_registry)
         self._initialized = True
+
+    async def transcribe_audio(self, audio: bytes, content_type: str, session_id: str,
+                               locale: str | None) -> str:
+        """Speech-to-text for a recorded voice message; the text then goes through /chat."""
+        if not self._settings.openai_api_key:
+            raise HTTPException(status_code=503, detail="Speech recognition is not configured")
+        self._rate_limiter.check(session_id)
+        mime = (content_type or "audio/webm").split(";")[0].strip().lower()
+        extension = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "mp4",
+                     "audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-wav": "wav"}.get(mime)
+        if extension is None:
+            raise HTTPException(status_code=415, detail="Unsupported audio format")
+        client = getattr(self._llm_service, "client", None)
+        if client is None:
+            raise HTTPException(status_code=503, detail="Speech recognition is not configured")
+        options: dict[str, str] = {}
+        if locale == "vi":
+            # Pin Vietnamese (short clips are often misdetected). An English UI leaves
+            # detection on so a Vietnamese speaker is still understood.
+            options = {"language": "vi", "prompt": "Đặt lịch massage, chi nhánh, dịch vụ, số điện thoại."}
+        try:
+            result = await client.audio.transcriptions.create(
+                model=self._settings.stt_model,
+                file=(f"voice.{extension}", audio, mime),
+                **options,
+            )
+        except Exception as exc:
+            self._logger.exception("Speech transcription failed", extra={"error": str(exc)})
+            raise HTTPException(status_code=502, detail="Speech recognition failed") from exc
+        return (result.text or "").strip()
 
     async def close(self) -> None:
         """Clean up resources."""
@@ -4867,6 +4899,31 @@ def create_app() -> FastAPI:
         if session_key.version != 4 or str(session_key) != request.session_id:
             raise HTTPException(status_code=422, detail="session_id must be a UUIDv4 bearer secret")
         return await chat_endpoint.process_message(request)
+
+    @app.post("/transcribe")
+    async def transcribe(request: Request) -> dict:
+        """Raw audio body (audio/webm, audio/mp4, ...) in, text out. No audio is stored."""
+        session_id = request.headers.get("x-session-id", "")
+        try:
+            if UUID(session_id).version != 4:
+                raise ValueError
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail="X-Session-Id must be a UUIDv4") from error
+        declared = request.headers.get("content-length")
+        if declared and declared.isdigit() and int(declared) > MAX_AUDIO_BYTES:
+            raise HTTPException(status_code=413, detail="Recording is too long")
+        audio = await request.body()
+        if not audio:
+            raise HTTPException(status_code=422, detail="Empty recording")
+        if len(audio) > MAX_AUDIO_BYTES:
+            raise HTTPException(status_code=413, detail="Recording is too long")
+        try:
+            text = await chat_endpoint.transcribe_audio(
+                audio, request.headers.get("content-type", ""), session_id,
+                request.headers.get("x-locale"))
+        except RateLimitExceeded as error:
+            raise HTTPException(status_code=429, detail="Too many requests") from error
+        return {"text": text}
 
     @app.get("/health")
     async def health() -> dict:

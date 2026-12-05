@@ -3,8 +3,8 @@ import { useLocale } from "@/contexts/LocaleContext";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { X, Loader2, Mic, MicOff, Volume2, VolumeX } from "lucide-react";
-import { useChat } from "@/lib/hooks/useChat";
-import { useSpeechInput, useSpeechOutput } from "@/lib/hooks/useVoice";
+import { useChat, CHAT_BASE_URL } from "@/lib/hooks/useChat";
+import { useSpeechInput, useSpeechOutput, useVoiceMessage } from "@/lib/hooks/useVoice";
 import type { ChatChoiceOption } from "@/lib/hooks/useChat";
 import { useAuth } from "@/contexts/AuthContext";
 import ChatMessage from "./ChatMessage";
@@ -33,6 +33,7 @@ export default function ChatWindow({ onClose }: Props) {
   const [otpInput, setOtpInput] = useState("");
   const { user } = useAuth();
   const {
+    sessionId,
     messages,
     input,
     setInput,
@@ -51,7 +52,32 @@ export default function ChatWindow({ onClose }: Props) {
     syncPaymentStatus,
   } = useChat(user?.id ?? null);
 
-  const voiceIn = useSpeechInput(locale, setInput);
+  // Recording + server transcription is preferred; browser dictation is the fallback
+  // (no API key on the server, or no MediaRecorder).
+  const [serverStt, setServerStt] = useState(true);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+  const voiceIn = useSpeechInput(locale, setInput, (text) => { setInput(""); void sendMessage(text); });
+  const voiceMsg = useVoiceMessage(
+    CHAT_BASE_URL, sessionId, locale,
+    (text) => { setVoiceNotice(null); void sendMessage(text); },
+    (reason) => {
+      if (reason === "unavailable") setServerStt(false);
+      setVoiceNotice(t(
+        reason === "denied" ? "Microphone access was blocked. Allow it in your browser to send voice messages." :
+        reason === "empty" ? "I couldn't hear anything. Please try again." :
+        reason === "unavailable" ? "Voice messages aren't available right now. Tap the microphone to dictate instead." :
+        "I couldn't process that recording. Please try again."));
+    },
+  );
+  const useRecorder = voiceMsg.supported && serverStt;
+  const micSupported = useRecorder || voiceIn.supported;
+  const micActive = useRecorder ? voiceMsg.status === "recording" : voiceIn.listening;
+  const micBusy = voiceMsg.status === "transcribing";
+  const onMic = () => {
+    setVoiceNotice(null);
+    if (useRecorder) { if (micActive) voiceMsg.stop(); else void voiceMsg.start(); return; }
+    if (micActive) voiceIn.stop(); else voiceIn.start();
+  };
   const voiceOut = useSpeechOutput(locale);
   const lastSpoken = useRef<string | null>(messages[messages.length - 1]?.id ?? null);
 
@@ -612,19 +638,20 @@ export default function ChatWindow({ onClose }: Props) {
             rows={1}
             disabled={isLoading}
             placeholder={
-              isLoading ? t("Waiting for response…") : voiceIn.listening ? t("Listening…") : t("Type a message…")
+              isLoading ? t("Waiting for response…") : micBusy ? t("Transcribing…") : micActive ? t("Listening…") : t("Type a message…")
             }
             className="min-h-11 flex-1 resize-none rounded-[10px] border border-line bg-white px-3.5 py-2.5 text-[0.9375rem] disabled:cursor-not-allowed disabled:bg-cream"
           />
-          {voiceIn.supported && <button
+          {micSupported && <button
             type="button"
-            onClick={voiceIn.listening ? voiceIn.stop : voiceIn.start}
-            disabled={isLoading}
-            aria-pressed={voiceIn.listening}
-            aria-label={t(voiceIn.listening ? "Stop listening" : "Speak your message")}
-            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border transition-colors disabled:opacity-50 ${voiceIn.listening ? "border-booked bg-booked-soft text-booked-deep" : "border-line bg-white text-espresso hover:bg-bronze-soft"}`}
+            onClick={onMic}
+            disabled={isLoading || micBusy}
+            aria-pressed={micActive}
+            aria-label={t(micActive ? "Stop listening" : "Speak your message")}
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border transition-colors disabled:opacity-50 ${micActive ? "border-booked bg-booked-soft text-booked-deep" : "border-line bg-white text-espresso hover:bg-bronze-soft"}`}
           >
-            {voiceIn.listening ? <MicOff size={20} aria-hidden="true" /> : <Mic size={20} aria-hidden="true" />}
+            {micBusy ? <Loader2 size={20} className="animate-spin" aria-hidden="true" /> :
+              micActive ? <MicOff size={20} aria-hidden="true" /> : <Mic size={20} aria-hidden="true" />}
           </button>}
           <button
             type="submit"
@@ -633,6 +660,7 @@ export default function ChatWindow({ onClose }: Props) {
           >
             {t("Send")}</button>
         </div>
+        {voiceNotice && <p role="status" className="mt-2 text-xs leading-snug text-booked-deep">{voiceNotice}</p>}
         <p className="mt-2 text-xs leading-snug text-ink-soft">
           {t("Times are checked again when you confirm, so a slot can change if someone books first.")}</p>
       </form>

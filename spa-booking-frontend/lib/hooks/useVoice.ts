@@ -42,11 +42,13 @@ export function plainSpeech(markdown: string): string {
 }
 
 /** Dictation: fills the message box with what the user says. */
-export function useSpeechInput(locale: string, onText: (text: string) => void) {
+export function useSpeechInput(locale: string, onText: (text: string) => void, onFinal?: (text: string) => void) {
   const [listening, setListening] = useState(false);
   const recognition = useRef<Recognition | null>(null);
   const callback = useRef(onText);
-  useEffect(() => { callback.current = onText; }, [onText]);
+  const finalCallback = useRef(onFinal);
+  const lastText = useRef("");
+  useEffect(() => { callback.current = onText; finalCallback.current = onFinal; }, [onText, onFinal]);
   const supported = useClientValue(() => recognitionCtor() !== null);
 
   const stop = useCallback(() => recognition.current?.stop(), []);
@@ -61,11 +63,17 @@ export function useSpeechInput(locale: string, onText: (text: string) => void) {
     next.continuous = false;
     next.onresult = (event) => {
       const text = Array.from(event.results).map((result) => result[0].transcript).join(" ").trim();
-      if (text) callback.current(text);
+      if (text) { lastText.current = text; callback.current(text); }
     };
-    next.onend = () => setListening(false);
+    next.onend = () => {
+      setListening(false);
+      const text = lastText.current;
+      lastText.current = "";
+      if (text) finalCallback.current?.(text);
+    };
     next.onerror = () => setListening(false);
     recognition.current = next;
+    lastText.current = "";
     setListening(true);
     try { next.start(); } catch { setListening(false); }
   }, [locale]);
@@ -73,6 +81,102 @@ export function useSpeechInput(locale: string, onText: (text: string) => void) {
   useEffect(() => () => recognition.current?.stop(), []);
 
   return { supported, listening, start, stop };
+}
+
+const MAX_RECORDING_MS = 60_000;
+const RECORDING_TYPES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+
+function recordingSupported(): boolean {
+  return typeof window !== "undefined" && typeof MediaRecorder !== "undefined"
+    && !!navigator.mediaDevices?.getUserMedia;
+}
+
+export type VoiceMessageStatus = "idle" | "recording" | "transcribing";
+
+/**
+ * Voice message: records the microphone, uploads the audio to the chatbot's
+ * /transcribe endpoint, and hands the recognised text to onTranscript (which sends it).
+ * Nothing is kept on the device after the upload.
+ */
+export function useVoiceMessage(
+  baseUrl: string, sessionId: string, locale: string,
+  onTranscript: (text: string) => void,
+  onError: (reason: "unavailable" | "failed" | "denied" | "empty") => void,
+) {
+  const [status, setStatus] = useState<VoiceMessageStatus>("idle");
+  const supported = useClientValue(recordingSupported);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const stream = useRef<MediaStream | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelled = useRef(false);
+  const callbacks = useRef({ onTranscript, onError });
+  useEffect(() => { callbacks.current = { onTranscript, onError }; }, [onTranscript, onError]);
+
+  const release = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    stream.current?.getTracks().forEach((track) => track.stop());
+    stream.current = null;
+  }, []);
+
+  const upload = useCallback(async (blob: Blob) => {
+    setStatus("transcribing");
+    try {
+      const response = await fetch(`${baseUrl}/transcribe`, {
+        method: "POST",
+        headers: { "Content-Type": blob.type.split(";")[0] || "audio/webm", "X-Session-Id": sessionId, "X-Locale": locale },
+        body: blob,
+      });
+      if (response.status === 503) { callbacks.current.onError("unavailable"); return; }
+      if (!response.ok) { callbacks.current.onError("failed"); return; }
+      const { text } = (await response.json()) as { text?: string };
+      if (text?.trim()) callbacks.current.onTranscript(text.trim());
+      else callbacks.current.onError("empty");
+    } catch {
+      callbacks.current.onError("failed");
+    } finally {
+      setStatus("idle");
+    }
+  }, [baseUrl, sessionId, locale]);
+
+  const start = useCallback(async () => {
+    if (!recordingSupported() || recorder.current) return;
+    cancelled.current = false;
+    let media: MediaStream;
+    try {
+      media = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      callbacks.current.onError("denied");
+      return;
+    }
+    stream.current = media;
+    const mimeType = RECORDING_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
+    const next = new MediaRecorder(media, mimeType ? { mimeType } : undefined);
+    const chunks: Blob[] = [];
+    next.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+    next.onstop = () => {
+      recorder.current = null;
+      release();
+      if (cancelled.current || !chunks.length) { setStatus("idle"); return; }
+      void upload(new Blob(chunks, { type: next.mimeType || mimeType || "audio/webm" }));
+    };
+    recorder.current = next;
+    next.start();
+    setStatus("recording");
+    timer.current = setTimeout(() => { if (next.state === "recording") next.stop(); }, MAX_RECORDING_MS);
+  }, [release, upload]);
+
+  const stop = useCallback(() => {
+    if (recorder.current?.state === "recording") recorder.current.stop();
+  }, []);
+
+  useEffect(() => () => {
+    cancelled.current = true;
+    if (recorder.current?.state === "recording") recorder.current.stop();
+    release();
+  }, [release]);
+
+  return { supported, status, start, stop };
 }
 
 /** Reads assistant replies aloud when the user turns it on; the choice is remembered. */

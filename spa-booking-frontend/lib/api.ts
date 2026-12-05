@@ -318,6 +318,12 @@ export const api = {
       method: id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
     getPackagePlanPurchases: (id: number) => authFetch(`${API_BASE_URL}/admin/package-plans/${id}/purchases`),
     createPackage: (data: Record<string, unknown>) => authFetch(`${API_BASE_URL}/packages`, { method: 'POST', body: JSON.stringify(data) }),
+    uploadStaffPhoto: (file: File) => {
+      const body = new FormData();
+      body.append('file', file);
+      // No JSON content type here: the browser must set the multipart boundary itself.
+      return fetch(`${API_BASE_URL}/admin/uploads/staff-photo`, { method: 'POST', headers: authHeaders(), body }).then(handleResponse);
+    },
     getBankTransactions: (result = '') => authFetch(`${API_BASE_URL}/admin/bank-transactions${result ? `?result=${result}` : ''}`),
     getProfile: (phone: string) => authFetch(`${API_BASE_URL}/admin/profile?phone=${encodeURIComponent(phone)}`),
     unlinkPhone: (phoneNumber: string) => authFetch(`${API_BASE_URL}/admin/profile/links`, {
