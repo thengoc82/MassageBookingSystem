@@ -544,3 +544,67 @@ def localize_information_reply(message: str) -> str | None:
     if message.startswith("Which branch do you mean?"):
         return message.replace("Which branch do you mean?", "Bạn muốn hỏi chi nhánh nào?", 1)
     return None
+
+
+_VI_DIGITS = {
+    "khong": 0, "mot": 1, "hai": 2, "ba": 3, "bon": 4, "tu": 4,
+    "nam": 5, "lam": 5, "sau": 6, "bay": 7, "tam": 8, "chin": 9,
+}
+_VI_NUMBER_WORDS = set(_VI_DIGITS) | {"muoi", "linh", "le"}
+_VI_COUNTED = {"gio", "h", "phut", "nguoi", "khach", "ngay", "thang"}
+
+
+def _vi_number(words: list[str]) -> int | None:
+    """Value of a spoken Vietnamese number from 0 to 99, or None if it is not one."""
+    if not words or len(words) > 4:
+        return None
+    if words[0] == "muoi":
+        rest = words[1:]
+        return 10 + _VI_DIGITS[rest[0]] if len(rest) == 1 and rest[0] in _VI_DIGITS else (10 if not rest else None)
+    if words[0] in {"linh", "le"} or words[0] not in _VI_DIGITS:
+        return None
+    tens = _VI_DIGITS[words[0]]
+    if len(words) == 1:
+        return tens
+    if words[1] == "muoi":
+        rest = words[2:]
+        if not rest:
+            return tens * 10
+        return tens * 10 + _VI_DIGITS[rest[0]] if len(rest) == 1 and rest[0] in _VI_DIGITS else None
+    return None
+
+
+def spoken_numbers_to_digits(text: str) -> str:
+    """Turn spoken Vietnamese numbers into digits where a time, count or date follows.
+
+    "mười ba giờ" -> "13 giờ", "mười ba giờ rưỡi" -> "13:30 giờ", "hai người" -> "2 người".
+    Only runs followed by gio/phut/nguoi/... (or minutes right after gio) change, so
+    ordinary words such as "một chút" are left alone.
+    """
+    tokens = re.split(r"(\s+)", text)
+    word_idx = [i for i, token in enumerate(tokens) if token and not token.isspace()]
+    plain = {i: re.sub(r"[^\w]", "", unaccent(tokens[i])) for i in word_idx}
+    out: list[tuple[int, int, str]] = []  # (first token index, last token index, replacement)
+    position = 0
+    while position < len(word_idx):
+        start = position
+        while position < len(word_idx) and plain[word_idx[position]] in _VI_NUMBER_WORDS:
+            position += 1
+        if position == start:
+            position += 1
+            continue
+        run = [plain[word_idx[k]] for k in range(start, position)]
+        nxt = plain[word_idx[position]] if position < len(word_idx) else ""
+        prev = plain[word_idx[start - 1]] if start > 0 else ""
+        value = _vi_number(run)
+        if value is not None and (nxt in _VI_COUNTED or prev == "gio"):
+            out.append((word_idx[start], word_idx[position - 1], str(value)))
+    result = list(tokens)
+    for first, last, digits in reversed(out):
+        result[first:last + 1] = [digits]
+    joined = "".join(result)
+    # "13 giờ rưỡi" / "13 giờ 30" -> "13:30 giờ" so the clock parser reads the minutes.
+    joined = re.sub(r"\b(\d{1,2})\s+gi[oờ]\s+r[uưỡ]+[oỡi]*i?\b", r"\1:30 giờ", joined, flags=re.IGNORECASE)
+    joined = re.sub(r"\b(\d{1,2})\s+(?:giờ|gio|h)\s+(\d{1,2})\b(?!\s*(?:người|nguoi|khach|khách))",
+                    r"\1:\2 giờ", joined, flags=re.IGNORECASE)
+    return joined

@@ -37,7 +37,9 @@ from chatbot.conversation.draft_changes import DraftField, bare_change_field, co
 from chatbot.conversation.intent_extractor import IntentExtractor
 from chatbot.conversation.self_service import SelfServiceHandler, classify_self_service_intent
 from chatbot.conversation.inquiries import InformationAssistant, classify_information
-from chatbot.conversation.language import canonicalize_vietnamese, detect_language, localize_reply, unaccent
+from chatbot.conversation.language import (
+    canonicalize_vietnamese, detect_language, localize_reply, spoken_numbers_to_digits, unaccent,
+)
 from chatbot.conversation.planner import Planner
 from chatbot.conversation.response_generator import ResponseGenerator
 from chatbot.conversation.state import (
@@ -626,7 +628,8 @@ class ChatEndpoint:
         except Exception as exc:
             self._logger.exception("Speech transcription failed", extra={"error": str(exc)})
             raise HTTPException(status_code=502, detail="Speech recognition failed") from exc
-        return (result.text or "").strip()
+        # Whisper writes "mười ba giờ" in words; the booking parsers read digits.
+        return spoken_numbers_to_digits((result.text or "").strip())
 
     async def close(self) -> None:
         """Clean up resources."""
@@ -1016,7 +1019,8 @@ class ChatEndpoint:
                     )
             else:
                 displayed_choice = user_text
-            message = canonicalize_vietnamese(user_text) if detect_language(user_text) == "vi" else user_text
+            message = (canonicalize_vietnamese(spoken_numbers_to_digits(user_text))
+                       if detect_language(user_text) == "vi" else user_text)
             prior_write_status = state.last_write_status
             if state.pending_action and state.pending_action.status == "in_progress":
                 set_operation_id(str(state.pending_action.arguments.get("idempotencyKey") or ""))

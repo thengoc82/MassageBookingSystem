@@ -91,3 +91,13 @@ async def test_vietnamese_booking_uses_existing_shop_tool_and_localized_reply() 
     registry.get.assert_called_with("searchShops")
     assert "chi nhánh" in result.message
     assert session.context["locale"] == "vi"
+
+
+def test_spoken_vietnamese_numbers_become_digits_before_a_time_or_count():
+    from chatbot.conversation.language import spoken_numbers_to_digits as convert
+
+    assert convert("đặt lịch lúc mười ba giờ") == "đặt lịch lúc 13 giờ"
+    assert convert("mười ba giờ rưỡi") == "13:30 giờ"
+    assert convert("hai người lúc mười lăm giờ ba mươi") == "2 người lúc 15:30 giờ"
+    assert convert("hai mươi mốt giờ") == "21 giờ"
+    assert convert("tôi muốn một chút thôi") == "tôi muốn một chút thôi"
