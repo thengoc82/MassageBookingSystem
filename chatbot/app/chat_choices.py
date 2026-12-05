@@ -1,6 +1,7 @@
 """Typed, short-lived answers to questions posed by the chat state machine."""
 
-from datetime import date as Date, time as Time, timedelta
+from datetime import date as Date, datetime, time as Time, timedelta
+from zoneinfo import ZoneInfo
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -9,6 +10,8 @@ from chatbot.conversation.state import ConversationPhase, ConversationState
 from chatbot.conversation.catalog import valid_course_options
 from chatbot.conversation.booking_details import local_today
 from chatbot.models import CourseInfo, SearchCoursesResponse, SearchShopsResponse, SearchAvailableSlotsResponse
+
+_VN_ZONE = ZoneInfo("Asia/Ho_Chi_Minh")
 
 
 def short_description(description: str | None) -> str | None:
@@ -95,6 +98,10 @@ class PackageChoice(_Choice):
     packageId: int = Field(gt=0)
 
 
+class AddonContinueChoice(_Choice):
+    type: Literal["addon_continue"]
+
+
 class TreatmentChoice(_Choice):
     type: Literal["treatment"]
     courseId: int = Field(gt=0)
@@ -106,13 +113,13 @@ class PaymentMethodChoice(_Choice):
 
 
 ChatChoiceRequest = Annotated[
-    BranchChoice | ServiceChoice | AddonChoice | DateChoice | TimeChoice | GuestsChoice | StaffChoice | ConfirmationChoice | ServiceConfirmationChoice | BookingChoice | PackageChoice | TreatmentChoice | PaymentMethodChoice,
+    BranchChoice | ServiceChoice | AddonChoice | DateChoice | TimeChoice | GuestsChoice | StaffChoice | ConfirmationChoice | ServiceConfirmationChoice | BookingChoice | PackageChoice | TreatmentChoice | PaymentMethodChoice | AddonContinueChoice,
     Field(discriminator="type"),
 ]
 
 
 class ChatChoiceOption(_Choice):
-    type: Literal["branch", "service", "addon", "service_confirmation", "date", "time", "guests", "staff", "confirmation", "booking", "package", "treatment", "payment_method"]
+    type: Literal["branch", "service", "addon", "service_confirmation", "date", "time", "guests", "staff", "confirmation", "booking", "package", "treatment", "payment_method", "addon_continue", "date_picker"]
     label: str
     bookingId: int | None = None
     bookingCode: str | None = None
@@ -139,6 +146,8 @@ class ChatChoiceOption(_Choice):
     preferenceValue: int | Literal["Male", "Female"] | None = None
     action: Literal["confirm", "change", "cancel", "add", "remove"] | None = None
     method: Literal["qr", "cash"] | None = None
+    minDate: Date | None = None
+    allowedWeekday: int | None = Field(default=None, ge=0, le=6)
     selected: bool = False
     disabled: bool = False
 
@@ -158,10 +167,55 @@ class ChatChoiceOption(_Choice):
             "package": ("packageId",),
             "treatment": ("courseId",),
             "payment_method": ("method",),
+            "addon_continue": (),
+            "date_picker": ("minDate",),
         }[self.type]
         if not self.label.strip() or any(getattr(self, field) is None for field in required):
             raise ValueError(f"Incomplete {self.type} choice")
         return self
+
+
+_WEEKDAY_VI = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật"]
+
+
+def package_start_date_choices(draft: dict) -> list[ChatChoiceOption]:
+    """Suggested start dates plus a date picker, all derived from the plan rules held in the draft.
+
+    Rules are evaluated in Asia/Ho_Chi_Minh. Flask still re-validates whichever date is chosen.
+    """
+    now = datetime.now(_VN_ZONE)
+    today = now.date()
+    weekday = draft.get("fixedWeekday")
+    close_raw = str(draft.get("shopCloseTime") or "")[:5]
+    closed_today = False
+    if close_raw:
+        try:
+            close_at = datetime.combine(today, Time.fromisoformat(close_raw), tzinfo=_VN_ZONE)
+            duration = int(draft.get("serviceDuration") or 60)
+            closed_today = now + timedelta(minutes=duration) > close_at
+        except ValueError:
+            pass
+
+    def ok(day: Date, *, is_today: bool = False) -> bool:
+        return (weekday is None or day.weekday() == weekday) and not (is_today and closed_today)
+
+    result = [
+        ChatChoiceOption(type="date", label="Hôm nay", date=today, disabled=not ok(today, is_today=True)),
+        ChatChoiceOption(type="date", label="Ngày mai", date=today + timedelta(days=1),
+                         disabled=not ok(today + timedelta(days=1))),
+    ]
+    if weekday is not None:
+        nxt = next(today + timedelta(days=i) for i in range(1, 8) if (today + timedelta(days=i)).weekday() == weekday)
+        if all(opt.date != nxt for opt in result):
+            result.append(ChatChoiceOption(
+                type="date", label=f"{_WEEKDAY_VI[weekday]} ({nxt.strftime('%d/%m')})", date=nxt,
+            ))
+    result.append(ChatChoiceOption(
+        type="date_picker", label="Chọn ngày khác",
+        minDate=today + timedelta(days=1) if closed_today else today,
+        allowedWeekday=weekday,
+    ))
+    return result
 
 
 def choices_for_state(state: ConversationState) -> list[ChatChoiceOption]:
@@ -204,6 +258,28 @@ def choices_for_state(state: ConversationState) -> list[ChatChoiceOption]:
                 ))
             return result
         if (
+            draft.get("planId") and draft.get("shopId") and draft.get("courseId")
+            and not draft.get("addonsDecided") and draft.get("addOnOptions")
+        ):
+            selected_ids = set(draft.get("addOnIds") or [])
+            for a in draft["addOnOptions"]:
+                is_selected = a["courseId"] in selected_ids
+                price = int(a.get("price") or 0)
+                result.append(ChatChoiceOption(
+                    type="addon", courseId=a["courseId"], courseName=a["courseName"], courseType="addon",
+                    label=f"{a['duration']} min · {price:,}đ", duration=a["duration"], price=price,
+                    action="remove" if is_selected else "add", selected=is_selected,
+                ))
+            result.append(ChatChoiceOption(
+                type="addon_continue", label="Tiếp tục" if selected_ids else "Không chọn thêm",
+            ))
+            return result
+        if (
+            draft.get("planId") and draft.get("shopId") and draft.get("courseId")
+            and draft.get("addonsDecided") and not draft.get("startDate")
+        ):
+            return package_start_date_choices(draft)
+        if (
             draft.get("planId")
             and draft.get("shopId")
             and draft.get("courseId")
@@ -229,6 +305,13 @@ def choices_for_state(state: ConversationState) -> list[ChatChoiceOption]:
                     ))
                 if result:
                     return result
+        if (
+            draft.get("planId") and draft.get("shopId") and draft.get("courseId")
+            and draft.get("addonsDecided") and draft.get("startDate")
+            and not draft.get("slotTime") and not draft.get("availableTimes")
+        ):
+            # No usable time on that date: let the customer pick another one.
+            return package_start_date_choices(draft)
         if (
             draft.get("planId")
             and draft.get("shopId")

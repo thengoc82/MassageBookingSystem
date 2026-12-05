@@ -552,6 +552,7 @@ class PurchasePackageRequest(BaseModel):
     method: str = Field(pattern="^(qr|cash)$")
     fixedWeekday: int | None = None
     therapistGender: str | None = None
+    addOnIds: list[int] = Field(default_factory=list)
     accessToken: str | None = Field(default=None, repr=False)
     model_config = ConfigDict(extra="forbid")
 

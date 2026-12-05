@@ -40,6 +40,8 @@ class MembershipPackage(db.Model):
     makeup_credits = db.Column(db.Integer, nullable=False, default=0)
     expire_unused_sessions = db.Column(db.Boolean, nullable=False, default=True)
     # Days that do not consume a session (holds and days returned by an early cancel), ISO dates.
+    addons_json = db.Column(db.Text, nullable=False, default='[]', server_default='[]')
+    addon_total = db.Column(db.Integer, nullable=False, default=0, server_default='0')
     skip_dates_json = db.Column(db.Text, nullable=False, default='[]')
     transfer_count = db.Column(db.Integer, nullable=False, default=0)
     original_phone = db.Column(db.String(20), nullable=True)

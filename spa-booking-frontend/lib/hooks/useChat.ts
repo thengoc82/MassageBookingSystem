@@ -55,10 +55,11 @@ export type ChatChoice =
   | { type: "booking"; bookingId: number }
   | { type: "package"; packageId: number }
   | { type: "treatment"; courseId: number }
+  | { type: "addon_continue" }
   | { type: "payment_method"; method: "qr" | "cash" }
   | { type: "confirmation"; action: "confirm" | "change" | "cancel" };
 
-export type ChatChoiceOption = ChatChoice & {
+export type ChatChoiceOption = (ChatChoice | { type: "date_picker"; minDate: string; allowedWeekday?: number | null }) & {
   label: string;
   selected?: boolean;
   address?: string;
@@ -286,7 +287,6 @@ export const useChat = (userId: string | null) => {
           setPendingPayment(null);
         }
       } catch (err: unknown) {
-        setChoices([]);
         const errorMessage =
           err instanceof Error
             ? err.message
@@ -320,6 +320,7 @@ export const useChat = (userId: string | null) => {
   }, [sendRequest]);
 
   const sendChoice = useCallback((option: ChatChoiceOption) => {
+    if (option.type === "date_picker") return Promise.resolve();
     const { type } = option;
     const choice: ChatChoice = type === "branch" ? { type, branchId: option.branchId } :
       type === "service" ? { type, courseId: option.courseId, duration: option.duration, price: option.price } :
@@ -332,6 +333,7 @@ export const useChat = (userId: string | null) => {
       type === "booking" ? { type, bookingId: option.bookingId } :
       type === "package" ? { type, packageId: option.packageId } :
       type === "treatment" ? { type, courseId: option.courseId } :
+      type === "addon_continue" ? { type } :
       type === "payment_method" ? { type, method: option.method } :
       { type: "confirmation", action: option.action };
     const display = option.type === "service" || option.type === "addon" ? `${option.type === "addon" && option.action === "remove" ? t("Remove") + " " : ""}${option.courseName} · ${option.label}` :

@@ -70,11 +70,19 @@ export default function ChatWindow({ onClose }: Props) {
   const firstChoiceRef = useRef<HTMLButtonElement>(null);
   const [selectedDate, setSelectedDate] = useState("");
   const [editingDate, setEditingDate] = useState(false);
+  const [packageDatePickerOpen, setPackageDatePickerOpen] = useState(false);
   const [expandedVisit, setExpandedVisit] = useState<object | null>(null);
   const [expandedDescriptions, setExpandedDescriptions] = useState<Record<number, boolean>>({});
   const selectingServices = bookingProgress?.active && bookingProgress.stage === "service";
   const visibleChoices = selectingServices ? choices : choices.filter((choice) =>
-    choice.type !== "service" && choice.type !== "addon" && choice.type !== "service_confirmation");
+    choice.type !== "service" && choice.type !== "service_confirmation" &&
+    !(choice.type === "addon" && !choices.some((item) => item.type === "addon_continue")));
+  const packagePicker = choices.find((choice) => choice.type === "date_picker");
+  const packageDateAllowed = (value: string) => {
+    if (!value || !packagePicker || packagePicker.type !== "date_picker") return false;
+    if (value < packagePicker.minDate) return false;
+    return packagePicker.allowedWeekday == null || new Date(`${value}T12:00:00Z`).getUTCDay() === (packagePicker.allowedWeekday + 1) % 7;
+  };
 
   // Auto-scroll to bottom whenever messages change
   useEffect(() => {
@@ -167,7 +175,10 @@ export default function ChatWindow({ onClose }: Props) {
       key={`${choice.type}-${choice.label}-${index}`}
       ref={index === 0 ? firstChoiceRef : undefined}
       type="button"
-      onClick={() => sendChoice(choice)}
+      onClick={() => {
+        if (choice.type === "date") setPackageDatePickerOpen(false);
+        sendChoice(choice);
+      }}
       disabled={isLoading || choice.disabled}
       aria-pressed={choice.selected ?? false}
       aria-label={choice.type === "addon" ? `${choice.action === "remove" ? t("Remove") : t("Add")} ${choice.courseName}, ${choiceLabel(choice)}` : choice.type === "service" ? `${choice.courseName}, ${choiceLabel(choice)}` : choiceLabel(choice)}
@@ -190,6 +201,14 @@ export default function ChatWindow({ onClose }: Props) {
     const previousDate = bookingProgress?.details.date;
     sendMessage(previousDate ? `${locale === "vi" ? "đổi ngày sang" : "change date to"} ${selectedDate}` : selectedDate);
     setEditingDate(false);
+    setSelectedDate("");
+  };
+
+  const submitPackageDate = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!packageDateAllowed(selectedDate) || isLoading) return;
+    sendChoice({ type: "date", date: selectedDate, label: selectedDate });
+    setPackageDatePickerOpen(false);
     setSelectedDate("");
   };
 
@@ -349,6 +368,18 @@ export default function ChatWindow({ onClose }: Props) {
           </button>
         </form>}
 
+        {packagePicker && packageDatePickerOpen && <form onSubmit={submitPackageDate} aria-label="Ngày bắt đầu gói"
+          ref={setActiveAction} className="flex flex-wrap items-end gap-2 rounded-xl border border-line bg-white p-3">
+          <label className="flex-1 text-sm font-medium text-espresso">Ngày bắt đầu
+            <input type="date" required min={packagePicker.minDate} value={selectedDate}
+              onChange={(event) => setSelectedDate(event.target.value)} disabled={isLoading}
+              className="mt-1 block min-h-11 w-full rounded-lg border border-line bg-ivory px-3 text-espresso" />
+          </label>
+          <button type="submit" disabled={!packageDateAllowed(selectedDate) || isLoading}
+            className="min-h-11 rounded-lg bg-espresso px-4 text-sm font-semibold text-white disabled:opacity-50">Chọn ngày</button>
+          {packagePicker.allowedWeekday != null && <p className="w-full text-xs text-ink-soft">Chỉ chọn ngày trong tuần phù hợp với lịch gói.</p>}
+        </form>}
+
         {visibleChoices.length > 0 && (
           <div ref={showDatePicker ? undefined : setActiveAction} aria-label={t("Booking choices")} className="space-y-2 rounded-xl border border-line bg-white p-2 sm:p-2.5">
             {Object.keys(serviceGroups).length > 0 && <section aria-label={t("Primary service")} className="space-y-1.5">
@@ -371,6 +402,8 @@ export default function ChatWindow({ onClose }: Props) {
             </section>}
             {Object.keys(addonGroups).length > 0 && <section aria-label={t("Additional services (Add-ons)")} className="space-y-1.5">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{t("Additional services (Add-ons)")}</h3>
+              {choices.some((choice) => choice.type === "addon_continue") &&
+                <p className="text-xs text-ink-soft">Dịch vụ thêm tính phí riêng; liệu trình chính đã bao gồm trong gói.</p>}
               {Object.values(addonGroups).some(options => options.some(option => option.disabled)) &&
                 <p className="text-xs text-ink-soft">{t("Choose a primary service to add extras.")}</p>}
               {Object.entries(addonGroups).map(([courseId, options]) => (
@@ -405,6 +438,10 @@ export default function ChatWindow({ onClose }: Props) {
                     <span className="block font-semibold">{choice.label}</span>
                     {choice.description && <span className="block text-xs text-ink-soft">{choice.description}</span>}
                   </button>
+                ) : choice.type === "date_picker" ? (
+                  <button key="package-date-picker" type="button" disabled={isLoading}
+                    onClick={() => { setSelectedDate(""); setPackageDatePickerOpen(true); }}
+                    className="min-h-11 rounded-[10px] border border-bronze bg-ivory px-3 py-2 text-sm text-bronze-deep">{choice.label}</button>
                 ) : choiceButton(choice, index))}
               </div>
             )}

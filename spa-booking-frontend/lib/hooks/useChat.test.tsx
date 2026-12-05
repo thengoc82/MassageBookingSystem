@@ -105,6 +105,45 @@ it("reuses the tab session after the chat hook remounts", async () => {
   }
 });
 
+it("keeps package branch choices and session ID after a network failure, then retries", async () => {
+  window.sessionStorage.clear();
+  const pkg = { type: "package" as const, packageId: 1, label: "Gói 30 ngày" };
+  const branch = { type: "branch" as const, branchId: 1, label: "An Nhiên - Bến Thành" };
+  const treatment = { type: "treatment" as const, courseId: 10, label: "Massage toàn thân" };
+  const fetchMock = jest.fn()
+    .mockResolvedValueOnce({ ok: true, json: async () => ({
+      success: true, session_id: "test-id", message: "Choose a package", choices: [pkg],
+    }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({
+      success: true, session_id: "test-id", message: "Choose a branch", choices: [branch],
+    }) })
+    .mockRejectedValueOnce(new TypeError("NetworkError when attempting to fetch resource."))
+    .mockResolvedValueOnce({ ok: true, json: async () => ({
+      success: true, session_id: "test-id", message: "Choose a treatment", choices: [treatment],
+    }) });
+  const originalFetch = global.fetch;
+  global.fetch = fetchMock as typeof fetch;
+  try {
+    const { result } = renderHook(() => useChat(null));
+    await act(async () => { await result.current.sendMessage("mua gói"); });
+    await act(async () => { await result.current.sendChoice(result.current.choices[0]); });
+    expect(result.current.choices).toEqual([branch]);
+    await act(async () => { await result.current.sendChoice(branch); });
+    expect(result.current.error).toContain("NetworkError");
+    expect(result.current.choices).toEqual([branch]);
+    await act(async () => { await result.current.sendChoice(result.current.choices[0]); });
+    expect(result.current.choices).toEqual([treatment]);
+    const bodies = fetchMock.mock.calls.map((call) => JSON.parse(call[1].body));
+    expect(bodies.map((body) => body.session_id)).toEqual(["test-id", "test-id", "test-id", "test-id"]);
+    expect(bodies[1].choice).toEqual({ type: "package", packageId: 1 });
+    expect(bodies[2].choice).toEqual({ type: "branch", branchId: 1 });
+    expect(bodies[3].choice).toEqual(bodies[2].choice);
+  } finally {
+    global.fetch = originalFetch;
+    window.sessionStorage.clear();
+  }
+});
+
 it("offers the server's nearest free slots and books the chosen one", async () => {
   const fetchMock = jest.fn()
     .mockResolvedValueOnce({

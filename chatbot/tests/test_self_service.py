@@ -183,12 +183,134 @@ def _sample_courses():
     }
 
 
+def _empty_package_addons():
+    return {"success": True, "data": []}
+
+
+def _base_package_quote():
+    return {"success": True, "data": {
+        "planId": 1, "basePrice": 7200000, "addOns": [], "addOnTotal": 0,
+        "totalPrice": 7200000,
+    }}
+
+
 def test_intent_classification_for_self_service():
     assert classify_self_service_intent("Tôi muốn mua gói massage") == IntentType.PURCHASE_PACKAGE
     assert classify_self_service_intent("Xem gói đang sử dụng của tôi") == IntentType.VIEW_PACKAGES
     assert classify_self_service_intent("Tôi muốn tạm dừng gói") == IntentType.PAUSE_PACKAGE
     assert classify_self_service_intent("Xem hóa đơn của tôi") == IntentType.VIEW_INVOICES
     assert classify_self_service_intent("Xem điểm tích lũy của tôi") == IntentType.VIEW_LOYALTY
+
+
+def test_chat_cors_accepts_both_local_frontend_hostnames():
+    from fastapi.testclient import TestClient
+    from chatbot.app.chat_endpoint import create_app
+
+    client = TestClient(create_app())
+    for origin in ("http://localhost:3000", "http://127.0.0.1:3000"):
+        response = client.options("/chat", headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        })
+        assert response.status_code == 200
+        assert response.headers["access-control-allow-origin"] == origin
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("plan_id", [1, 2, 5, 6])
+@pytest.mark.parametrize("branch_id", [1, 2, 3])
+async def test_package_branch_button_keeps_purchase_and_offers_treatments(plan_id, branch_id):
+    plans = _sample_plans()
+    plans["data"].extend([
+        {"planId": 5, "name": "Gói tuần 3 tháng", "packageType": "weekly", "days": 90,
+         "discountPercent": 20, "bonusTickets": 0, "price": 2400000,
+         "durationValue": 3, "durationUnit": "months", "cancelDeadlineHours": 2},
+        {"planId": 6, "name": "Gói tuần 6 tháng", "packageType": "weekly", "days": 180,
+         "discountPercent": 20, "bonusTickets": 0, "price": 4500000,
+         "durationValue": 6, "durationUnit": "months", "cancelDeadlineHours": 2},
+    ])
+    courses = {"success": True, "message": "Success", "data": [
+        {"courseId": 10, "courseName": "Massage toàn thân", "courseType": "main",
+         "durations": [{"duration": 60, "price": 300000}]},
+        {"courseId": 11, "courseName": "Gội đầu dưỡng sinh", "courseType": "main",
+         "durations": [{"duration": 60, "price": 250000}]},
+    ]}
+    def get(path, **kw):
+        if path == "/packages/plans": return plans
+        if path == "/shops": return _sample_shops()
+        if path == f"/shops/{branch_id}/courses": return courses
+        raise AssertionError(f"Unexpected GET {path}")
+    http = MagicMock()
+    http.get = AsyncMock(side_effect=get)
+    ep = _build_endpoint(http)
+    sid = f"package-branch-{plan_id}-{branch_id}"
+    await ep.process_message(ChatRequest(session_id=sid, message="mua gói"))
+    selected = await ep.process_message(ChatRequest(
+        session_id=sid, choice=PackageChoice(type="package", packageId=plan_id)))
+    assert {c.branchId for c in selected.choices if c.type == "branch"} == {1, 2, 3}
+
+    branch = await ep.process_message(ChatRequest(
+        session_id=sid, choice=BranchChoice(type="branch", branchId=branch_id)))
+    assert {c.courseId for c in branch.choices if c.type == "treatment"} == {10, 11}
+    session = await ep._session_store.get_session(sid)
+    assert session.conversation_state["self_service_action"] == "purchase_package"
+    assert session.conversation_state["package_purchase_draft"]["planId"] == plan_id
+    assert session.conversation_state["package_purchase_draft"]["shopId"] == branch_id
+    repeated = await ep.process_message(ChatRequest(
+        session_id=sid, choice=BranchChoice(type="branch", branchId=branch_id)))
+    assert repeated.error == "INVALID_CHOICE"
+    assert {c.courseId for c in repeated.choices if c.type == "treatment"} == {10, 11}
+    still_saved = await ep._session_store.get_session(sid)
+    assert still_saved.conversation_state["package_purchase_draft"]["planId"] == plan_id
+    assert still_saved.conversation_state["package_purchase_draft"]["shopId"] == branch_id
+    name_reply = await ep.process_message(ChatRequest(
+        session_id=sid, message=next(c.label for c in selected.choices if c.branchId == branch_id)))
+    assert {c.courseId for c in name_reply.choices if c.type == "treatment"} == {10, 11}
+
+    fresh = await ep.process_message(ChatRequest(session_id=f"{sid}-new", message="mua gói"))
+    assert all(c.type == "package" for c in fresh.choices)
+    separate = await ep._session_store.get_session(f"{sid}-new")
+    assert separate.conversation_state["package_purchase_draft"].get("planId") is None
+
+
+@pytest.mark.asyncio
+async def test_package_branch_flask_timeout_preserves_selection_for_retry():
+    courses = {"success": True, "message": "Success", "data": [
+        {"courseId": 10, "courseName": "Massage toàn thân", "courseType": "main",
+         "durations": [{"duration": 60, "price": 300000}]},
+        {"courseId": 11, "courseName": "Gội đầu dưỡng sinh", "courseType": "main",
+         "durations": [{"duration": 60, "price": 250000}]},
+    ]}
+    timed_out = False
+    def get(path, **kw):
+        nonlocal timed_out
+        if path == "/packages/plans": return _sample_plans()
+        if path == "/shops": return _sample_shops()
+        if path == "/shops/1/courses":
+            if not timed_out:
+                timed_out = True
+                raise ChatbotError(ChatbotErrorCode.GATEWAY_TIMEOUT, "Flask timed out", retryable=True)
+            return courses
+        raise AssertionError(path)
+    http = MagicMock()
+    http.get = AsyncMock(side_effect=get)
+    ep = _build_endpoint(http)
+    sid = "package-branch-flask-timeout"
+    await ep.process_message(ChatRequest(session_id=sid, message="mua gói"))
+    await ep.process_message(ChatRequest(session_id=sid, choice=PackageChoice(type="package", packageId=1)))
+    failed = await ep.process_message(ChatRequest(
+        session_id=sid, choice=BranchChoice(type="branch", branchId=1)))
+    assert not failed.success
+    assert "thử lại" in failed.message.lower() or "retry" in failed.message.lower()
+    assert failed.error != "RECOVERY_ACTIVATED"
+    saved = await ep._session_store.get_session(sid)
+    assert saved.conversation_state["self_service_action"] == "purchase_package"
+    assert saved.conversation_state["package_purchase_draft"]["planId"] == 1
+    assert saved.conversation_state["package_purchase_draft"]["shopId"] == 1
+
+    retried = await ep.process_message(ChatRequest(session_id=sid, message="thử lại"))
+    assert {c.courseId for c in retried.choices if c.type == "treatment"} == {10, 11}
 
 
 @pytest.mark.asyncio
@@ -200,6 +322,8 @@ async def test_purchase_package_success_and_decline():
         "/shops/1/courses": _sample_courses(),
         "/shops/2/courses": _sample_courses(),
         "/shops/3/courses": _sample_courses(),
+        "/packages/plans/1/addons": _empty_package_addons(),
+        "/packages/plans/1/quote": _base_package_quote(),
         "/packages/plans/1/preview": {
             "success": True,
             "data": {
@@ -322,6 +446,8 @@ async def test_purchase_package_branch_vietnamese_text_fallback(branch_text: str
         "/shops/1/courses": _sample_courses(),
         "/shops/2/courses": _sample_courses(),
         "/shops/3/courses": _sample_courses(),
+        "/packages/plans/1/addons": _empty_package_addons(),
+        "/packages/plans/1/quote": _base_package_quote(),
     }[path])
     ep = _build_endpoint(http)
     sid = f"sess-branch-{branch_text}"
@@ -354,6 +480,8 @@ async def test_purchase_package_with_treatment_and_payment_buttons_and_cash():
         "/packages/plans": _sample_plans(),
         "/shops": _sample_shops(),
         "/shops/1/courses": _multi_courses(),
+        "/packages/plans/1/addons": _empty_package_addons(),
+        "/packages/plans/1/quote": _base_package_quote(),
         "/packages/plans/1/preview": {
             "success": True,
             "data": {
@@ -462,6 +590,8 @@ async def test_expired_verification_at_confirmation_prompts_new_otp():
         "/packages/plans": _sample_plans(),
         "/shops": _sample_shops(),
         "/shops/1/courses": _sample_courses(),
+        "/packages/plans/1/addons": _empty_package_addons(),
+        "/packages/plans/1/quote": _base_package_quote(),
         "/packages/plans/1/preview": {
             "success": True,
             "data": {

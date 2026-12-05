@@ -52,6 +52,37 @@ def preview_weekly_package_schedule(plan_id):
     ))
 
 
+def _active_plan(plan_id):
+    from app.models.package_plan import PackagePlan
+    plan = db.session.get(PackagePlan, plan_id)
+    if plan is None or not plan.is_active:
+        raise ResourceNotFound('Package plan')
+    return plan
+
+
+@public_bp.route('/packages/plans/<int:plan_id>/addons', methods=['GET'])
+def package_plan_addons(plan_id):
+    plan = _active_plan(plan_id)
+    shop_id, course_id = request.args.get('shopId', type=int), request.args.get('courseId', type=int)
+    if shop_id is None or course_id is None:
+        raise ValidationError('shopId and courseId are required')
+    return success_response(package_service.available_addons(plan, shop_id, course_id))
+
+
+@public_bp.route('/packages/plans/<int:plan_id>/quote', methods=['GET'])
+def package_plan_quote(plan_id):
+    plan = _active_plan(plan_id)
+    shop_id, course_id = request.args.get('shopId', type=int), request.args.get('courseId', type=int)
+    if shop_id is None or course_id is None:
+        raise ValidationError('shopId and courseId are required')
+    raw = request.args.get('addOnIds', '')
+    try:
+        ids = [int(part) for part in raw.split(',') if part.strip()]
+    except ValueError:
+        raise ValidationError('addOnIds must be comma-separated integers')
+    return success_response(package_service.quote(plan, shop_id, course_id, ids))
+
+
 @public_bp.route('/packages', methods=['GET'])
 def list_packages():
     phone = request.args.get('phone')

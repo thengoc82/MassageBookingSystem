@@ -50,6 +50,30 @@ async def test_get_session_exists(store: RedisSessionStore) -> None:
 
 
 @pytest.mark.asyncio
+async def test_package_purchase_state_round_trips_through_redis(store: RedisSessionStore) -> None:
+    saved = {}
+    mock_redis = AsyncMock()
+    async def setex(key, ttl, value):
+        saved[key] = value
+    async def get(key):
+        return saved.get(key)
+    mock_redis.setex.side_effect = setex
+    mock_redis.get.side_effect = get
+    with patch.object(store, "_get_redis", return_value=mock_redis):
+        session = SessionData(session_id="pkg-redis", conversation_state={
+            "self_service_action": "purchase_package",
+            "package_purchase_draft": {"planId": 1, "shopId": 2, "shopName": "An Nhiên - Thảo Điền"},
+        })
+        await store.save_session(session)
+        restored = await store.get_session("pkg-redis")
+    assert restored is not None
+    assert restored.conversation_state["self_service_action"] == "purchase_package"
+    assert restored.conversation_state["package_purchase_draft"] == {
+        "planId": 1, "shopId": 2, "shopName": "An Nhiên - Thảo Điền",
+    }
+
+
+@pytest.mark.asyncio
 async def test_get_session_not_exists(store: RedisSessionStore) -> None:
     mock_redis = AsyncMock()
     mock_redis.get = AsyncMock(return_value=None)

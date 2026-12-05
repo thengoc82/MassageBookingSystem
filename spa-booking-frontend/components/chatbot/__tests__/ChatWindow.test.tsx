@@ -24,6 +24,53 @@ describe("ChatWindow", () => {
   const mockSendMessage = jest.fn();
   const mockSetInput = jest.fn();
 
+  it("shows package add-ons and sends their selection controls", async () => {
+    const sendChoice = jest.fn();
+    mockUseChat.mockReturnValue({
+      messages: [], input: "", setInput: mockSetInput, sendMessage: mockSendMessage,
+      sendChoice, choices: [
+        { type: "addon", courseId: 21, courseName: "Đá nóng", duration: 15, price: 80000, action: "add", label: "15 min · 80.000đ" },
+        { type: "addon", courseId: 22, courseName: "Ngâm chân", duration: 10, price: 50000, action: "add", label: "10 min · 50.000đ" },
+        { type: "addon_continue", label: "Không chọn thêm" },
+      ],
+      isLoading: false, error: null, pendingConfirmation: false, confirm: jest.fn(), cancel: jest.fn(),
+    });
+    render(<ChatWindow onClose={() => {}} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /Add Đá nóng/ }));
+    await user.click(screen.getByRole("button", { name: /Add Ngâm chân/ }));
+    await user.click(screen.getByRole("button", { name: "Không chọn thêm" }));
+    expect(sendChoice.mock.calls.map(([choice]) => choice.type)).toEqual(["addon", "addon", "addon_continue"]);
+  });
+
+  it("opens the package date picker and disables an invalid weekday", async () => {
+    const sendChoice = jest.fn();
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    const weekday = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7;
+    mockUseChat.mockReturnValue({
+      messages: [], input: "", setInput: mockSetInput, sendMessage: mockSendMessage,
+      sendChoice, choices: [
+        { type: "date", date: today, label: "Hôm nay", disabled: true },
+        { type: "date_picker", label: "Chọn ngày khác", minDate: today, allowedWeekday: weekday },
+      ],
+      isLoading: false, error: null, pendingConfirmation: false, confirm: jest.fn(), cancel: jest.fn(),
+    });
+    render(<ChatWindow onClose={() => {}} />);
+    const user = userEvent.setup();
+    expect(screen.getByRole("button", { name: "Hôm nay" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Chọn ngày khác" }));
+    const input = screen.getByLabelText("Ngày bắt đầu");
+    const tomorrow = new Date(`${today}T12:00:00Z`);
+    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+    fireEvent.change(input, { target: { value: tomorrow.toISOString().slice(0, 10) } });
+    expect(screen.getByRole("button", { name: "Chọn ngày" })).toBeDisabled();
+    const valid = new Date(`${today}T12:00:00Z`);
+    valid.setUTCDate(valid.getUTCDate() + 7);
+    fireEvent.change(input, { target: { value: valid.toISOString().slice(0, 10) } });
+    await user.click(screen.getByRole("button", { name: "Chọn ngày" }));
+    expect(sendChoice).toHaveBeenCalledWith(expect.objectContaining({ type: "date", date: valid.toISOString().slice(0, 10) }));
+  });
+
   beforeEach(() => {
     mockUseChat.mockReturnValue({
       messages: [],

@@ -29,6 +29,9 @@ from chatbot.models.intent import IntentType
 from chatbot.tools.registry import ToolRegistry
 
 VN_ZONE = ZoneInfo("Asia/Ho_Chi_Minh")
+_WEEKDAYS_VI = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật"]
+_ADDON_CMD_RE = re.compile(r"\badd-on\s+(add|remove)\s+(\d+)\b", re.IGNORECASE)
+_ADDON_DONE_RE = re.compile(r"\badd-on\s+done\b|\b(?:khong chon them|bo qua|tiep tuc|skip)\b")
 PHONE_RE = re.compile(r"(?<![\d+])(?:0\d{9,10}|\+84\d{9,10}|84\d{9,10}|\+[1-9]\d{8,14})(?!\d)")
 INVOICE_REF_RE = re.compile(r"\b(?:HD\d{6,}|BK\d{6,}|PK\d{6,})\b", re.IGNORECASE)
 
@@ -540,6 +543,34 @@ class SelfServiceHandler:
                 )
                 conversation.add_message("assistant", msg)
                 return False, msg, None
+            # Revalidate add-on compatibility and price against Flask before creating the purchase
+            confirmed_total = draft.get("confirmedTotal")
+            draft.pop("addOnOptionsKey", None)
+            try:
+                await self._ensure_addons(draft)
+            except ChatbotError as err:
+                state.pending_action = None
+                state.phase = ConversationPhase.GREETING
+                msg = f"Không thể kiểm tra dịch vụ bổ sung: {err.message}. Vui lòng thử lại."
+                conversation.add_message("assistant", msg)
+                return False, msg, None
+            quote_err = await self._refresh_quote(draft, force=True)
+            if quote_err or draft["quote"]["totalPrice"] != confirmed_total or (
+                set(draft.get("addOnIds") or []) != set(state.pending_action.arguments.get("addOnIds") or [])
+            ):
+                state.pending_action = None
+                state.phase = ConversationPhase.GREETING
+                draft.pop("confirmedTotal", None)
+                draft["addonsDecided"] = False if draft.get("addOnOptions") else True
+                msg = (
+                    "Giá hoặc dịch vụ thêm đã thay đổi so với lúc bạn chọn"
+                    + (f" ({quote_err})" if quote_err else "")
+                    + ". Vui lòng chọn lại dịch vụ thêm để cập nhật tổng tiền."
+                )
+                conversation.add_message("assistant", msg)
+                return False, msg, None
+            draft["addonsDecided"] = True
+            draft["confirmedTotal"] = confirmed_total
             ok_sched, err_sched, clear_date = await self._validate_package_schedule(
                 draft, detect_language(message), phone=expected_phone
             )
@@ -551,7 +582,7 @@ class SelfServiceHandler:
                 if clear_date:
                     draft.pop("startDate", None)
                     draft.pop("availableTimes", None)
-                    msg = f"{err_sched} Vui lòng nhập lại ngày bắt đầu mới (YYYY-MM-DD)."
+                    msg = self._date_prompt(draft, prefix_error=err_sched)
                 else:
                     await self._fetch_available_times_for_package(draft)
                     msg = await self._prompt_time_selection(
@@ -1069,14 +1100,148 @@ class SelfServiceHandler:
             if locale == "en":
                 prompt = (
                     f"No available time slots were found on **{start_date_str}** at **{branch_name}**. "
-                    f"Please enter another start date (YYYY-MM-DD) or time."
+                    f"Please pick another start date or time."
                 )
             else:
                 prompt = (
                     f"Hiện không có khung giờ trống phù hợp vào ngày **{start_date_str}** tại **{branch_name}**. "
-                    f"Vui lòng chọn ngày bắt đầu khác (YYYY-MM-DD) hoặc nhập giờ khác."
+                    f"Vui lòng chọn ngày bắt đầu khác (nút \"Chọn ngày khác\") hoặc nhập giờ khác."
                 )
         return f"{prefix_error}\n{prompt}" if prefix_error else prompt
+
+    # ------------------------------------------------------------------ add-ons / quote / start date
+    @staticmethod
+    def _reset_addons(draft: dict[str, Any], *, keep_ids: bool = False) -> None:
+        """Drop add-on options/decision so they are re-fetched from Flask for the current branch + treatment."""
+        for key in ("addOnOptions", "addOnOptionsKey", "addonsDecided", "quote", "quoteKey", "confirmedTotal"):
+            draft.pop(key, None)
+        if not keep_ids:
+            draft.pop("addOnIds", None)
+
+    @staticmethod
+    def _remember_shop(draft: dict[str, Any], shop: Any) -> None:
+        draft["shopId"] = shop.shopId
+        draft["shopName"] = shop.shopName
+        close = getattr(shop, "closeTime", None)
+        if close is not None:
+            draft["shopCloseTime"] = close.strftime("%H:%M")
+
+    async def _ensure_addons(self, draft: dict[str, Any]) -> list[dict[str, Any]]:
+        """Fetch add-ons Flask says are compatible with this plan/branch/treatment; prune incompatible picks."""
+        key = [draft.get("planId"), draft.get("shopId"), draft.get("courseId")]
+        if draft.get("addOnOptionsKey") == key:
+            return draft.get("addOnOptions") or []
+        raw = await self._http.get(
+            f"/packages/plans/{int(draft['planId'])}/addons",
+            params={"shopId": int(draft["shopId"]), "courseId": int(draft["courseId"])},
+        )
+        options = [
+            {
+                "courseId": int(a["courseId"]), "courseName": a["courseName"],
+                "duration": int(a["duration"]), "price": int(a["price"]),
+            }
+            for a in (raw.get("data") or [])
+        ]
+        valid_ids = {a["courseId"] for a in options}
+        previous = list(draft.get("addOnIds") or [])
+        draft["addOnIds"] = [i for i in previous if i in valid_ids]
+        draft["addOnOptions"] = options
+        draft["addOnOptionsKey"] = key
+        draft.pop("quote", None)
+        draft.pop("quoteKey", None)
+        draft.pop("confirmedTotal", None)
+        draft["addonsDecided"] = False if options else True
+        return options
+
+    async def _refresh_quote(self, draft: dict[str, Any], *, force: bool = False) -> str | None:
+        """Ask Flask for the package price. Returns an error message, or None when draft['quote'] is current."""
+        ids = sorted(draft.get("addOnIds") or [])
+        key = [draft.get("planId"), draft.get("shopId"), draft.get("courseId"), ids]
+        if not force and draft.get("quoteKey") == key and draft.get("quote"):
+            return None
+        try:
+            raw = await self._http.get(
+                f"/packages/plans/{int(draft['planId'])}/quote",
+                params={
+                    "shopId": int(draft["shopId"]), "courseId": int(draft["courseId"]),
+                    "addOnIds": ",".join(str(i) for i in ids),
+                },
+            )
+        except ChatbotError as err:
+            return err.message
+        quote = raw.get("data") or {}
+        if "totalPrice" not in quote:
+            return "Không thể tính giá gói lúc này."
+        draft["quote"] = quote
+        draft["quoteKey"] = key
+        draft["price"] = quote.get("basePrice", draft.get("price"))
+        return None
+
+    @staticmethod
+    def _purchase_summary(draft: dict[str, Any]) -> str:
+        quote = draft["quote"]
+        method_label = "Chuyển khoản QR" if draft["method"] == "qr" else "Tiền mặt tại quầy"
+        start_day = date.fromisoformat(draft["startDate"])
+        weekday_idx = draft["fixedWeekday"] if draft.get("fixedWeekday") is not None else start_day.weekday()
+        schedule_label = (
+            f"{_WEEKDAYS_VI[weekday_idx]} hàng tuần lúc {draft['slotTime']}"
+            if draft.get("packageType") == "weekly" else f"Hằng ngày lúc {draft['slotTime']}"
+        )
+        addon_lines = "".join(
+            f"  • {a['courseName']} ({a['duration']} phút) — {_fmt_vnd(a['price'])}\n"
+            for a in quote["addOns"]
+        ) or "  • Không chọn\n"
+        return (
+            "Thông tin mua gói:\n"
+            f"- Gói: **{draft['planName']}** — giá gói **{_fmt_vnd(quote['basePrice'])}**\n"
+            f"- Chi nhánh: {draft.get('shopName')}\n"
+            f"- Liệu trình (đã bao gồm trong gói): {draft.get('courseName')}\n"
+            f"- Dịch vụ thêm (tính phí):\n{addon_lines}"
+            f"- Bắt đầu từ: **{draft['startDate']}**\n"
+            f"- Lịch gói: {schedule_label}\n"
+            f"- Phương thức thanh toán: **{method_label}**\n"
+            f"- Tổng thanh toán: **{_fmt_vnd(quote['totalPrice'])}**"
+            f" (gói {_fmt_vnd(quote['basePrice'])} + dịch vụ thêm {_fmt_vnd(quote['addOnTotal'])})"
+        )
+
+    @staticmethod
+    def _addon_prompt(draft: dict[str, Any]) -> str:
+        selected = set(draft.get("addOnIds") or [])
+        lines = [
+            f"Liệu trình **{draft.get('courseName')}** đã được **bao gồm trong gói** "
+            f"**{draft['planName']}** ({_fmt_vnd(draft['price'])}).",
+            "Bạn có muốn thêm dịch vụ bổ sung (**tính phí riêng**) không? Có thể chọn nhiều dịch vụ hoặc bỏ qua:",
+        ]
+        for a in draft.get("addOnOptions") or []:
+            mark = "✅" if a["courseId"] in selected else "➕"
+            lines.append(f"- {mark} {a['courseName']} — {a['duration']} phút — {_fmt_vnd(a['price'])}")
+        if selected:
+            lines.append("Bấm 'Tiếp tục' khi đã chọn xong; tổng tiền sẽ được Flask tính trước khi xác minh.")
+        return "\n".join(lines)
+
+    @staticmethod
+    def _date_prompt(draft: dict[str, Any], prefix_error: str | None = None) -> str:
+        weekday = draft.get("fixedWeekday")
+        rule = f" Gói này chỉ áp dụng vào **{_WEEKDAYS_VI[weekday]}**." if weekday is not None else ""
+        prompt = (
+            f"Vui lòng chọn ngày bắt đầu gói **{draft['planName']}** tại **{draft.get('shopName')}** bằng các nút bên dưới "
+            f"hoặc bấm **Chọn ngày khác**.{rule}"
+        )
+        return f"{prefix_error}\n{prompt}" if prefix_error else prompt
+
+    @staticmethod
+    def _start_date_error(draft: dict[str, Any], iso_date: str) -> str | None:
+        """Cheap plan-rule checks (Asia/Ho_Chi_Minh). Branch hours/capacity are enforced by Flask afterwards."""
+        try:
+            day = date.fromisoformat(iso_date)
+        except (TypeError, ValueError):
+            return "Ngày bắt đầu không hợp lệ."
+        if day < local_today():
+            return f"Ngày **{iso_date}** đã qua, không thể bắt đầu gói vào ngày này."
+        weekday = draft.get("fixedWeekday")
+        if weekday is not None and day.weekday() != weekday:
+            return f"Ngày **{iso_date}** không phải **{_WEEKDAYS_VI[weekday]}** — ngày cố định của gói này."
+        return None
 
     async def _handle_purchase_package(
         self,
@@ -1152,12 +1317,17 @@ class SelfServiceHandler:
             draft.pop("shopName", None)
             draft.pop("courseId", None)
             draft.pop("courseName", None)
+            draft.pop("shopCloseTime", None)
+            self._reset_addons(draft)
             draft.pop("validatedScheduleKey", None)
             draft.pop("availableTimes", None)
         if _is_change_course_request(message):
             state.lookup_pending_phone = None
             draft.pop("courseId", None)
             draft.pop("courseName", None)
+            # keep picks so compatible add-ons survive; incompatible ones are pruned on refetch
+            self._reset_addons(draft, keep_ids=True)
+            draft.pop("addOnOptionsKey", None)
             draft.pop("validatedScheduleKey", None)
             draft.pop("availableTimes", None)
         if _is_change_date_request(message) and not parsed_date:
@@ -1178,10 +1348,13 @@ class SelfServiceHandler:
                 return True, msg
 
         # Extract startDate, slotTime, payment method from message
+        date_error: str | None = None
         if parsed_date and parsed_date["date"] != draft.get("startDate"):
-            draft["startDate"] = parsed_date["date"]
-            draft.pop("validatedScheduleKey", None)
-            draft.pop("availableTimes", None)
+            date_error = self._start_date_error(draft, parsed_date["date"])
+            if date_error is None:
+                draft["startDate"] = parsed_date["date"]
+                draft.pop("validatedScheduleKey", None)
+                draft.pop("availableTimes", None)
         if time_match:
             new_slot_time = f"{int(time_match.group(1)):02d}:{time_match.group(2)}"
             if new_slot_time != draft.get("slotTime"):
@@ -1192,17 +1365,20 @@ class SelfServiceHandler:
 
         # Resolve shopId if missing
         if not draft.get("shopId"):
-            shops_resp = await self._registry.get("searchShops").execute(SearchShopsRequest())
+            try:
+                shops_resp = await self._registry.get("searchShops").execute(SearchShopsRequest())
+            except ChatbotError as err:
+                msg = f"Không thể tải chi nhánh: {err.message}. Vui lòng thử lại."
+                conversation.add_message("assistant", msg)
+                return False, msg
             shops = [s for s in shops_resp.data if (s.status or "").casefold() not in {"closed", "inactive"}]
             matched_shop = _match_shop_for_package(message, shops)
             if matched_shop:
-                draft["shopId"] = matched_shop.shopId
-                draft["shopName"] = matched_shop.shopName
+                self._remember_shop(draft, matched_shop)
                 draft.pop("shops", None)
                 draft.pop("validatedScheduleKey", None)
             elif len(shops) == 1:
-                draft["shopId"] = shops[0].shopId
-                draft["shopName"] = shops[0].shopName
+                self._remember_shop(draft, shops[0])
                 draft.pop("shops", None)
                 draft.pop("validatedScheduleKey", None)
             else:
@@ -1213,9 +1389,14 @@ class SelfServiceHandler:
 
         # Resolve courseId if missing
         if not draft.get("courseId"):
-            courses_resp = await self._registry.get("searchCourses").execute(
-                SearchCoursesRequest(shopId=draft["shopId"], type="main")
-            )
+            try:
+                courses_resp = await self._registry.get("searchCourses").execute(
+                    SearchCoursesRequest(shopId=draft["shopId"], type="main")
+                )
+            except ChatbotError as err:
+                msg = f"Đã lưu chi nhánh **{draft.get('shopName')}**, nhưng chưa tải được liệu trình: {err.message}. Vui lòng thử lại."
+                conversation.add_message("assistant", msg)
+                return False, msg
             courses = [
                 c for c in courses_resp.data
                 if any(d.duration == 60 for d in c.durations) or c.duration == 60
@@ -1247,22 +1428,48 @@ class SelfServiceHandler:
                 conversation.add_message("assistant", msg)
                 return True, msg
 
-        if not draft.get("startDate") or not draft.get("slotTime"):
-            if draft.get("startDate") and not draft.get("slotTime"):
-                await self._fetch_available_times_for_package(draft)
-                msg = await self._prompt_time_selection(draft, locale)
+        # Add-ons: only those Flask lists as compatible with this plan + branch + treatment
+        try:
+            options = await self._ensure_addons(draft)
+        except ChatbotError as err:
+            msg = f"Không thể tải dịch vụ bổ sung: {err.message}. Vui lòng thử lại."
+            conversation.add_message("assistant", msg)
+            return False, msg
+        if not draft.get("addonsDecided"):
+            cmd = _ADDON_CMD_RE.search(message)
+            if cmd:
+                addon_id = int(cmd.group(2))
+                ids = list(draft.get("addOnIds") or [])
+                if not any(a["courseId"] == addon_id for a in options):
+                    msg = "Dịch vụ bổ sung này không áp dụng cho gói/liệu trình đã chọn.\n" + self._addon_prompt(draft)
+                    conversation.add_message("assistant", msg)
+                    return True, msg
+                if cmd.group(1).lower() == "add" and addon_id not in ids:
+                    ids.append(addon_id)
+                elif cmd.group(1).lower() == "remove":
+                    ids = [i for i in ids if i != addon_id]
+                draft["addOnIds"] = ids
+                draft.pop("quote", None)
+            elif _ADDON_DONE_RE.search(unaccent(message)):
+                draft["addonsDecided"] = True
+            if not draft.get("addonsDecided"):
+                msg = self._addon_prompt(draft)
                 conversation.add_message("assistant", msg)
                 return True, msg
-            missing = []
-            if not draft.get("startDate"):
-                missing.append("ngày bắt đầu (ví dụ: ngày mai hoặc YYYY-MM-DD)")
-            if not draft.get("slotTime"):
-                missing.append("giờ sử dụng cố định (ví dụ: 10:00)")
-            msg = (
-                f"Để tiếp tục đăng ký gói **{draft['planName']}** ({_fmt_vnd(draft['price'])}) "
-                f"tại **{draft.get('shopName')}** ({draft.get('courseName')}), "
-                f"vui lòng cho biết: {', '.join(missing)}."
-            )
+        quote_err = await self._refresh_quote(draft)
+        if quote_err:
+            self._reset_addons(draft)
+            msg = f"Không thể tính giá gói: {quote_err}"
+            conversation.add_message("assistant", msg)
+            return True, msg
+
+        if not draft.get("startDate"):
+            msg = self._date_prompt(draft, prefix_error=date_error)
+            conversation.add_message("assistant", msg)
+            return True, msg
+        if not draft.get("slotTime"):
+            await self._fetch_available_times_for_package(draft)
+            msg = await self._prompt_time_selection(draft, locale)
             conversation.add_message("assistant", msg)
             return True, msg
 
@@ -1277,7 +1484,7 @@ class SelfServiceHandler:
                 if clear_date:
                     draft.pop("startDate", None)
                     draft.pop("availableTimes", None)
-                    msg = f"{err_sched}\nVui lòng nhập ngày bắt đầu khác (YYYY-MM-DD)."
+                    msg = self._date_prompt(draft, prefix_error=err_sched)
                 else:
                     await self._fetch_available_times_for_package(draft)
                     msg = await self._prompt_time_selection(draft, locale, prefix_error=err_sched)
@@ -1289,10 +1496,20 @@ class SelfServiceHandler:
             conversation.add_message("assistant", msg)
             return True, msg
 
+        # Re-quote before OTP so the customer sees the real amount before verification.
+        quote_err = await self._refresh_quote(draft, force=True)
+        if quote_err:
+            msg = f"Không thể tính giá gói: {quote_err}"
+            conversation.add_message("assistant", msg)
+            return True, msg
+        summary = self._purchase_summary(draft)
+
         # Verify phone + OTP only after all package details & schedule are validated
         phone, challenge_msg = await self._ensure_verified(message, state, conversation)
         if not phone:
-            return True, challenge_msg or ""
+            msg = summary + "\n" + (challenge_msg or "")
+            conversation.history[-1][1] = msg
+            return True, msg
 
         # Prepare PendingAction and ask for explicit confirmation with only validated details
         args: dict[str, Any] = {
@@ -1307,22 +1524,19 @@ class SelfServiceHandler:
         }
         if draft.get("fixedWeekday") is not None:
             args["fixedWeekday"] = draft["fixedWeekday"]
+        if draft.get("addOnIds"):
+            args["addOnIds"] = list(draft["addOnIds"])
+        # Price shown to the customer is the Flask quote; re-quote now so the summary can never be stale.
+        quote_err = await self._refresh_quote(draft, force=True)
+        if quote_err:
+            msg = f"Không thể tính giá gói: {quote_err}"
+            conversation.add_message("assistant", msg)
+            return True, msg
+        quote = draft["quote"]
+        draft["confirmedTotal"] = quote["totalPrice"]
 
         state.pending_action = PendingAction(tool_name="purchasePackage", arguments=args)
         state.phase = ConversationPhase.CONFIRMING_ACTION
-        method_label = "Chuyển khoản QR" if draft["method"] == "qr" else "Tiền mặt tại quầy"
-        time_label = (
-            f"**{draft['startDate']}** (giờ cố định hàng tuần: **{draft['slotTime']}**)"
-            if draft.get("packageType") == "weekly"
-            else f"**{draft['startDate']}** lúc **{draft['slotTime']}**"
-        )
-        msg = (
-            f"Vui lòng xác nhận thông tin mua gói:\n"
-            f"- Gói: **{draft['planName']}** — **{_fmt_vnd(draft['price'])}**\n"
-            f"- Chi nhánh: {draft.get('shopName')} | Liệu trình: {draft.get('courseName')}\n"
-            f"- Bắt đầu từ: {time_label}\n"
-            f"- Phương thức thanh toán: **{method_label}**\n"
-            f"Bạn xác nhận mua gói này chứ? (Trả lời 'Có' để xác nhận hoặc 'Không' để hủy)"
-        )
+        msg = self._purchase_summary(draft) + "\nBạn xác nhận mua gói này chứ? (Trả lời 'Có' để xác nhận hoặc 'Không' để hủy)"
         conversation.add_message("assistant", msg)
         return True, msg

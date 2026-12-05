@@ -433,6 +433,7 @@ def serialize(package, detailed=False):
         'transferCount': package.transfer_count, 'canTransfer': package.transfer_count < MAX_TRANSFERS,
         'usedDays': used, 'remainingDays': max(0, total_sessions - used),
         'refundAmount': package.refund_amount,
+        'addOns': json.loads(package.addons_json or '[]'), 'addOnTotal': package.addon_total or 0,
         'skippedDates': sorted(d.isoformat() for d in _skips(package)),
         'paymentAttempt': latest_attempt.to_dict() if latest_attempt else None,
         'payment': {
@@ -512,6 +513,63 @@ def materialize(package_id):
     return {'created': created, 'conflicts': conflicts}
 
 
+def _bookable_addons(shop_id, course_id):
+    """Active add-ons of the branch that can be sold with the chosen treatment.
+
+    Add-ons are branch-level catalogue items; an add-on is compatible when it belongs to the same
+    branch as the treatment, is active and has a bookable duration/price option.
+    """
+    course = db.session.get(Course, course_id) if type(course_id) is int else None
+    if course is None or course.course_type != 'main' or course.status != 'active' or course.shop_id != shop_id:
+        return []
+    result = []
+    for addon in Course.query.filter_by(shop_id=shop_id, course_type='addon', status='active').order_by(Course.id):
+        options = sorted(addon.get_bookable_durations(), key=lambda o: (o['duration'], o['price']))
+        if options:
+            result.append({'courseId': addon.id, 'courseName': addon.name, 'description': addon.description,
+                           'duration': options[0]['duration'], 'price': options[0]['price']})
+    return result
+
+
+def available_addons(plan, shop_id, course_id):
+    """Add-ons offered for this plan, branch and treatment (empty when the treatment is not sellable)."""
+    if plan.shop_id is not None and plan.shop_id != shop_id:
+        return []
+    if plan.course_id is not None and plan.course_id != course_id:
+        return []
+    return _bookable_addons(shop_id, course_id)
+
+
+def quote(plan, shop_id, course_id, addon_ids=None):
+    """Single source of truth for what a package costs: the plan price plus a one-off charge per add-on.
+
+    Raises ValidationError for unknown, duplicated or incompatible add-ons.
+    """
+    ids = addon_ids if addon_ids is not None else []
+    if not isinstance(ids, list) or any(type(i) is not int for i in ids) or len(set(ids)) != len(ids):
+        raise ValidationError('addOnIds must be a list of unique integers')
+    if type(shop_id) is not int or type(course_id) is not int:
+        raise ValidationError('shopId and courseId must be integers')
+    if (plan.shop_id is not None and plan.shop_id != shop_id
+            or plan.course_id is not None and plan.course_id != course_id):
+        raise ValidationError('This branch or treatment is not available for the package plan')
+    course = db.session.get(Course, course_id)
+    if (course is None or course.shop_id != shop_id or course.course_type != 'main'
+            or course.status != 'active' or _sixty_minute_option(course) is None):
+        raise ValidationError('The treatment is not available for this package and branch')
+    offered = {a['courseId']: a for a in available_addons(plan, shop_id, course_id)}
+    unknown = [i for i in ids if i not in offered]
+    if unknown:
+        raise ValidationError(f'Add-ons {unknown} are not available for this package, branch and treatment')
+    chosen = [{k: offered[i][k] for k in ('courseId', 'courseName', 'duration', 'price')} for i in ids]
+    addon_total = sum(a['price'] for a in chosen)
+    return {
+        'planId': plan.id, 'planName': plan.name, 'shopId': shop_id, 'courseId': course_id,
+        'basePrice': plan.price, 'addOns': chosen, 'addOnTotal': addon_total,
+        'totalPrice': plan.price + addon_total, 'currency': 'VND',
+    }
+
+
 def create(data, *, actor_phone=None):
     """Buy a package. ``actor_phone`` pins the buyer to a verified customer; admins pass None."""
     from app.services import weekly_package_service
@@ -535,6 +593,8 @@ def create(data, *, actor_phone=None):
     method = data.get('method')
     if method not in METHODS:
         raise ValidationError(f'method must be one of {", ".join(METHODS)}')
+    addon_quote = quote(plan, data.get('shopId') or plan.shop_id, data.get('courseId') or plan.course_id,
+                        data.get('addOnIds'))
 
     if pkg_type == 'weekly':
         shop_id = data.get('shopId') or plan.shop_id
@@ -584,7 +644,9 @@ def create(data, *, actor_phone=None):
                 service_duration=service_duration,
                 start_date=start, end_date=end_date,
                 base_day_price=plan.base_day_price, discount_percent=plan.discount_percent,
-                price=plan.price, status='pending',
+                price=plan.price + addon_quote['addOnTotal'], status='pending',
+                addons_json=json.dumps(addon_quote['addOns'], ensure_ascii=False),
+                addon_total=addon_quote['addOnTotal'],
                 bonus_tickets_total=plan.bonus_tickets,
                 cancel_deadline_hours=plan.cancel_deadline_hours,
                 allow_makeup=plan.allow_makeup,
@@ -650,7 +712,9 @@ def create(data, *, actor_phone=None):
             therapist_id=therapist_id, therapist_gender=gender,
             start_date=start, end_date=start + timedelta(days=plan.days - 1),
             base_day_price=plan.base_day_price, discount_percent=plan.discount_percent,
-            price=plan.price, status='pending',
+            price=plan.price + addon_quote['addOnTotal'], status='pending',
+                addons_json=json.dumps(addon_quote['addOns'], ensure_ascii=False),
+                addon_total=addon_quote['addOnTotal'],
             bonus_tickets_total=plan.bonus_tickets, payment_method=method, skip_dates_json='[]',
         )
         db.session.add(package)

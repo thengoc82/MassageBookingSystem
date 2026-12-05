@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from chatbot.app.chat_choices import (
     BookingChoice, BranchChoice, ChatChoiceOption, ChatChoiceRequest, ConfirmationChoice,
-    AddonChoice, DateChoice, GuestsChoice, PackageChoice, PaymentMethodChoice, ServiceChoice,
+    AddonChoice, AddonContinueChoice, DateChoice, GuestsChoice, PackageChoice, PaymentMethodChoice, ServiceChoice,
     ServiceConfirmationChoice, StaffChoice, TimeChoice, TreatmentChoice, choices_for_state,
 )
 
@@ -712,12 +712,22 @@ class ChatEndpoint:
     async def _resolve_choice(self, choice: ChatChoiceRequest, state: ConversationState) -> tuple[str, str]:
         """Check an offered answer against Flask, then hand it to the normal dialogue path."""
         offered = await self._response_choices(state)
+        package_flow = state.self_service_action == "purchase_package"
+        if package_flow and isinstance(choice, DateChoice) and any(o.type == "date_picker" for o in offered):
+            # Free date from the picker. Plan rules and branch hours are re-validated by the package handler.
+            if choice.date < local_today():
+                raise ValueError("That date has passed. Please choose another date.")
+            return choice.date.isoformat(), choice.date.isoformat()
         if not any(option.type == choice.type and all(
             getattr(option, key) == value for key, value in choice.model_dump().items()
             if key != "type" and value is not None
         ) for option in offered):
             raise ValueError("That choice is no longer offered for this step. Please choose a current option.")
         assert self._tool_registry is not None
+        if package_flow and isinstance(choice, AddonChoice):
+            return f"add-on {choice.action} {choice.courseId}", f"{choice.action} add-on {choice.courseId}"
+        if package_flow and isinstance(choice, AddonContinueChoice):
+            return "add-on done", "Tiếp tục"
         if isinstance(choice, ServiceConfirmationChoice):
             return "confirm services", "Confirm services"
         if isinstance(choice, BranchChoice):
@@ -1027,7 +1037,8 @@ class ChatEndpoint:
                 response = await self._select_primary_from_choice(request.choice, state, conversation)
                 state, response_message, response_data, response_success = (
                     response.state, response.message, response.data, response.success)
-            elif isinstance(request.choice, AddonChoice) or _is_course_change_request(message, state):
+            elif (isinstance(request.choice, AddonChoice) and state.self_service_action != "purchase_package") \
+                    or _is_course_change_request(message, state):
                 response = await self._handle_extra_course_reply(message, state, conversation)
                 assert response is not None
                 state, response_message, response_data, response_success = (
@@ -1089,9 +1100,21 @@ class ChatEndpoint:
                         IntentType.VIEW_LOYALTY,
                     }
                     or (
-                        state.self_service_action is not None
+                        state.self_service_action == "purchase_package"
                         and (
-                            classified.intent not in {
+                            isinstance(request.choice, (
+                                PackageChoice, BranchChoice, TreatmentChoice, AddonChoice,
+                                AddonContinueChoice, DateChoice, TimeChoice, PaymentMethodChoice,
+                            ))
+                            or not re.search(
+                                r"\b(?:bk\d+|lich dat|lich hen|booking|appointment|reservation|dat lich|dat cho)\b",
+                                unaccent(message),
+                            )
+                        )
+                    )
+                    or (
+                        state.self_service_action not in {None, "purchase_package"}
+                        and classified.intent not in {
                                 IntentType.BOOK_MASSAGE,
                                 IntentType.LOOKUP_BOOKING,
                                 IntentType.CANCEL_BOOKING,
@@ -1099,13 +1122,7 @@ class ChatEndpoint:
                                 IntentType.GREETING,
                                 IntentType.GOODBYE,
                                 IntentType.HELP,
-                            }
-                            or (
-                                state.self_service_action == "purchase_package"
-                                and classified.intent == IntentType.MODIFY_BOOKING
-                                and not re.search(r"\b(?:bk\d+|lich dat|lich hen|booking)\b", unaccent(message))
-                            )
-                        )
+                        }
                     )
                 ):
                     ss_res = await self._self_service.handle(classified.intent, message, state, conversation)
@@ -4821,7 +4838,7 @@ def create_app() -> FastAPI:
     # Wildcard origins + credentials are rejected by browsers; add prod origins here.
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://localhost:3000"],
+        allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
