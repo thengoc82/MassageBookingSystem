@@ -283,15 +283,6 @@ def create_payment(booking_id):
     )
 
 
-@bookings_bp.route('/<int:booking_id>/payments/check', methods=['POST'])
-def check_payment(booking_id):
-    """"I have transferred": ask the bank gateway once whether the money arrived, then return the bill."""
-    booking = _authorized_booking(booking_id, write=True)
-    sepay_service.check_now()
-    db.session.refresh(booking)
-    return success_response(PaymentService.bill(booking))
-
-
 def _authorized_booking(booking_id, *, write=False):
     booking_identity()
     booking = Booking.query.get(booking_id)

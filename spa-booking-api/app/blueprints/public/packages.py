@@ -83,14 +83,6 @@ def sync_package(package_id):
     return success_response({**result, 'package': package_service.serialize(package_service.get(package.id), detailed=True)})
 
 
-@public_bp.route('/packages/<int:package_id>/payment-check', methods=['POST'])
-def check_package_payment(package_id):
-    """"I have transferred": ask the bank gateway once whether the money arrived."""
-    package, _ = _owned(package_id)
-    sepay_service.check_now()
-    return success_response(package_service.serialize(package_service.get(package.id), detailed=True))
-
-
 @public_bp.route('/packages/<int:package_id>/hold', methods=['POST'])
 def hold_package(package_id):
     _owned(package_id)
