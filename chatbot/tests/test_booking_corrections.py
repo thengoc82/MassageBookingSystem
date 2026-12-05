@@ -49,7 +49,13 @@ def setup():
 
 
 async def say(endpoint, message):
-    return await endpoint.process_message(ChatRequest(message=message, session_id="s1"))
+    response = await endpoint.process_message(ChatRequest(message=message, session_id="s1"))
+    if response.booking_progress and response.booking_progress["stage"] == "service" and any(
+        choice.type == "service_confirmation" for choice in response.choices
+    ):
+        return await endpoint.process_message(ChatRequest(
+            choice={"type": "service_confirmation"}, session_id="s1"))
+    return response
 
 
 def state(sessions):

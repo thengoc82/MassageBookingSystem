@@ -1,3 +1,4 @@
+from tests.conftest import admin_headers, customer_headers
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta
 from threading import Barrier
@@ -25,7 +26,7 @@ def _date(days=7):
     return (datetime.utcnow().date() + timedelta(days=days)).isoformat()
 
 
-def _create(client, shop_id, course_id, *, start='10:00', guests=1, phone='0901234567', **extra):
+def _create(client, shop_id, course_id, *, start='10:00', guests=1, phone='0901234567', confirm_payment=True, **extra):
     response = client.post('/api/bookings', json={
         'phoneNumber': phone,
         'shopId': shop_id,
@@ -35,9 +36,18 @@ def _create(client, shop_id, course_id, *, start='10:00', guests=1, phone='09012
         'numberOfPeople': guests,
         'courseId': course_id,
         **extra,
-    })
+    }, headers=customer_headers(phone))
     assert response.status_code == 201, response.get_json()
-    return response.get_json()['data']['bookingId']
+    data = response.get_json()['data']
+    booking_id = data['bookingId']
+    if confirm_payment:
+        pay = client.post(
+            f'/api/bookings/{booking_id}/payment/simulate',
+            json={'outcome': 'success'},
+            headers={'X-Payment-Token': data['paymentToken']},
+        )
+        assert pay.status_code == 200, pay.get_json()
+    return booking_id
 
 
 def _snapshot(booking_id):
@@ -64,7 +74,7 @@ def test_start_time_patch_recalculates_end_and_keeps_assignment(
     response = client.patch(f'/api/bookings/{booking_id}', json={'startTime': '11:00'})
     assert response.status_code == 200, response.get_json()
     assert response.get_json() == {
-        'success': True, 'data': {'bookingId': booking_id, 'status': 'Booked'},
+        'success': True, 'data': {'bookingId': booking_id, 'status': 'CONFIRMED'},
         'message': 'Booking updated',
     }
     after = _snapshot(booking_id)
@@ -105,7 +115,7 @@ def test_keyed_cancel_replay_returns_committed_result(
     replay = client.patch(url, json=body)
     assert replay.status_code == 200
     assert replay.get_json()['data'] == first.get_json()['data']
-    assert _snapshot(booking_id)['status'] == 'Cancelled'
+    assert _snapshot(booking_id)['status'] == 'CANCELLED'
     assert BookingWriteOperation.query.count() == 1
 
 
@@ -349,6 +359,9 @@ def test_concurrent_create_and_modify_cannot_take_same_therapist(tmp_path, monke
                                     headers={'Authorization': f'Bearer {admin_token}'})
             return response.status_code, response.get_json()
 
+    with app.app_context():
+        create_headers = customer_headers('0901234568')
+
     def create():
         with app.test_client() as client:
             barrier.wait(timeout=5)
@@ -356,7 +369,7 @@ def test_concurrent_create_and_modify_cannot_take_same_therapist(tmp_path, monke
                 'phoneNumber': '0901234568', 'shopId': shop_id,
                 'bookingDate': _date(), 'startTime': '11:00',
                 'duration': 60, 'courseId': course_id,
-            })
+            }, headers=create_headers)
             return response.status_code, response.get_json()
 
     with ThreadPoolExecutor(max_workers=2) as executor:
@@ -368,7 +381,7 @@ def test_concurrent_create_and_modify_cannot_take_same_therapist(tmp_path, monke
         overlapping = Booking.query.filter(
             Booking.booking_date == date.fromisoformat(_date()),
             Booking.start_time < time(12, 0), Booking.end_time > time(11, 0),
-            Booking.status == 'Booked',
+            Booking.status.in_(['Booked', 'CONFIRMED', 'PENDING_PAYMENT']),
         ).count()
         assert overlapping == 1
         db.session.remove()

@@ -153,13 +153,16 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
               {t(booking.status)}
             </span>
           </div>
-          {customerView && booking.status === 'Booked' && <div className="flex gap-3 border-t border-line pt-4">
+          {customerView && (booking.status === 'Booked' || booking.status === 'CONFIRMED') && <div className="flex gap-3 border-t border-line pt-4">
             <button type="button" onClick={() => { setEditing(true); setNotice(''); }} className="rounded-full bg-bronze px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-bronze-deep">{t("Edit booking")}</button>
+            <button type="button" onClick={() => void cancelBooking()} disabled={cancelling} className="rounded-full border border-booked px-5 py-2 text-sm font-semibold text-booked-deep transition-colors hover:bg-booked-soft disabled:opacity-50">{t(cancelling ? 'Cancelling...' : 'Cancel booking')}</button>
+          </div>}
+          {customerView && booking.status === 'PENDING_PAYMENT' && <div className="flex flex-wrap gap-3 border-t border-line pt-4">
             <button type="button" onClick={() => void cancelBooking()} disabled={cancelling} className="rounded-full border border-booked px-5 py-2 text-sm font-semibold text-booked-deep transition-colors hover:bg-booked-soft disabled:opacity-50">{t(cancelling ? 'Cancelling...' : 'Cancel booking')}</button>
           </div>}
         </div>
 
-        {customerView && editing && booking.status === 'Booked' && <BookingEditForm booking={booking}
+        {customerView && editing && (booking.status === 'Booked' || booking.status === 'CONFIRMED') && <BookingEditForm booking={booking}
           onSaved={async () => { setEditing(false); setNotice('Booking updated.'); await refresh(true); }}
           onStatusChanged={async () => { setEditing(false); setNotice('This booking can no longer be edited. Its current status has been refreshed.'); await refresh(true); }}
           onAccessExpired={() => { clearCustomerBookingAccess(); setEditing(false); setError('Your booking access expired. Verify your phone again to continue.'); }}
@@ -173,6 +176,21 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
           <DetailRow label={t("Date")} value={booking.bookingDate} />
           <DetailRow label={t("Time")} value={`${formatTime(booking.startTime)} - ${formatTime(booking.endTime)}`} />
           <DetailRow label={t("Guests")} value={booking.numberOfPeople} />
+          {booking.originalAmount != null && (
+            <DetailRow label={t("Original price")} value={`${booking.originalAmount.toLocaleString()} VND`} />
+          )}
+          {booking.loyaltyRank && (
+            <DetailRow label={t("Loyalty rank")} value={booking.loyaltyRank} />
+          )}
+          {booking.discountAmount != null && booking.discountAmount > 0 && (
+            <DetailRow
+              label={t("Member discount")}
+              value={`${booking.discountPercent || 0}% (-${booking.discountAmount.toLocaleString()} VND)`}
+            />
+          )}
+          {booking.totalAmount != null && (
+            <DetailRow label={t("Final price")} value={`${booking.totalAmount.toLocaleString()} VND`} />
+          )}
           {assignments.length > 1 ? (
             <div className="flex gap-4 py-1.5">
               <span className="w-36 shrink-0 text-sm text-ink-soft">{t("Therapists")}</span>

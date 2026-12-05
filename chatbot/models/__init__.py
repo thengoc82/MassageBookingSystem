@@ -179,6 +179,8 @@ class LookupBookingRequest(BaseModel):
     bookingCode: str | None = None
     phoneNumber: str | None = None
     accessToken: str | None = Field(default=None, repr=False)
+    dateFrom: str | None = None
+    dateTo: str | None = None
 
 
 class BookingService(BaseModel):
@@ -201,12 +203,18 @@ class BookingInfo(BaseModel):
     phoneNumber: str
     bookingDate: date
     startTime: time
+    endTime: time | None = None
     numberOfPeople: int
     status: str
     services: list[BookingService] = Field(default_factory=list)
     addOns: list[BookingAddOn] = Field(default_factory=list)
     therapistId: int | None = None
     therapistName: str | None = None
+    paymentMethod: str | None = None
+    paymentStatus: str | None = None
+    finalAmount: int | None = None
+    packageId: int | None = None
+    packageKind: str | None = None
 
 
 class LookupBookingResponse(BaseModel):
@@ -299,6 +307,7 @@ class CreateBookingRequest(BaseModel):
     therapistPreferenceType: str | None = Field(default=None, pattern="^(no_preference|specific|gender)$")
     therapistPreferenceValue: int | str | None = None
     idempotencyKey: UUID | None = None
+    accessToken: str | None = Field(default=None, repr=False)
 
 
 class CreateBookingResponse(BaseModel):
@@ -306,9 +315,20 @@ class CreateBookingResponse(BaseModel):
     bookingId: int | None = None
     bookingCode: str | None = None
     status: str | None = None
+    originalAmount: int | None = None
+    loyaltyRank: str | None = None
+    discountPercent: int | None = None
+    discountAmount: int | None = None
+    finalAmount: int | None = None
+    totalAmount: int | None = None
+    currency: str | None = None
     therapistId: int | None = None
     therapistName: str | None = None
     therapistAssignments: list[dict] = Field(default_factory=list)
+    hold: dict | None = None
+    payment: dict | None = None
+    paymentToken: str | None = None
+    invoiceUrl: str | None = None
     message: str | None = None
 
 

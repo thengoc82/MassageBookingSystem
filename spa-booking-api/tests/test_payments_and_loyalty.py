@@ -1,3 +1,4 @@
+from tests.conftest import customer_headers
 from datetime import datetime, timedelta
 
 import pytest
@@ -39,7 +40,7 @@ def _book(client, shop, course, phone=PHONE, day=7, start='10:00', people=1):
         'phoneNumber': phone, 'shopId': shop.id, 'numberOfPeople': people, 'courseId': course.id,
         'bookingDate': (booking_now().date() + timedelta(days=day)).isoformat(),
         'startTime': start, 'duration': 60,
-    })
+    }, headers=customer_headers(phone))
     assert response.status_code == 201, response.get_json()
     return response.get_json()['data']['bookingId']
 
@@ -91,9 +92,26 @@ def test_counter_payment_issues_a_receipt_and_earns_points(client, sample_shop, 
     assert bill['status'] == 'paid' and bill['provisional'] is False
     assert bill['billNumber'].startswith(f'HD{datetime.utcnow():%Y%m%d}')
     assert bill['amount'] == PRICE and bill['method'] == 'cash'
-    assert bill['earned'] == {'rewardPoints': 50, 'tierPoints': 50}
+    assert bill['earned'] is None
     customer = Customer.query.filter_by(phone_number=PHONE).one()
+    assert loyalty_service.point_balance(customer.id) == 0
+    assert client.patch(f'/api/admin/bookings/{booking_id}/checkin', headers=_admin()).status_code == 200
+    assert client.patch(f'/api/admin/bookings/{booking_id}/checkout', headers=_admin()).status_code == 200
+    bill = client.get(f'/api/bookings/{booking_id}/bill', headers=_admin()).get_json()['data']
+    assert bill['earned'] == {'rewardPoints': 50, 'tierPoints': 50}
     assert loyalty_service.point_balance(customer.id) == 50
+
+
+def test_payment_after_completed_service_earns_once(client, sample_shop, course, sample_therapists):
+    booking_id = _book(client, sample_shop, course)
+    assert client.patch(f'/api/admin/bookings/{booking_id}/checkin', headers=_admin()).status_code == 200
+    assert client.patch(f'/api/admin/bookings/{booking_id}/checkout', headers=_admin()).status_code == 200
+    customer = Customer.query.filter_by(phone_number=PHONE).one()
+    assert loyalty_service.point_balance(customer.id) == 0
+    paid = _pay(client, booking_id, _admin(), method='cash', confirm=True)
+    assert paid.status_code == 201, paid.get_json()
+    assert loyalty_service.point_balance(customer.id) == 50
+    assert LoyaltyEntry.query.filter_by(kind='earn').count() == 1
 
 
 def test_customer_cannot_confirm_their_own_payment(client, sample_shop, course, sample_therapists):
@@ -117,14 +135,17 @@ def test_online_payment_waits_for_staff_confirmation(client, sample_shop, course
     assert done.status_code == 200 and done.get_json()['data']['status'] == 'paid'
     again = client.patch(f'/api/admin/payments/{payment_id}/confirm', headers=_admin())
     assert again.status_code == 200
+    assert LoyaltyEntry.query.filter_by(kind='earn').count() == 0
+    assert client.patch(f'/api/admin/bookings/{booking_id}/checkin', headers=_admin()).status_code == 200
+    assert client.patch(f'/api/admin/bookings/{booking_id}/checkout', headers=_admin()).status_code == 200
     assert LoyaltyEntry.query.filter_by(kind='earn').count() == 1  # confirming twice earns once
     assert client.patch(f'/api/admin/payments/{payment_id}/confirm', headers=_customer()).status_code == 403
 
 
-def test_bank_transfer_shows_account_without_a_qr(client, sample_shop, course, sample_therapists):
+def test_bank_transfer_is_rejected(client, sample_shop, course, sample_therapists):
     booking_id = _book(client, sample_shop, course)
-    bank = _pay(client, booking_id, _customer(), method='bank_transfer').get_json()['data']['payment']['bank']
-    assert bank['accountNumber'] and 'qrImageUrl' not in bank
+    resp = _pay(client, booking_id, _customer(), method='bank_transfer')
+    assert resp.status_code == 400
 
 
 def test_paying_again_replaces_a_pending_payment_but_not_a_paid_one(client, sample_shop, course, sample_therapists):
@@ -187,6 +208,10 @@ def test_member_discount_points_cap_and_fifo(client, sample_shop, course, sample
     assert bill['amount'] == 500_000 - 25_000 - 15_000
     lots = {lot.reward_points: lot.remaining for lot in LoyaltyEntry.query.filter_by(kind='earn').all() if lot.reward_points in (100, 400)}
     assert lots == {100: 0, 400: 350}  # the lot that expires first is spent first
+    assert bill['earned'] is None
+    client.patch(f'/api/admin/bookings/{booking_id}/checkin', headers=_admin())
+    client.patch(f'/api/admin/bookings/{booking_id}/checkout', headers=_admin())
+    bill = client.get(f'/api/bookings/{booking_id}/bill', headers=_admin()).get_json()['data']
     # Earned on what was really paid, at the Silver rate: 460,000 / 10,000 * 1.2 = 55.2 -> 55
     assert bill['earned']['rewardPoints'] == 55
 
@@ -217,7 +242,7 @@ def test_cancelling_a_paid_booking_refunds_and_reverses_points(client, sample_sh
     customer = Customer.query.filter_by(phone_number=PHONE).one()
     _give_points(customer.id, spend=0, points=200)
     _pay(client, booking_id, _admin(), method='cash', confirm=True, pointsToUse=100)
-    assert loyalty_service.point_balance(customer.id) == 100 + 49  # 200 - 100 used + earned on 490,000
+    assert loyalty_service.point_balance(customer.id) == 100  # redemption is immediate, earning waits for completion
 
     BookingService.cancel(booking_id)
     db.session.expire_all()
@@ -248,6 +273,8 @@ def test_paid_booking_cannot_change_price(client, sample_shop, course, sample_co
 def test_my_loyalty_summary_needs_a_verified_phone(client, sample_shop, course, sample_therapists):
     booking_id = _book(client, sample_shop, course)
     _pay(client, booking_id, _admin(), method='cash', confirm=True)
+    client.patch(f'/api/admin/bookings/{booking_id}/checkin', headers=_admin())
+    client.patch(f'/api/admin/bookings/{booking_id}/checkout', headers=_admin())
     assert client.get(f'/api/loyalty?phone={PHONE}').status_code == 401
     assert client.get(f'/api/loyalty?phone={PHONE}', headers=_customer('0900000000')).status_code == 403
     data = client.get(f'/api/loyalty?phone={PHONE}', headers=_customer()).get_json()['data']
@@ -260,6 +287,8 @@ def test_my_loyalty_summary_needs_a_verified_phone(client, sample_shop, course, 
 def test_admin_customer_list_shows_rank_and_points(client, sample_shop, course, sample_therapists):
     booking_id = _book(client, sample_shop, course)
     _pay(client, booking_id, _admin(), method='cash', confirm=True)
+    client.patch(f'/api/admin/bookings/{booking_id}/checkin', headers=_admin())
+    client.patch(f'/api/admin/bookings/{booking_id}/checkout', headers=_admin())
     rows = client.get('/api/admin/customers', headers=_admin()).get_json()['data']
     row = next(r for r in rows if r['phoneNumber'] == PHONE)
     assert row['rewardPoints'] == 50 and row['memberRank'] == 'Bronze' and row['spendLast12Months'] == PRICE
@@ -295,32 +324,3 @@ def test_sepay_webhook_confirms_only_the_right_incoming_transfer(client, app, sa
 
     listing = client.get('/api/admin/bank-transactions?result=unmatched', headers=_admin()).get_json()['data']
     assert [row['content'] for row in listing] == ['hello']
-
-
-def test_check_payment_asks_sepay_once_and_confirms_the_matching_transfer(client, app, sample_shop, course, sample_therapists, monkeypatch):
-    from app.services import sepay_service
-    booking_id = _book(client, sample_shop, course)
-    _pay(client, booking_id, _customer(), method='qr')
-    code = db.session.get(Booking, booking_id).booking_code
-    url = f'/api/bookings/{booking_id}/payments/check'
-
-    app.config['SEPAY_API_TOKEN'] = None
-    assert client.post(url, headers=_customer()).status_code == 503
-
-    app.config['SEPAY_API_TOKEN'] = 'tok'
-    calls = []
-    rows = [
-        {'id': 7, 'amount_in': '0.00', 'amount_out': '500.00', 'transaction_content': code},
-        {'id': 8, 'amount_in': f'{PRICE}.00', 'transaction_content': f'MBVCB {code} thanh toan',
-         'reference_number': 'FT1', 'account_number': '1', 'transaction_date': '2026-12-05 10:00:00'},
-    ]
-    monkeypatch.setattr(sepay_service, '_fetch', lambda token, limit: calls.append(token) or rows)
-    monkeypatch.setattr(sepay_service, '_last_call', 0.0)
-
-    bill = client.post(url, headers=_customer()).get_json()['data']
-    assert calls == ['tok'] and bill['status'] == 'paid'
-    assert Payment.query.filter_by(reference=code).one().status == 'paid'
-
-    # A second click right away does not hit SePay again, and a stranger cannot trigger a check.
-    assert client.post(url, headers=_customer()).status_code == 200 and calls == ['tok']
-    assert client.post(url, headers=_customer('0900000000')).status_code in (403, 404)

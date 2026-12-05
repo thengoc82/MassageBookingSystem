@@ -4,6 +4,7 @@ import { useLocale } from "@/contexts/LocaleContext";
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ShieldAlert } from 'lucide-react';
+import { isExpiredJwt } from '@/lib/api';
 
 interface UserInfo {
   id: number;
@@ -22,8 +23,13 @@ export default function RequireAuth({ allowedRoles, children }: { allowedRoles: 
   useEffect(() => {
     const raw = localStorage.getItem('user');
     const token = localStorage.getItem('access_token');
+    const expired = token ? isExpiredJwt(token) : false;
 
-    if (!token || !raw) {
+    if (!token || !raw || expired) {
+      if (expired) {
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('user');
+      }
       router.replace('/login');
       return;
     }

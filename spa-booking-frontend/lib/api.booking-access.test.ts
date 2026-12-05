@@ -1,4 +1,4 @@
-import { api, clearCustomerBookingAccess, saveCustomerBookingAccess } from './api';
+import { api, clearCustomerBookingAccess, getCustomerBookingAccess, saveCustomerBookingAccess } from './api';
 
 const response = { ok: true, json: async () => ({ success: true, data: {} }) };
 
@@ -45,4 +45,12 @@ test('staff detail uses staff token and clearing customer token removes its acce
   await api.bookings.getAll({ phone: '0901234567' });
   expect(global.fetch).toHaveBeenLastCalledWith(expect.stringContaining('/bookings?phone=0901234567'),
     { headers: {} });
+});
+
+test('expired phone access is cleared before another request can use it', () => {
+  const expired = `header.${btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) - 60 }))}.signature`;
+  saveCustomerBookingAccess('0901234567', expired);
+
+  expect(getCustomerBookingAccess()).toBeNull();
+  expect(sessionStorage.getItem('customer_booking_access')).toBeNull();
 });

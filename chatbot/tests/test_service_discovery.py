@@ -88,7 +88,9 @@ async def test_chat_asks_for_price_when_duration_has_two_catalog_prices():
     ambiguous = await send('Main Massage 30m')
     assert 'exact option' in ambiguous.message
     chosen = await send('3500 VND')
-    assert 'date' in chosen.message.lower()
+    assert chosen.booking_progress['stage'] == 'service'
+    confirmed = await endpoint.process_message(ChatRequest(session_id='s1', choice={'type': 'service_confirmation'}))
+    assert 'date' in confirmed.message.lower()
     state = ConversationState(**sessions['s1'].conversation_state)
     assert state.booking_context.selected_course_options[0]['price'] == 3500
 

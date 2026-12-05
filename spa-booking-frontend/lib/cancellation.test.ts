@@ -1,5 +1,4 @@
 import { cancelWarning, isLateCancellation } from './cancellation';
-import type { Booking } from '@/types';
 
 const t = (key: string) => key;
 const at = (hoursFromNow: number) => {
@@ -14,9 +13,9 @@ test('flags cancellations closer than two hours', () => {
 });
 
 test('warning adds late and refund notes only when they apply', () => {
-  const early = cancelWarning({ ...at(24), paymentStatus: 'unpaid' } as Booking, t);
+  const early = cancelWarning({ ...at(24), paymentStatus: 'unpaid' }, t);
   expect(early).not.toMatch(/late cancellation/);
-  const lateAndPaid = cancelWarning({ ...at(1), paymentStatus: 'paid' } as Booking, t);
+  const lateAndPaid = cancelWarning({ ...at(1), paymentStatus: 'paid' }, t);
   expect(lateAndPaid).toMatch(/late cancellation/);
   expect(lateAndPaid).toMatch(/refunded in full/);
 });

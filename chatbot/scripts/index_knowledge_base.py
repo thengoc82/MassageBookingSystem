@@ -28,13 +28,20 @@ def _index_documents(
     logger.info(f"Loading documents from {root_path}...")
     docs = load_documents(root_path)
     changed = 0
+    errors: list[str] = []
     for doc in docs:
-        changed += ingest_document(doc, vector_store, embedding_service, chunk_config, model_name)
+        try:
+            changed += ingest_document(doc, vector_store, embedding_service, chunk_config, model_name)
+        except Exception as exc:
+            logger.exception("Failed to index %s", doc.source_file)
+            errors.append(f"{doc.source_file}: {exc}")
     if prune:
         vector_store.prune_source("file", [
             doc.document_id for doc in docs if doc.source == "file"
         ], str(root_path.absolute()))
-    logger.info("Indexed %s changed documents; %s unchanged.", changed, len(docs) - changed)
+    logger.info("Indexed %s changed documents; %s unchanged.", changed, len(docs) - changed - len(errors))
+    if errors:
+        raise RuntimeError("Indexing errors:\n" + "\n".join(errors))
 
 
 @cli.command()
@@ -47,6 +54,7 @@ def index(
     ),
     prune: bool = typer.Option(False, "--prune", help="Delete indexed files removed from this source."),
     delete_document: str = typer.Option("", "--delete-document", help="Delete one document by its ID."),
+    stats: bool = typer.Option(False, "--stats", help="Print indexed document and category statistics."),
 ) -> None:
     """Offline indexing command for the knowledge base."""
     settings = Settings()
@@ -69,7 +77,10 @@ def index(
     )
 
     try:
-        if delete_document:
+        if stats:
+            import json
+            typer.echo(json.dumps(vector_store.get_stats(), indent=2, ensure_ascii=False))
+        elif delete_document:
             vector_store.delete_document(delete_document)
         else:
             _index_documents(

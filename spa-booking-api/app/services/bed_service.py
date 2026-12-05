@@ -1,6 +1,7 @@
 from app.extensions import db
 from app.models.bed import Bed
 from app.models.booking import Booking, BookingTherapist
+from app.services.hold_service import active_occupancy_filter
 
 
 class BedService:
@@ -20,7 +21,7 @@ class BedService:
         ).filter(
             Booking.shop_id == shop_id,
             Booking.booking_date == date,
-            Booking.status.in_(['Booked', 'CheckedIn']),
+            active_occupancy_filter(),
             Booking.start_time < end_time,
             Booking.end_time > start_time,
             BookingTherapist.bed_id.isnot(None),

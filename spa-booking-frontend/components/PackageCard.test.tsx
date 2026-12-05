@@ -29,9 +29,10 @@ test('shows balances for an active package', () => {
   expect(screen.getByRole('button', { name: /hold package|bảo lưu gói/i })).toBeInTheDocument();
 });
 
-test('an unpaid package shows how to pay and offers no hold or transfer', () => {
-  setup({ status: 'pending', paid: false, bank: { bankName: 'VCB', accountNumber: '123', accountHolder: 'SPA', transferContent: base.code, amount: base.price } });
-  expect(screen.getByTestId('package-payment')).toHaveTextContent(base.code);
+test('an unpaid QR package shows simulated QR checkout link and offers no hold or transfer', () => {
+  setup({ status: 'pending', paid: false, paymentMethod: 'qr', paymentStatus: 'UNPAID' });
+  expect(screen.getByTestId('package-payment')).toHaveTextContent(/chưa thanh toán|unpaid/i);
+  expect(screen.getByRole('link', { name: /complete simulated payment|hoàn tất thanh toán mô phỏng/i })).toHaveAttribute('href', '/packages/1/pay');
   expect(screen.queryByRole('button', { name: /hold package|bảo lưu gói/i })).toBeNull();
   expect(screen.queryByRole('button', { name: /^transfer$|^chuyển nhượng$/i })).toBeNull();
 });

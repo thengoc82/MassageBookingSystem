@@ -16,6 +16,11 @@ const PAYMENT_STATUS_LABEL = {
   unpaid: 'Unpaid', pending: 'Awaiting confirmation', paid: 'Paid', refunded: 'Refunded', package: 'Covered by package',
 } as const;
 
+const PAYMENT_METHOD_LABEL = {
+  QR: 'Scan QR code',
+  PAY_AT_COUNTER: 'Pay at counter',
+} as const;
+
 const inputClass ='rounded-xl border border-line bg-white px-4 py-3 text-espresso placeholder:text-ink-soft/60';
 
 function InfoCell({ label, value }: { label: string; value: string | number }) {
@@ -227,10 +232,17 @@ export default function MyBookingsPage() {
                     <span className={`rounded-full px-3 py-1 text-xs font-medium ${statusBadgeClass(booking.status)}`}>
                       {t(booking.status)}
                     </span>
-                    {booking.status !== 'Cancelled' && booking.paymentStatus && (
-                      <span className="rounded-full bg-cream px-3 py-1 text-xs font-medium text-espresso" data-testid="booking-payment-status">
-                        {t(PAYMENT_STATUS_LABEL[booking.paymentStatus])}
-                      </span>
+                    {booking.status !== 'Cancelled' && booking.status !== 'CANCELLED' && booking.paymentStatus && (
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        {booking.paymentMethod && (
+                          <span className="rounded-full bg-cream px-3 py-1 text-xs font-medium text-ink-soft" data-testid="booking-payment-method">
+                            {t(PAYMENT_METHOD_LABEL[booking.paymentMethod])}
+                          </span>
+                        )}
+                        <span className="rounded-full bg-cream px-3 py-1 text-xs font-medium text-espresso" data-testid="booking-payment-status">
+                          {t(PAYMENT_STATUS_LABEL[booking.paymentStatus])}
+                        </span>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -242,7 +254,7 @@ export default function MyBookingsPage() {
                   {therapist && <InfoCell label={t("Therapist")} value={therapist} />}
                 </div>
 
-                {booking.status === 'Booked' && (
+                {(booking.status === 'Booked' || booking.status === 'CONFIRMED') && (
                   <div className="flex gap-3">
                     <button type="button" onClick={(e) => { e.stopPropagation(); router.push(`/bookings/${booking.bookingId}?customer=1&edit=1`); }} className="flex-1 rounded-full bg-bronze py-2.5 text-sm font-semibold text-white transition-colors hover:bg-bronze-deep">{t("Edit booking")}</button>
                     <button type="button" onClick={(e) => { e.stopPropagation(); void handleCancel(booking.bookingId); }} disabled={cancellingId === booking.bookingId}

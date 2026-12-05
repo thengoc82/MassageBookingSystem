@@ -13,8 +13,9 @@ depends_on = None
 
 
 def upgrade():
-    with op.batch_alter_table('bookings') as batch:
-        batch.add_column(sa.Column('total_amount', sa.Integer(), nullable=True))
+    if 'total_amount' not in {column['name'] for column in sa.inspect(op.get_bind()).get_columns('bookings')}:
+        with op.batch_alter_table('bookings') as batch:
+            batch.add_column(sa.Column('total_amount', sa.Integer(), nullable=True))
 
     op.create_table(
         'payments',
@@ -77,5 +78,4 @@ def downgrade():
     op.drop_table('loyalty_entries')
     op.drop_index('ux_payments_one_open_per_booking', table_name='payments')
     op.drop_table('payments')
-    with op.batch_alter_table('bookings') as batch:
-        batch.drop_column('total_amount')
+    # The payment-holds branch may still need this shared column.

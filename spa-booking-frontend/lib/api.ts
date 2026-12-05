@@ -30,11 +30,29 @@ export function clearCustomerBookingAccess() {
   if (typeof window !== 'undefined') sessionStorage.removeItem(CUSTOMER_ACCESS_KEY);
 }
 
+export function isExpiredJwt(token: string): boolean {
+  try {
+    const payload = token.split('.')[1];
+    if (!payload) return false;
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const claims = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')));
+    return typeof claims.exp === 'number' && claims.exp * 1000 <= Date.now();
+  } catch {
+    // An opaque or malformed token still gets checked by the API.
+    return false;
+  }
+}
+
 export function getCustomerBookingAccess(): { phone: string; token: string } | null {
   if (typeof window === 'undefined') return null;
   try {
     const value = JSON.parse(sessionStorage.getItem(CUSTOMER_ACCESS_KEY) || 'null');
-    return typeof value?.phone === 'string' && typeof value?.token === 'string' ? value : null;
+    if (typeof value?.phone !== 'string' || typeof value?.token !== 'string') return null;
+    if (isExpiredJwt(value.token)) {
+      clearCustomerBookingAccess();
+      return null;
+    }
+    return value;
   } catch {
     return null;
   }
@@ -68,6 +86,32 @@ export async function login(data: any) {
   });
   const result = await handleResponse(response);
   return result;
+}
+
+const PAYMENT_TOKEN_PREFIX = 'payment-token-';
+
+export function savePaymentToken(bookingId: number, token: string): void {
+  if (typeof window === 'undefined' || !token) return;
+  try {
+    sessionStorage.setItem(`${PAYMENT_TOKEN_PREFIX}${bookingId}`, token);
+  } catch { /* Ignore storage restrictions. */ }
+}
+
+export function getPaymentToken(bookingId: number): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return sessionStorage.getItem(`${PAYMENT_TOKEN_PREFIX}${bookingId}`);
+  } catch {
+    return null;
+  }
+}
+
+function paymentHeaders(bookingId: number): Record<string, string> {
+  const paymentToken = getPaymentToken(bookingId);
+  if (paymentToken) {
+    return { 'X-Payment-Token': paymentToken };
+  }
+  return bookingHeaders();
 }
 
 export const api = {
@@ -108,9 +152,14 @@ export const api = {
     verifyAccessCode: (phoneNumber: string, code: string) => fetch(`${API_BASE_URL}/booking-access/verifications`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phoneNumber, code })
     }).then(handleResponse),
+    quote: (data: any) => fetch(`${API_BASE_URL}/bookings/quote`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...bookingHeaders() },
+      body: JSON.stringify(data)
+    }).then(handleResponse),
     create: (data: any) => fetch(`${API_BASE_URL}/bookings`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...bookingHeaders() },
       body: JSON.stringify(data)
     }).then(handleResponse),
 
@@ -132,6 +181,23 @@ export const api = {
     cancel: (id: number) => fetch(`${API_BASE_URL}/bookings/${id}/cancel`, {
       method: 'PATCH', headers: customerBookingHeaders()
     }).then(handleResponse),
+
+    getPayment: (id: number) => fetch(`${API_BASE_URL}/bookings/${id}/payment`, {
+      headers: paymentHeaders(id),
+    }).then(handleResponse),
+
+    createPaymentAttempt: (id: number, idempotencyKey?: string) => fetch(`${API_BASE_URL}/bookings/${id}/payment/attempts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...paymentHeaders(id) },
+      body: JSON.stringify(idempotencyKey ? { idempotencyKey } : {}),
+    }).then(handleResponse),
+
+    simulatePayment: (id: number, data: { outcome: 'success' | 'failure'; amount?: number; transactionRef?: string; idempotencyKey?: string; failureReason?: string }) =>
+      fetch(`${API_BASE_URL}/bookings/${id}/payment/simulate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...paymentHeaders(id) },
+        body: JSON.stringify(data),
+      }).then(handleResponse),
 
     getBill: (id: number, customer = false) => fetch(`${API_BASE_URL}/bookings/${id}/bill`, {
       headers: customer ? customerBookingHeaders() : bookingHeaders()
@@ -183,9 +249,38 @@ export const api = {
     create: (data: Record<string, unknown>) => fetch(`${API_BASE_URL}/packages`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...customerBookingHeaders() }, body: JSON.stringify(data)
     }).then(handleResponse),
-    action: (id: number, action: 'hold' | 'cancel' | 'transfer' | 'tickets' | 'sync' | 'payment-check', data: Record<string, unknown> = {}) =>
+    action: (id: number, action: 'hold' | 'cancel' | 'transfer' | 'tickets' | 'sync' | 'makeup', data: Record<string, unknown> = {}) =>
       fetch(`${API_BASE_URL}/packages/${id}/${action}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', ...customerBookingHeaders() }, body: JSON.stringify(data)
+      }).then(handleResponse),
+    previewWeekly: (
+      planId: number,
+      params: { startDate: string; shopId?: number; courseId?: number; slotTime?: string; weekday?: number; phone?: string }
+    ) => {
+      const qs = new URLSearchParams({ startDate: params.startDate });
+      if (params.shopId) qs.set('shopId', String(params.shopId));
+      if (params.courseId) qs.set('courseId', String(params.courseId));
+      if (params.slotTime) qs.set('slotTime', params.slotTime);
+      if (params.weekday !== undefined) qs.set('weekday', String(params.weekday));
+      if (params.phone) qs.set('phone', params.phone);
+      return fetch(`${API_BASE_URL}/packages/plans/${planId}/preview?${qs.toString()}`).then(handleResponse);
+    },
+    getPayment: (id: number) => fetch(`${API_BASE_URL}/packages/${id}/payment`, {
+      headers: customerBookingHeaders()
+    }).then(handleResponse),
+    createPaymentAttempt: (id: number, idempotencyKey?: string) => fetch(`${API_BASE_URL}/packages/${id}/payment/attempts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...customerBookingHeaders() },
+      body: JSON.stringify(idempotencyKey ? { idempotencyKey } : {}),
+    }).then(handleResponse),
+    simulatePayment: (
+      id: number,
+      data: { outcome: 'success' | 'failure'; amount?: number; transactionRef?: string; idempotencyKey?: string; failureReason?: string }
+    ) =>
+      fetch(`${API_BASE_URL}/packages/${id}/payment/simulate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...customerBookingHeaders() },
+        body: JSON.stringify(data),
       }).then(handleResponse),
   },
 
@@ -208,22 +303,24 @@ export const api = {
     },
     cancelBooking: (id: number) => authFetch(`${API_BASE_URL}/admin/bookings/${id}/cancel`, { method: 'PATCH' }),
     checkinBooking: (id: number) => authFetch(`${API_BASE_URL}/admin/bookings/${id}/checkin`, { method: 'PATCH' }),
+    startServiceBooking: (id: number) => authFetch(`${API_BASE_URL}/admin/bookings/${id}/start-service`, { method: 'PATCH' }),
     checkoutBooking: (id: number) => authFetch(`${API_BASE_URL}/admin/bookings/${id}/checkout`, { method: 'PATCH' }),
+    noShowBooking: (id: number) => authFetch(`${API_BASE_URL}/admin/bookings/${id}/no-show`, { method: 'PATCH' }),
+    getPaymentAnalytics: (shopId?: number) => authFetch(`${API_BASE_URL}/admin/payments/analytics${shopId ? `?shopId=${shopId}` : ''}`),
     confirmPayment: (id: number) => authFetch(`${API_BASE_URL}/admin/payments/${id}/confirm`, { method: 'PATCH' }),
-    suggestStaffTransfers: (shopId: number, params: Record<string, string>) =>
-      authFetch(`${API_BASE_URL}/admin/shops/${shopId}/staff-transfer-suggestions?${new URLSearchParams(params).toString()}`),
-    getStaffTransfers: (status?: string) => authFetch(`${API_BASE_URL}/admin/staff-transfers${status ? `?status=${status}` : ''}`),
-    requestStaffTransfer: (data: Record<string, unknown>) => authFetch(`${API_BASE_URL}/admin/staff-transfers`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
-    decideStaffTransfer: (id: number, action: 'approve' | 'reject' | 'cancel') =>
-      authFetch(`${API_BASE_URL}/admin/staff-transfers/${id}/${action}`, { method: 'PATCH' }),
+    collectCashPayment: (bookingId: number, idempotencyKey?: string) => authFetch(`${API_BASE_URL}/admin/bookings/${bookingId}/collect-cash`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(idempotencyKey ? { idempotencyKey } : {}),
+    }),
     getPackages: (status?: string) => authFetch(`${API_BASE_URL}/admin/packages${status ? `?status=${status}` : ''}`),
-    uploadStaffPhoto: (file: File) => {
-      const body = new FormData();
-      body.append('file', file);
-      // No JSON content type here: the browser must set the multipart boundary itself.
-      return fetch(`${API_BASE_URL}/admin/uploads/staff-photo`, { method: 'POST', headers: authHeaders(), body }).then(handleResponse);
-    },
+    getPackage: (id: number) => authFetch(`${API_BASE_URL}/admin/packages/${id}`),
+    updatePackage: (id: number, data: Record<string, unknown>) => authFetch(`${API_BASE_URL}/admin/packages/${id}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
+    getPackagePlans: () => authFetch(`${API_BASE_URL}/admin/package-plans`),
+    savePackagePlan: (data: Record<string, unknown>, id?: number) => authFetch(`${API_BASE_URL}/admin/package-plans${id ? `/${id}` : ''}`, {
+      method: id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
+    getPackagePlanPurchases: (id: number) => authFetch(`${API_BASE_URL}/admin/package-plans/${id}/purchases`),
     createPackage: (data: Record<string, unknown>) => authFetch(`${API_BASE_URL}/packages`, { method: 'POST', body: JSON.stringify(data) }),
     getBankTransactions: (result = '') => authFetch(`${API_BASE_URL}/admin/bank-transactions${result ? `?result=${result}` : ''}`),
     getProfile: (phone: string) => authFetch(`${API_BASE_URL}/admin/profile?phone=${encodeURIComponent(phone)}`),

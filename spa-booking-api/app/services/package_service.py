@@ -13,7 +13,6 @@ import json
 import secrets
 import uuid
 from datetime import date, datetime, timedelta
-from urllib.parse import quote as url_quote
 
 from flask import current_app
 from sqlalchemy.exc import IntegrityError
@@ -21,8 +20,13 @@ from sqlalchemy.exc import IntegrityError
 from app.extensions import db
 from app.models.booking import Booking
 from app.models.course import Course
+from app.models.customer import Customer
 from app.models.package import MembershipPackage
+from app.models.package_plan import PackagePlan
+from app.models.payment import Payment
+from app.models.payment_attempt import PaymentAttempt, utc_now
 from app.models.shop import Shop
+from app.services import loyalty_service
 from app.services.booking_access import canonical_phone
 from app.services.customer_service import CustomerService
 from app.utils.booking_clock import booking_now
@@ -34,7 +38,7 @@ FREE_CANCEL_WINDOW = timedelta(hours=2)
 MAX_HOLD_DAYS = 60
 MAX_TRANSFERS = 1
 MATERIALIZE_AHEAD_DAYS = 14
-METHODS = ('cash', 'qr', 'bank_transfer')
+METHODS = ('cash', 'qr')
 # plan length in days -> member discount percent and bonus tickets
 PLANS = {
     30: {'discountPercent': 20, 'bonusTickets': 1},
@@ -45,16 +49,246 @@ PLANS = {
 _NAMESPACE = uuid.UUID('6f1c0c2e-5a77-4d52-9f0e-3b1d3d0c9a11')
 
 
+def _ensure_plans():
+    """Support fresh create_all test databases; deployed databases get these rows in the migration."""
+    if PackagePlan.query.first() is None:
+        for days, terms in PLANS.items():
+            db.session.add(PackagePlan(
+                name=f'{days}-day package', days=days, base_day_price=BASE_DAY_PRICE,
+                discount_percent=terms['discountPercent'], bonus_tickets=terms['bonusTickets'],
+                price=BASE_DAY_PRICE * days * (100 - terms['discountPercent']) // 100,
+            ))
+        db.session.commit()
+
+
+WEEKLY_SEED_PLANS = (
+    {
+        'name': 'Weekly Massage Package - 3 Months',
+        'description': 'Customer-selected weekly 60-minute massage for 3 months.',
+        'duration_value': 3, 'duration_unit': 'months', 'days': 90,
+        'price': 2400000, 'base_day_price': BASE_DAY_PRICE, 'discount_percent': 20,
+    },
+    {
+        'name': 'Weekly Massage Package - 6 Months',
+        'description': 'Customer-selected weekly 60-minute massage for 6 months.',
+        'duration_value': 6, 'duration_unit': 'months', 'days': 180,
+        'price': 4500000, 'base_day_price': BASE_DAY_PRICE, 'discount_percent': 25,
+    },
+    {
+        'name': 'Weekly Massage Package - 12 Months',
+        'description': 'Customer-selected weekly 60-minute massage for 12 months.',
+        'duration_value': 12, 'duration_unit': 'months', 'days': 365,
+        'price': 8400000, 'base_day_price': BASE_DAY_PRICE, 'discount_percent': 30,
+    },
+)
+
+
+def ensure_weekly_seed_plans():
+    """Idempotently seed 3-, 6-, and 12-month weekly package templates without overwriting edits."""
+    _ensure_plans()
+    created = 0
+    for spec in WEEKLY_SEED_PLANS:
+        existing = PackagePlan.query.filter_by(
+            package_type='weekly',
+            duration_value=spec['duration_value'],
+            duration_unit=spec['duration_unit'],
+        ).first() or PackagePlan.query.filter_by(name=spec['name']).first()
+        if existing is None:
+            db.session.add(PackagePlan(
+                name=spec['name'],
+                description=spec['description'],
+                package_type='weekly',
+                days=spec['days'],
+                base_day_price=spec['base_day_price'],
+                discount_percent=spec['discount_percent'],
+                price=spec['price'],
+                bonus_tickets=0,
+                session_minutes=SESSION_MINUTES,
+                sessions_per_week=1,
+                duration_value=spec['duration_value'],
+                duration_unit=spec['duration_unit'],
+                service_duration=SESSION_MINUTES,
+                cancel_deadline_hours=2,
+                allow_makeup=True,
+                max_makeup_sessions=2,
+                expire_unused_sessions=True,
+                is_active=True,
+            ))
+            created += 1
+    if created:
+        db.session.commit()
+    return created
+
+
+def _plan_dict(plan):
+    shop = db.session.get(Shop, plan.shop_id) if plan.shop_id else None
+    course = db.session.get(Course, plan.course_id) if plan.course_id else None
+    return {
+        'planId': plan.id, 'name': plan.name, 'description': plan.description,
+        'packageType': plan.package_type or 'daily',
+        'days': plan.days, 'discountPercent': plan.discount_percent,
+        'bonusTickets': plan.bonus_tickets, 'baseDayPrice': plan.base_day_price,
+        'price': plan.price, 'dayPrice': plan.price // max(1, plan.days),
+        'sessionMinutes': plan.session_minutes, 'isActive': plan.is_active,
+        'sessionsPerWeek': plan.sessions_per_week or 1,
+        'fixedWeekday': plan.fixed_weekday,
+        'fixedTime': plan.fixed_time.strftime('%H:%M') if plan.fixed_time else None,
+        'durationValue': plan.duration_value,
+        'durationUnit': plan.duration_unit,
+        'shopId': plan.shop_id,
+        'shopName': shop.name if shop else None,
+        'courseId': plan.course_id,
+        'courseName': course.name if course else None,
+        'serviceDuration': plan.service_duration or 60,
+        'cancelDeadlineHours': plan.cancel_deadline_hours if plan.cancel_deadline_hours is not None else 2,
+        'allowMakeup': bool(plan.allow_makeup),
+        'maxMakeupSessions': plan.max_makeup_sessions if plan.max_makeup_sessions is not None else 2,
+        'expireUnusedSessions': bool(plan.expire_unused_sessions),
+    }
+
+
+def all_plans():
+    _ensure_plans()
+    return [_plan_dict(p) for p in PackagePlan.query.order_by(PackagePlan.days).all()]
+
+
 def plan_price(days):
-    return BASE_DAY_PRICE * days * (100 - PLANS[days]['discountPercent']) // 100
+    _ensure_plans()
+    plan = PackagePlan.query.filter_by(days=days, is_active=True).first()
+    if plan is None:
+        raise ValidationError('This package plan is unavailable')
+    return plan.price
 
 
 def plans():
-    return [{
-        'days': days, 'discountPercent': p['discountPercent'], 'bonusTickets': p['bonusTickets'],
-        'baseDayPrice': BASE_DAY_PRICE, 'price': plan_price(days),
-        'dayPrice': plan_price(days) // days, 'sessionMinutes': SESSION_MINUTES,
-    } for days, p in PLANS.items()]
+    return [p for p in all_plans() if p['isActive']]
+
+
+def save_plan(data, plan_id=None):
+    if not isinstance(data, dict):
+        raise ValidationError('A JSON package plan is required')
+    allowed = {
+        'name', 'description', 'packageType', 'days', 'baseDayPrice', 'discountPercent', 'price',
+        'bonusTickets', 'isActive', 'sessionsPerWeek', 'fixedWeekday', 'fixedTime',
+        'durationValue', 'durationUnit', 'shopId', 'courseId', 'serviceDuration',
+        'cancelDeadlineHours', 'allowMakeup', 'maxMakeupSessions', 'expireUnusedSessions',
+    }
+    if set(data) - allowed:
+        raise ValidationError('Package plan contains unsupported fields')
+    _ensure_plans()
+    plan = db.session.get(PackagePlan, plan_id) if plan_id is not None else PackagePlan()
+    if plan_id is not None and plan is None:
+        raise ResourceNotFound('Package plan')
+    if not data and plan_id is None:
+        raise ValidationError('Package plan fields are required')
+
+    pkg_type = data.get('packageType', plan.package_type or 'daily')
+    if pkg_type not in ('standard', 'daily', 'weekly'):
+        raise ValidationError('packageType must be standard, daily, or weekly')
+
+    duration_val = data.get('durationValue', plan.duration_value)
+    duration_unit = data.get('durationUnit', plan.duration_unit)
+    days_default = plan.days
+    if pkg_type == 'weekly' and 'days' not in data and duration_val and duration_unit:
+        days_default = duration_val * (7 if duration_unit == 'weeks' else 30)
+
+    values = {
+        'name': data.get('name', plan.name), 'description': data.get('description', plan.description or ''),
+        'days': data.get('days', days_default or 30),
+        'baseDayPrice': data.get('baseDayPrice', plan.base_day_price if plan.base_day_price is not None else 0),
+        'discountPercent': data.get('discountPercent', plan.discount_percent if plan.discount_percent is not None else 0),
+        'price': data.get('price', plan.price),
+        'bonusTickets': data.get('bonusTickets', plan.bonus_tickets if plan.bonus_tickets is not None else 0),
+        'isActive': data.get('isActive', plan.is_active if plan_id is not None else True),
+    }
+    if not isinstance(values['name'], str) or not values['name'].strip() or len(values['name']) > 100:
+        raise ValidationError('name must be 1–100 characters')
+    if not isinstance(values['description'], str) or len(values['description']) > 500:
+        raise ValidationError('description must be at most 500 characters')
+    for key in ('days', 'baseDayPrice', 'discountPercent', 'price', 'bonusTickets'):
+        if type(values[key]) is not int or values[key] < 0:
+            raise ValidationError(f'{key} must be a non-negative integer')
+    if values['days'] == 0 or values['discountPercent'] > 100 or type(values['isActive']) is not bool:
+        raise ValidationError('Invalid package plan terms')
+
+    if pkg_type == 'daily':
+        duplicate = PackagePlan.query.filter_by(days=values['days'], package_type='daily').first()
+        if duplicate is not None and duplicate.id != plan_id:
+            raise APIError('PLAN_DAYS_EXISTS', 'A plan for this duration already exists', 409)
+
+    fixed_weekday = data.get('fixedWeekday', plan.fixed_weekday)
+    fixed_time_raw = data.get('fixedTime', plan.fixed_time.strftime('%H:%M') if plan.fixed_time else None)
+    fixed_time_obj = None
+    shop_id = data.get('shopId', plan.shop_id)
+    course_id = data.get('courseId', plan.course_id)
+    service_duration = data.get('serviceDuration', plan.service_duration or 60)
+    sessions_per_week = data.get('sessionsPerWeek', plan.sessions_per_week or 1)
+    cancel_deadline_hours = data.get('cancelDeadlineHours', plan.cancel_deadline_hours if plan.cancel_deadline_hours is not None else 2)
+    allow_makeup = data.get('allowMakeup', plan.allow_makeup if plan.allow_makeup is not None else True)
+    max_makeup_sessions = data.get('maxMakeupSessions', plan.max_makeup_sessions if plan.max_makeup_sessions is not None else 2)
+    expire_unused_sessions = data.get('expireUnusedSessions', plan.expire_unused_sessions if plan.expire_unused_sessions is not None else True)
+
+    if pkg_type == 'weekly':
+        if type(duration_val) is not int or duration_val <= 0:
+            raise ValidationError('durationValue must be a positive integer')
+        if duration_unit not in ('weeks', 'months'):
+            raise ValidationError('durationUnit must be weeks or months')
+        if type(sessions_per_week) is not int or sessions_per_week != 1:
+            raise ValidationError('sessionsPerWeek must be 1')
+        # Optional legacy template fields: validate only when explicitly provided.
+        if fixed_weekday is not None and (type(fixed_weekday) is not int or fixed_weekday < 0 or fixed_weekday > 6):
+            raise ValidationError('fixedWeekday must be 0–6 (Monday–Sunday)')
+        if fixed_time_raw is not None and fixed_time_raw != '':
+            try:
+                fixed_time_obj = datetime.strptime(fixed_time_raw, '%H:%M').time()
+            except (TypeError, ValueError):
+                raise ValidationError('fixedTime must be HH:MM')
+        if shop_id is not None and type(shop_id) is not int:
+            raise ValidationError('shopId must be an integer')
+        if course_id is not None and type(course_id) is not int:
+            raise ValidationError('courseId must be an integer')
+        if shop_id is not None and course_id is not None:
+            shop = db.session.get(Shop, shop_id)
+            course = db.session.get(Course, course_id)
+            if shop is None or course is None or course.shop_id != shop_id:
+                raise ValidationError('Choose a valid branch and service for this weekly package')
+            if type(service_duration) is not int or not any(o['duration'] == service_duration for o in course.get_bookable_durations()):
+                raise ValidationError('serviceDuration must match a valid duration of the selected service')
+        elif type(service_duration) is not int or service_duration <= 0:
+            raise ValidationError('serviceDuration must be a positive integer')
+
+    if type(cancel_deadline_hours) is not int or cancel_deadline_hours < 0:
+        raise ValidationError('cancelDeadlineHours must be a non-negative integer')
+    if type(allow_makeup) is not bool or type(expire_unused_sessions) is not bool:
+        raise ValidationError('allowMakeup and expireUnusedSessions must be booleans')
+    if type(max_makeup_sessions) is not int or max_makeup_sessions < 0:
+        raise ValidationError('maxMakeupSessions must be a non-negative integer')
+
+    plan.name = values['name'].strip()
+    plan.description = values['description'].strip()
+    plan.package_type = pkg_type
+    plan.days = values['days']
+    plan.base_day_price = values['baseDayPrice']
+    plan.discount_percent = values['discountPercent']
+    plan.price = values['price']
+    plan.bonus_tickets = values['bonusTickets']
+    plan.is_active = values['isActive']
+    plan.sessions_per_week = sessions_per_week
+    plan.fixed_weekday = fixed_weekday if pkg_type == 'weekly' else None
+    plan.fixed_time = fixed_time_obj if pkg_type == 'weekly' else None
+    plan.duration_value = duration_val if pkg_type == 'weekly' else None
+    plan.duration_unit = duration_unit if pkg_type == 'weekly' else None
+    plan.shop_id = shop_id if pkg_type == 'weekly' else None
+    plan.course_id = course_id if pkg_type == 'weekly' else None
+    plan.service_duration = service_duration
+    plan.session_minutes = service_duration
+    plan.cancel_deadline_hours = cancel_deadline_hours
+    plan.allow_makeup = allow_makeup
+    plan.max_makeup_sessions = max_makeup_sessions
+    plan.expire_unused_sessions = expire_unused_sessions
+    db.session.add(plan)
+    db.session.commit()
+    return _plan_dict(plan)
 
 
 def _today():
@@ -94,12 +328,24 @@ def _daily(package):
     return Booking.query.filter_by(package_id=package.id, package_kind='daily')
 
 
+def _weekly_and_makeup(package):
+    return Booking.query.filter(
+        Booking.package_id == package.id,
+        Booking.package_kind.in_(('weekly', 'makeup')),
+    )
+
+
 def used_days(package):
-    """Daily sessions that were consumed: attended, no-show (day passed) or cancelled late.
+    """Sessions that were consumed: attended, no-show (day passed) or cancelled late.
 
     Future booked days are not used yet, and bonus tickets are gifts that never count.
     """
     today = _today()
+    if package.package_type == 'weekly':
+        return sum(1 for b in _weekly_and_makeup(package).all() if (
+            b.status in ('CHECKED_IN', 'IN_SERVICE', 'COMPLETED', 'CheckedIn', 'CheckedOut', 'NO_SHOW')
+            or (b.status in ('CONFIRMED', 'Booked') and b.booking_date < today)
+            or (b.status in ('CANCELLED', 'Cancelled') and b.late_cancel)))
     return sum(1 for b in _daily(package).all() if (
         b.status in ('CheckedIn', 'CheckedOut')
         or (b.status == 'Booked' and b.booking_date < today)
@@ -107,7 +353,8 @@ def used_days(package):
 
 
 def per_day_price(package):
-    return package.price // package.plan_days
+    total = package.total_sessions or package.plan_days
+    return package.price // max(1, total)
 
 
 def refund_due(package):
@@ -133,53 +380,82 @@ def _new_code():
 
 
 def effective_status(package):
-    if package.status == 'active' and _today() > package.end_date:
+    if package.status == 'active' and package.expire_unused_sessions and _today() > package.end_date:
         return 'completed'
     return package.status
 
 
 def serialize(package, detailed=False):
-    cfg = current_app.config
     course = db.session.get(Course, package.course_id)
+    shop = db.session.get(Shop, package.shop_id)
+    plan = db.session.get(PackagePlan, package.plan_id) if package.plan_id else None
     used = used_days(package)
+    total_sessions = package.total_sessions or package.plan_days
+    latest_attempt = PaymentAttempt.query.filter_by(package_id=package.id).order_by(
+        PaymentAttempt.attempt_number.desc()).first()
+    latest_payment = Payment.query.filter_by(package_id=package.id).order_by(Payment.id.desc()).first()
     result = {
         'packageId': package.id, 'code': package.code, 'phoneNumber': package.phone_number,
-        'shopId': package.shop_id, 'courseId': package.course_id,
+        'planId': package.plan_id,
+        'planName': plan.name if plan else f'{package.plan_days}-day package',
+        'planDescription': plan.description if plan else None,
+        'packageType': package.package_type or 'daily',
+        'shopId': package.shop_id, 'shopName': shop.name if shop else None,
+        'courseId': package.course_id,
         'courseName': course.name if course else None,
-        'planDays': package.plan_days, 'slotTime': package.slot_time.strftime('%H:%M'),
+        'planDays': total_sessions if package.package_type == 'weekly' else package.plan_days,
+        'totalSessions': total_sessions,
+        'slotTime': package.slot_time.strftime('%H:%M'),
+        'fixedWeekday': package.fixed_weekday,
+        'durationValue': package.duration_value,
+        'durationUnit': package.duration_unit,
+        'serviceDuration': package.service_duration or 60,
         'therapistId': package.therapist_id, 'therapistGender': package.therapist_gender,
         'startDate': package.start_date.isoformat(), 'endDate': package.end_date.isoformat(),
+        'createdAt': package.created_at.isoformat() if package.created_at else None,
+        'activatedAt': package.activated_at.isoformat() if package.activated_at else None,
         'baseDayPrice': package.base_day_price, 'discountPercent': package.discount_percent,
         'price': package.price, 'dayPrice': per_day_price(package), 'status': effective_status(package),
-        'paid': package.paid_at is not None, 'paymentMethod': package.payment_method,
+        'paid': package.paid_at is not None,
+        'paymentStatus': 'PAID' if package.paid_at is not None else 'UNPAID',
+        'paymentMethod': package.payment_method,
         'paidAt': package.paid_at.isoformat() if package.paid_at else None,
+        'confirmedBy': package.confirmed_by,
         'bonusTicketsTotal': package.bonus_tickets_total,
         'bonusTicketsLeft': package.bonus_tickets_total - package.bonus_tickets_used,
         'holdDaysUsed': package.hold_days_used, 'holdDaysLeft': MAX_HOLD_DAYS - package.hold_days_used,
+        'cancelDeadlineHours': package.cancel_deadline_hours if package.cancel_deadline_hours is not None else 2,
+        'allowMakeup': bool(package.allow_makeup),
+        'maxMakeupSessions': package.max_makeup_sessions if package.max_makeup_sessions is not None else 2,
+        'makeupSessionsUsed': package.makeup_sessions_used or 0,
+        'makeupCredits': package.makeup_credits or 0,
+        'expireUnusedSessions': bool(package.expire_unused_sessions),
         'transferCount': package.transfer_count, 'canTransfer': package.transfer_count < MAX_TRANSFERS,
-        'usedDays': used, 'remainingDays': max(0, package.plan_days - used),
+        'usedDays': used, 'remainingDays': max(0, total_sessions - used),
         'refundAmount': package.refund_amount,
         'skippedDates': sorted(d.isoformat() for d in _skips(package)),
+        'paymentAttempt': latest_attempt.to_dict() if latest_attempt else None,
+        'payment': {
+            'paymentId': latest_payment.id,
+            'method': latest_payment.method,
+            'status': latest_payment.status,
+            'amount': latest_payment.amount,
+            'billNumber': latest_payment.bill_number,
+            'confirmedBy': latest_payment.confirmed_by,
+            'paidAt': latest_payment.paid_at.isoformat() if latest_payment.paid_at else None,
+        } if latest_payment else None,
     }
     if package.status in ('pending', 'active'):
         result['refundIfCancelledNow'] = refund_due(package)
-    if package.status == 'pending' and package.payment_method in ('qr', 'bank_transfer'):
-        result['bank'] = {
-            'bankName': cfg['PAYMENT_BANK_NAME'], 'accountNumber': cfg['PAYMENT_BANK_ACCOUNT'],
-            'accountHolder': cfg['PAYMENT_BANK_HOLDER'], 'transferContent': package.code, 'amount': package.price,
-        }
-        if package.payment_method == 'qr':
-            result['bank']['qrImageUrl'] = (
-                f"https://img.vietqr.io/image/{cfg['PAYMENT_BANK_BIN']}-{cfg['PAYMENT_BANK_ACCOUNT']}-compact2.png"
-                f"?amount={package.price}&addInfo={url_quote(package.code)}"
-                f"&accountName={url_quote(cfg['PAYMENT_BANK_HOLDER'])}"
-            )
     if detailed:
         result['bookings'] = [{
             'bookingId': b.id, 'bookingCode': b.booking_code, 'bookingDate': b.booking_date.isoformat(),
             'startTime': b.start_time.strftime('%H:%M'), 'status': b.status, 'kind': b.package_kind,
+            'therapistId': b.therapist_id,
+            'therapistName': b.therapist.name if b.therapist else None,
             'lateCancel': bool(b.late_cancel),
-        } for b in Booking.query.filter_by(package_id=package.id).order_by(Booking.booking_date).all()]
+            'canCancel': b.status in ('CONFIRMED', 'Booked') and b.booking_date >= _today(),
+        } for b in Booking.query.filter_by(package_id=package.id).order_by(Booking.booking_date, Booking.start_time).all()]
     return result
 
 
@@ -238,17 +514,105 @@ def materialize(package_id):
 
 def create(data, *, actor_phone=None):
     """Buy a package. ``actor_phone`` pins the buyer to a verified customer; admins pass None."""
+    from app.services import weekly_package_service
+    from app.services.booking_service import BookingService
+
     if not isinstance(data, dict):
         raise ValidationError('A JSON package is required')
     phone = canonical_phone(data.get('phoneNumber'))
     if actor_phone is not None and phone != actor_phone:
         raise APIError('FORBIDDEN', 'You can only buy a package for your own phone number', 403)
+    _ensure_plans()
+    plan_id = data.get('planId')
     days = data.get('planDays')
-    if days not in PLANS:
-        raise ValidationError(f'planDays must be one of {sorted(PLANS)}')
+    if plan_id is not None:
+        plan = PackagePlan.query.filter_by(id=plan_id, is_active=True).first()
+    else:
+        plan = PackagePlan.query.filter_by(days=days, is_active=True).first()
+    if plan is None:
+        raise ValidationError('planId or planDays must identify an active package plan')
+    pkg_type = plan.package_type or 'daily'
     method = data.get('method')
     if method not in METHODS:
         raise ValidationError(f'method must be one of {", ".join(METHODS)}')
+
+    if pkg_type == 'weekly':
+        shop_id = data.get('shopId') or plan.shop_id
+        course_id = data.get('courseId') or plan.course_id
+        if type(shop_id) is not int or type(course_id) is not int:
+            raise ValidationError('shopId and courseId must be integers')
+        slot_raw = data.get('slotTime')
+        if slot_raw:
+            try:
+                slot = datetime.strptime(slot_raw, '%H:%M').time()
+            except (TypeError, ValueError):
+                raise ValidationError('slotTime must be HH:MM')
+        elif plan.fixed_time is not None:
+            slot = plan.fixed_time
+        else:
+            raise ValidationError('slotTime must be HH:MM')
+        service_duration = plan.service_duration or 60
+        try:
+            start = date.fromisoformat(data.get('startDate') or '')
+        except (TypeError, ValueError):
+            raise ValidationError('startDate must be YYYY-MM-DD')
+        if start < _today():
+            raise ValidationError('startDate cannot be in the past')
+        chosen_weekday = data.get('fixedWeekday')
+        if chosen_weekday is None:
+            chosen_weekday = plan.fixed_weekday if plan.fixed_weekday is not None else start.weekday()
+        if type(chosen_weekday) is not int or chosen_weekday < 0 or chosen_weekday > 6:
+            raise ValidationError('fixedWeekday must be between 0 (Monday) and 6 (Sunday)')
+        end_date, occurrences = weekly_package_service.generate_weekly_occurrences(
+            start, chosen_weekday, plan.duration_value, plan.duration_unit
+        )
+        try:
+            shop = BookingService._lock_shop_for_booking(shop_id)
+            if shop is None:
+                raise ResourceNotFound('Shop')
+            if not CustomerService.check_eligibility(phone, lock=True)['isEligible']:
+                raise BusinessRuleViolation('CUSTOMER_BLOCKED', 'Customer on NG List')
+            customer = CustomerService.find_or_create(phone)
+            now = utc_now()
+            hold_expires_at = now + timedelta(minutes=QR_HOLD_MINUTES if method == 'qr' else 24 * 60)
+            package = MembershipPackage(
+                code=_new_code(), customer_id=customer.id, plan_id=plan.id, package_type='weekly',
+                phone_number=phone, shop_id=shop_id, course_id=course_id,
+                plan_days=plan.days, total_sessions=len(occurrences),
+                slot_time=slot, fixed_weekday=chosen_weekday,
+                duration_value=plan.duration_value, duration_unit=plan.duration_unit,
+                service_duration=service_duration,
+                start_date=start, end_date=end_date,
+                base_day_price=plan.base_day_price, discount_percent=plan.discount_percent,
+                price=plan.price, status='pending',
+                bonus_tickets_total=plan.bonus_tickets,
+                cancel_deadline_hours=plan.cancel_deadline_hours,
+                allow_makeup=plan.allow_makeup,
+                max_makeup_sessions=plan.max_makeup_sessions,
+                expire_unused_sessions=plan.expire_unused_sessions,
+                payment_method=method, skip_dates_json='[]',
+            )
+            db.session.add(package)
+            db.session.flush()
+            weekly_package_service.reserve_weekly_appointments(package, occurrences, hold_expires_at)
+            if method == 'qr':
+                _create_qr_attempt_row(package, plan.name, attempt_number=1, now=now)
+            else:
+                tier = loyalty_service.current_tier(customer.id, now)
+                db.session.add(Payment(
+                    package_id=package.id, customer_id=customer.id, method='cash', status='pending',
+                    subtotal=package.price, tier_name=tier['name'], tier_discount=0,
+                    points_used=0, points_discount=0, amount=package.price, reference=package.code,
+                ))
+            db.session.commit()
+            return package
+        except IntegrityError:
+            db.session.rollback()
+            raise APIError('PACKAGE_CONFLICT', 'Could not allocate a package code; please try again', 409)
+        except Exception:
+            db.session.rollback()
+            raise
+
     shop_id, course_id = data.get('shopId'), data.get('courseId')
     if type(shop_id) is not int or type(course_id) is not int:
         raise ValidationError('shopId and courseId must be integers')
@@ -279,15 +643,28 @@ def create(data, *, actor_phone=None):
         if not CustomerService.check_eligibility(phone, lock=True)['isEligible']:
             raise BusinessRuleViolation('CUSTOMER_BLOCKED', 'Customer on NG List')
         customer = CustomerService.find_or_create(phone)
-        plan = PLANS[days]
         package = MembershipPackage(
-            code=_new_code(), customer_id=customer.id, phone_number=phone, shop_id=shop_id, course_id=course_id,
-            plan_days=days, slot_time=slot, therapist_id=therapist_id, therapist_gender=gender,
-            start_date=start, end_date=start + timedelta(days=days - 1), base_day_price=BASE_DAY_PRICE,
-            discount_percent=plan['discountPercent'], price=plan_price(days), status='pending',
-            bonus_tickets_total=plan['bonusTickets'], payment_method=method, skip_dates_json='[]',
+            code=_new_code(), customer_id=customer.id, plan_id=plan.id, package_type=pkg_type,
+            phone_number=phone, shop_id=shop_id, course_id=course_id,
+            plan_days=plan.days, total_sessions=plan.days, slot_time=slot,
+            therapist_id=therapist_id, therapist_gender=gender,
+            start_date=start, end_date=start + timedelta(days=plan.days - 1),
+            base_day_price=plan.base_day_price, discount_percent=plan.discount_percent,
+            price=plan.price, status='pending',
+            bonus_tickets_total=plan.bonus_tickets, payment_method=method, skip_dates_json='[]',
         )
         db.session.add(package)
+        db.session.flush()
+        now = utc_now()
+        if method == 'qr':
+            _create_qr_attempt_row(package, plan.name, attempt_number=1, now=now)
+        else:
+            tier = loyalty_service.current_tier(customer.id, now)
+            db.session.add(Payment(
+                package_id=package.id, customer_id=customer.id, method='cash', status='pending',
+                subtotal=package.price, tier_name=tier['name'], tier_discount=0,
+                points_used=0, points_discount=0, amount=package.price, reference=package.code,
+            ))
         db.session.commit()
         return package
     except IntegrityError:
@@ -298,23 +675,307 @@ def create(data, *, actor_phone=None):
         raise
 
 
-def confirm(package_id, actor):
-    """Admin confirms the money arrived: the package starts and its first days are booked."""
-    package = get(package_id)
-    if package.status == 'active':
-        return package
-    if package.status != 'pending':
-        raise APIError('INVALID_PACKAGE_STATUS', f'A {package.status} package cannot be confirmed', 409)
-    if package.start_date < _today():
-        # Paid late: the term starts today instead of in the past.
+QR_HOLD_MINUTES = 10
+
+
+def _build_package_qr_payload(package, plan_name, transaction_ref, expires_at):
+    return json.dumps({
+        'type': 'SIMULATED_QR_PAYMENT',
+        'disclaimer': 'SIMULATED PAYMENT - NOT A REAL TRANSACTION',
+        'packageCode': package.code,
+        'packageName': plan_name,
+        'transactionRef': transaction_ref,
+        'amount': package.price,
+        'currency': 'VND',
+        'expiresAt': expires_at.isoformat() + 'Z',
+    }, separators=(',', ':'), ensure_ascii=False)
+
+
+def _create_qr_attempt_row(package, plan_name, attempt_number, now, idempotency_key=None):
+    tx_ref = f'SIM-{package.code}-{attempt_number:02d}-{secrets.token_hex(4).upper()}'
+    expires_at = now + timedelta(minutes=QR_HOLD_MINUTES)
+    attempt = PaymentAttempt(
+        package_id=package.id,
+        booking_id=None,
+        transaction_ref=tx_ref,
+        idempotency_key=idempotency_key,
+        amount=package.price,
+        currency='VND',
+        status='PENDING',
+        attempt_number=attempt_number,
+        qr_payload=_build_package_qr_payload(package, plan_name, tx_ref, expires_at),
+        created_at=now,
+        expires_at=expires_at,
+    )
+    db.session.add(attempt)
+    db.session.flush()
+    return attempt
+
+
+def _invoice_payload(package):
+    history = PaymentAttempt.query.filter_by(package_id=package.id).order_by(
+        PaymentAttempt.attempt_number.asc()).all()
+    latest = next((p for p in reversed(history) if p.status == 'PENDING'), history[-1] if history else None)
+    return {
+        'package': serialize(package, detailed=True),
+        'payment': latest.to_dict() if latest else None,
+        'paymentHistory': [p.to_dict() for p in history],
+        'simulated': True,
+        'disclaimer': 'SIMULATED PAYMENT - NOT A REAL TRANSACTION',
+    }
+
+
+def _activate_paid_package(package, *, method, actor, now):
+    from app.services import payment_service as unified_payment_service
+    from app.services import weekly_package_service
+
+    if package.package_type != 'weekly' and package.start_date < _today():
         package.start_date = _today()
         package.end_date = _term_end(package.start_date, package.plan_days, _skips(package))
     package.status = 'active'
-    package.paid_at = datetime.utcnow()
+    package.paid_at = now
+    package.activated_at = now
     package.confirmed_by = actor
-    db.session.commit()
-    materialize(package.id)
+    package.payment_method = method
+
+    # A real or staff-confirmed payment supersedes any open simulated QR attempt.
+    for attempt in PaymentAttempt.query.filter_by(package_id=package.id, status='PENDING'):
+        attempt.status = 'EXPIRED'
+
+    if package.package_type == 'weekly':
+        weekly_package_service.confirm_weekly_appointments(package, now)
+
+    customer = db.session.get(Customer, package.customer_id)
+    open_payment = Payment.query.filter_by(package_id=package.id).filter(
+        Payment.status.in_(('pending', 'paid'))).first()
+    if open_payment is None:
+        tier = loyalty_service.current_tier(customer.id, now)
+        open_payment = Payment(
+            package_id=package.id,
+            customer_id=customer.id,
+            method=method,
+            status='paid',
+            subtotal=package.price,
+            tier_name=tier['name'],
+            tier_discount=0,
+            points_used=0,
+            points_discount=0,
+            amount=package.price,
+            reference=package.code,
+            bill_number=unified_payment_service._next_bill_number(now),
+            confirmed_by=actor,
+            paid_at=now,
+        )
+        db.session.add(open_payment)
+        db.session.flush()
+    elif open_payment.status == 'pending':
+        open_payment.method = method
+        open_payment.status = 'paid'
+        open_payment.confirmed_by = actor
+        open_payment.paid_at = now
+        if not open_payment.bill_number:
+            open_payment.bill_number = unified_payment_service._next_bill_number(now)
+        db.session.flush()
+
+    loyalty_service.earn(customer, open_payment, now)
+
+
+def get_payment_invoice(package_id):
+    now = utc_now()
+    package = get(package_id)
+    pending_attempts = PaymentAttempt.query.filter_by(package_id=package.id, status='PENDING').all()
+    expired_any = False
+    for attempt in pending_attempts:
+        if attempt.expires_at <= now:
+            attempt.status = 'EXPIRED'
+            expired_any = True
+    if expired_any:
+        db.session.commit()
+    return _invoice_payload(package)
+
+
+def create_qr_attempt(package_id, idempotency_key=None):
+    now = utc_now()
+    try:
+        _lock_write()
+        package = get(package_id)
+        if idempotency_key:
+            existing = PaymentAttempt.query.filter_by(idempotency_key=idempotency_key).first()
+            if existing:
+                if existing.package_id != package.id:
+                    raise APIError('IDEMPOTENCY_CONFLICT', 'Payment idempotency key belongs to another package', 409)
+                db.session.commit()
+                payload = _invoice_payload(package)
+                payload['idempotentReplay'] = True
+                return payload
+        if package.status == 'active' or package.paid_at is not None:
+            raise APIError('ALREADY_PAID', 'Package is already paid', 409)
+        if package.status != 'pending':
+            raise BusinessRuleViolation('INVALID_PAYMENT_STATE', f'Package cannot be paid in status {package.status}')
+
+        for attempt in PaymentAttempt.query.filter_by(package_id=package.id, status='PENDING').all():
+            attempt.status = 'EXPIRED'
+
+        last = PaymentAttempt.query.filter_by(package_id=package.id).order_by(
+            PaymentAttempt.attempt_number.desc()).first()
+        next_num = (last.attempt_number + 1) if last else 1
+        plan = db.session.get(PackagePlan, package.plan_id) if package.plan_id else None
+        _create_qr_attempt_row(
+            package, plan.name if plan else f'{package.plan_days}-day package',
+            attempt_number=next_num, now=now, idempotency_key=idempotency_key,
+        )
+        db.session.commit()
+        return _invoice_payload(package)
+    except APIError:
+        db.session.rollback()
+        raise
+
+
+def simulate_qr_payment(package_id, outcome='success', amount=None, transaction_ref=None, idempotency_key=None, failure_reason=None):
+    now = utc_now()
+    try:
+        _lock_write()
+        package = get(package_id)
+        if idempotency_key:
+            existing = PaymentAttempt.query.filter_by(idempotency_key=idempotency_key).first()
+            if existing:
+                if existing.package_id != package.id:
+                    raise APIError('IDEMPOTENCY_CONFLICT', 'Payment idempotency key belongs to another package', 409)
+                if existing.status in ('PAID', 'FAILED', 'EXPIRED'):
+                    db.session.commit()
+                    payload = _invoice_payload(package)
+                    payload['idempotentReplay'] = True
+                    return payload
+
+        if amount is not None and amount != package.price:
+            raise ValidationError(f'Payment amount {amount} does not match package price {package.price}')
+
+        if package.status == 'active' or package.paid_at is not None:
+            paid_attempt = PaymentAttempt.query.filter_by(package_id=package.id, status='PAID').order_by(
+                PaymentAttempt.id.desc()).first()
+            if paid_attempt and transaction_ref and paid_attempt.transaction_ref == transaction_ref:
+                db.session.commit()
+                payload = _invoice_payload(package)
+                payload['idempotentReplay'] = True
+                return payload
+            raise APIError('ALREADY_PAID', 'Package is already paid', 409)
+
+        if package.status != 'pending':
+            raise BusinessRuleViolation('INVALID_PAYMENT_STATE', f'Package cannot be paid in status {package.status}')
+
+        if transaction_ref:
+            attempt = PaymentAttempt.query.filter_by(package_id=package.id, transaction_ref=transaction_ref).first()
+            if not attempt:
+                raise ResourceNotFound('PaymentAttempt')
+            if attempt.status == 'PAID':
+                db.session.commit()
+                payload = _invoice_payload(package)
+                payload['idempotentReplay'] = True
+                return payload
+            if attempt.status != 'PENDING':
+                raise BusinessRuleViolation('INVALID_PAYMENT_ATTEMPT', f'Payment attempt is already {attempt.status}')
+        else:
+            attempt = PaymentAttempt.query.filter_by(package_id=package.id, status='PENDING').order_by(
+                PaymentAttempt.attempt_number.desc()).first()
+            if attempt is None:
+                last = PaymentAttempt.query.filter_by(package_id=package.id).order_by(
+                    PaymentAttempt.attempt_number.desc()).first()
+                next_num = (last.attempt_number + 1) if last else 1
+                plan = db.session.get(PackagePlan, package.plan_id) if package.plan_id else None
+                attempt = _create_qr_attempt_row(
+                    package, plan.name if plan else f'{package.plan_days}-day package',
+                    attempt_number=next_num, now=now,
+                )
+
+        if attempt.expires_at <= now:
+            attempt.status = 'EXPIRED'
+            if package.package_type == 'weekly':
+                from app.services import weekly_package_service
+                weekly_package_service.release_weekly_holds(package, now, expire_package=True)
+            db.session.commit()
+            raise BusinessRuleViolation('PAYMENT_EXPIRED', 'Simulated QR payment expired; please generate a new QR code')
+
+        if idempotency_key and not attempt.idempotency_key:
+            attempt.idempotency_key = idempotency_key
+
+        if outcome == 'failure':
+            attempt.status = 'FAILED'
+            attempt.processed_at = now
+            attempt.failure_reason = (failure_reason or 'Simulated payment failed').strip()[:255]
+            db.session.commit()
+            return _invoice_payload(package)
+
+        if outcome != 'success':
+            raise ValidationError('outcome must be success or failure')
+
+        attempt.status = 'PAID'
+        attempt.processed_at = now
+        attempt.failure_reason = None
+        _activate_paid_package(package, method='qr', actor='simulated_qr', now=now)
+        db.session.commit()
+    except APIError:
+        db.session.rollback()
+        raise
+
+    if package.package_type == 'daily':
+        materialize(package.id)
+    return _invoice_payload(get(package_id))
+
+
+def confirm(package_id, actor):
+    """Admin confirms the money arrived: records payment, awards loyalty, starts package and books days."""
+    _lock_write()
+    package = get(package_id)
+    if package.status == 'active' and package.paid_at is not None:
+        return package
+    if package.status != 'pending':
+        raise APIError('INVALID_PACKAGE_STATUS', f'A {package.status} package cannot be confirmed', 409)
+    now = utc_now()
+    try:
+        _activate_paid_package(package, method=package.payment_method or 'cash', actor=actor, now=now)
+        db.session.commit()
+    except APIError:
+        db.session.rollback()
+        raise
+    if package.package_type == 'daily':
+        materialize(package.id)
     return get(package_id)
+
+
+def update_pending(package_id, data):
+    """Reschedule an unsold/unpaid purchase; active visits retain their original reservation."""
+    if not isinstance(data, dict) or not data or set(data) - {'slotTime', 'startDate', 'shopId', 'courseId'}:
+        raise ValidationError('Only slotTime, startDate, shopId and courseId can be edited')
+    _lock_write()
+    query = MembershipPackage.query.filter_by(id=package_id)
+    if db.engine.dialect.name != 'sqlite':
+        query = query.with_for_update()
+    package = query.first()
+    if package is None:
+        raise ResourceNotFound('Package')
+    if package.status != 'pending':
+        raise BusinessRuleViolation('PACKAGE_ALREADY_STARTED', 'Only an unpaid package schedule can be edited')
+    try:
+        slot = datetime.strptime(data.get('slotTime', package.slot_time.strftime('%H:%M')), '%H:%M').time()
+        start = date.fromisoformat(data.get('startDate', package.start_date.isoformat()))
+    except (TypeError, ValueError):
+        raise ValidationError('slotTime must be HH:MM and startDate must be YYYY-MM-DD')
+    if start < _today():
+        raise ValidationError('startDate cannot be in the past')
+    shop_id, course_id = data.get('shopId', package.shop_id), data.get('courseId', package.course_id)
+    if type(shop_id) is not int or type(course_id) is not int:
+        raise ValidationError('shopId and courseId must be integers')
+    shop, course = db.session.get(Shop, shop_id), db.session.get(Course, course_id)
+    if shop is None or course is None or course.shop_id != shop_id or _sixty_minute_option(course) is None:
+        raise ValidationError('Choose a branch and its 60-minute course')
+    end = (datetime.combine(start, slot) + timedelta(minutes=SESSION_MINUTES)).time()
+    if shop.status != 'Open' or slot < shop.open_time or end > shop.close_time:
+        raise BusinessRuleViolation('SHOP_CLOSED', 'The shop is not open at that time of day')
+    package.slot_time, package.start_date = slot, start
+    package.shop_id, package.course_id = shop_id, course_id
+    package.end_date = _term_end(start, package.plan_days, _skips(package))
+    db.session.commit()
+    return package
 
 
 def _cancel_booking(booking):
@@ -423,10 +1084,12 @@ def use_ticket(package_id, booking_date, start_time):
         raise
 
 
-def on_booking_cancelled(booking_id):
-    """A covered visit was cancelled: early gives the day or ticket back, late uses it."""
+def on_booking_cancelled(booking_id, *, spa_caused=False):
+    """A covered visit was cancelled: early gives the day, ticket, or makeup credit back; late forfeits it."""
     booking = db.session.get(Booking, booking_id)
-    if booking is None or booking.package_id is None or booking.status != 'Cancelled' or booking.late_cancel:
+    if booking is None or booking.package_id is None or booking.status not in ('Cancelled', 'CANCELLED'):
+        return
+    if booking.late_cancel and not spa_caused:
         return
     package = db.session.get(MembershipPackage, booking.package_id)
     if package is None or package.status != 'active':
@@ -434,6 +1097,9 @@ def on_booking_cancelled(booking_id):
     if booking.package_kind == 'ticket':
         if package.bonus_tickets_used > 0:
             package.bonus_tickets_used -= 1
+    elif booking.package_kind in ('weekly', 'makeup') or package.package_type == 'weekly':
+        if package.allow_makeup and (package.makeup_sessions_used + package.makeup_credits) < package.max_makeup_sessions:
+            package.makeup_credits += 1
     else:
         _set_skips(package, _skips(package) | {booking.booking_date})
     db.session.commit()

@@ -1,10 +1,17 @@
 from app.blueprints.bookings import bookings_bp
 from app.extensions import db
 from app.services import payment_service as PaymentService
-from app.services import sepay_service
+from app.services.qr_payment_service import PaymentService as QrPaymentService
 from app.services.booking_service import BookingService
+from app.services.hold_service import CONFIRMED_BOOKING_STATUSES
 from app.services.slot_service import SlotService
-from app.services.booking_access import booking_identity, require_booking_access, require_customer_phone
+from app.services.booking_access import (
+    booking_identity,
+    create_payment_token,
+    require_booking_access,
+    require_customer_phone,
+    require_payment_access,
+)
 from app.models.booking import Booking, BookingWriteOperation
 from app.utils import success_response
 from app.utils.decorators import role_required
@@ -14,14 +21,29 @@ import json
 from datetime import datetime
 
 
+@bookings_bp.route('/quote', methods=['POST'])
+def quote_booking():
+    data = request.get_json()
+    if not isinstance(data, dict):
+        raise ValidationError('A JSON booking quote object is required')
+    require_customer_phone(data.get('phoneNumber'), allow_admin=True)
+    return success_response(BookingService.quote_booking(data))
+
+
 @bookings_bp.route('', methods=['POST'])
 def create_booking():
     data = request.get_json()
+    if not isinstance(data, dict):
+        raise ValidationError('A JSON booking object is required')
+    require_customer_phone(data.get('phoneNumber'), allow_admin=True)
     booking = BookingService.create(data)
 
     if booking.creation_response_json:
+        payload = json.loads(booking.creation_response_json)
+        if 'paymentToken' not in payload:
+            payload['paymentToken'] = create_payment_token(booking)
         return success_response(
-            json.loads(booking.creation_response_json),
+            payload,
             message='Booking created successfully', status_code=201,
         )
 
@@ -33,13 +55,29 @@ def create_booking():
         'bedName': bt.bed.name if bt.bed else None
     } for bt in booking.booking_therapists]
 
+    latest_hold = max(booking.holds, key=lambda h: h.id) if booking.holds else None
+    latest_payment = max(booking.payment_attempts, key=lambda p: p.attempt_number) if booking.payment_attempts else None
+
     return success_response({
         'bookingId': booking.id,
         'bookingCode': booking.booking_code,
         'status': booking.status,
+        'paymentMethod': PaymentService.canonical_payment_method(booking),
+        'paymentStatus': PaymentService.payment_status(booking),
+        'originalAmount': booking.original_amount,
+        'loyaltyRank': booking.loyalty_rank,
+        'discountPercent': booking.discount_percent or 0,
+        'discountAmount': booking.discount_amount or 0,
+        'finalAmount': booking.total_amount,
+        'totalAmount': booking.total_amount,
+        'currency': booking.currency,
         'therapistId': booking.therapist_id,
         'therapistName': booking.therapist.name if booking.therapist else None,
-        'therapistAssignments': therapist_assignments
+        'therapistAssignments': therapist_assignments,
+        'hold': latest_hold.to_dict() if latest_hold else None,
+        'payment': latest_payment.to_dict() if latest_payment else None,
+        'paymentToken': create_payment_token(booking),
+        'invoiceUrl': f'/bookings/{booking.id}/pay' if booking.status == 'PENDING_PAYMENT' else None,
     }, message='Booking created successfully', status_code=201)
 
 @bookings_bp.route('', methods=['GET'])
@@ -79,8 +117,8 @@ def get_booking(booking_id):
 def get_booking_available_slots(booking_id):
     """Authorized availability check that excludes this booking's own reservation."""
     booking = _authorized_booking(booking_id)
-    if booking.status != 'Booked':
-        raise ValidationError('Only Booked bookings can be changed')
+    if booking.status not in CONFIRMED_BOOKING_STATUSES:
+        raise ValidationError('Only confirmed bookings can be changed')
     duration = int((
         datetime.combine(booking.booking_date, booking.end_time)
         - datetime.combine(booking.booking_date, booking.start_time)
@@ -149,6 +187,67 @@ def checkout_booking(booking_id):
     }, message='Checked out successfully')
 
 
+@bookings_bp.route('/<int:booking_id>/start-service', methods=['PATCH'])
+@role_required('admin')
+def start_service_booking(booking_id):
+    booking = BookingService.start_service(booking_id)
+
+    return success_response({
+        'bookingId': booking.id,
+        'status': booking.status
+    }, message='Service started')
+
+
+@bookings_bp.route('/<int:booking_id>/no-show', methods=['PATCH'])
+@role_required('admin')
+def mark_no_show_booking(booking_id):
+    booking = BookingService.mark_no_show(booking_id)
+
+    return success_response({
+        'bookingId': booking.id,
+        'status': booking.status
+    }, message='Marked as no-show')
+
+
+@bookings_bp.route('/<int:booking_id>/payment', methods=['GET'])
+def get_booking_payment(booking_id):
+    booking = Booking.query.get(booking_id)
+    if not booking:
+        raise ResourceNotFound('Booking')
+    require_payment_access(booking)
+    return success_response(QrPaymentService.get_invoice_and_payment(booking_id))
+
+
+@bookings_bp.route('/<int:booking_id>/payment/attempts', methods=['POST'])
+def create_payment_attempt(booking_id):
+    booking = Booking.query.get(booking_id)
+    if not booking:
+        raise ResourceNotFound('Booking')
+    require_payment_access(booking)
+    data = request.get_json(silent=True) or {}
+    payload = QrPaymentService.create_retry_attempt(
+        booking_id,
+        idempotency_key=data.get('idempotencyKey'),
+    )
+    return success_response(payload, message='Payment attempt ready')
+
+
+@bookings_bp.route('/<int:booking_id>/payment/simulate', methods=['POST'])
+def simulate_booking_payment(booking_id):
+    booking = Booking.query.get(booking_id)
+    if not booking:
+        raise ResourceNotFound('Booking')
+    require_payment_access(booking)
+    data = request.get_json(silent=True) or {}
+    payload = QrPaymentService.process_simulated_payment(
+        booking_id,
+        outcome=data.get('outcome', 'success'),
+        amount=data.get('amount'),
+        transaction_ref=data.get('transactionRef'),
+        idempotency_key=data.get('idempotencyKey'),
+        failure_reason=data.get('failureReason'),
+    )
+    return success_response(payload, message='Simulated payment processed')
 @bookings_bp.route('/<int:booking_id>/bill', methods=['GET'])
 def get_bill(booking_id):
     booking = _authorized_booking(booking_id, write=True)

@@ -19,7 +19,8 @@ def detect_language(message: str) -> str | None:
         r"con cho|ranh|khong|nguoi|gio|phut|huy lich|doi lich|xin chao|cam on|"
         r"giup|tam biet|tra cuu|dich vu|gia|doi|chuyen|sang mai|chieu mai|phong rieng|"
         r"co the|bao nhieu|nhung|co so|cua hang|dia diem|nao|goi y|de xuat|thu gian|moi|tinh dau|da nong|so sanh|"
-        r"mo cua|dong cua|dia chi|o dau|may gio|con chi nhanh)\b", plain
+        r"mo cua|dong cua|dia chi|o dau|may gio|con chi nhanh|thong tin|"
+        r"lich hen|xem lich|kiem tra|tuan sau|tuan nay|thang)\b", plain
     ))
     en = len(re.findall(
         r"\b(?:want|book|booking|appointment|tomorrow|today|therapist|available|"
@@ -30,16 +31,26 @@ def detect_language(message: str) -> str | None:
         return "vi"
     if en > vi and en:
         return "en"
+    if vi == 0 and en == 0 and re.search(
+        r"[ăâđêôơưĂÂĐÊÔƠƯáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]",
+        message,
+    ):
+        return "vi"
     return None
 
 
 def canonicalize_vietnamese(message: str) -> str:
     """Normalize common Vietnamese requests for the existing deterministic flow."""
     plain = unaccent(message).strip()
-    if re.search(r"\b(?:doi|sua|thay doi)\b.*\blich\b", plain):
-        return "change my booking " + message
-    if re.search(r"\b(?:huy)\b.*\b(?:lich|dat)\b", plain):
+    is_policy_q = bool(re.search(r"\b(?:chinh sach|quy dinh|lam sao|lam the nao|nhu the nao)\b", plain))
+    if not is_policy_q and re.search(r"\b(?:huy)\b.*\b(?:lich|dat)\b", plain):
         return "cancel my booking " + message
+    if (
+        not is_policy_q
+        and not re.search(r"\b(?:dat lich|dat cho|dat massage)\b", plain)
+        and re.search(r"\b(?:doi|sua|thay doi|chuyen|cap nhat)\b.*\b(?:lich|lich hen|gio|ngay|thong tin|nhan vien|dich vu)\b", plain)
+    ):
+        return "change my booking " + message
     if re.search(r"\b(?:chi nhanh|cua hang)\b.*\b(?:con cho|trong|ranh)\b", plain):
         return "which branch has available slots? " + message
     if re.search(r"\b(?:nhan vien|ky thuat vien)\b.*\b(?:ranh|trong|con cho)\b", plain):
@@ -76,7 +87,7 @@ def canonicalize_vietnamese(message: str) -> str:
         return "goodbye"
     if plain in {"giup", "giup toi", "ban lam duoc gi"}:
         return "help"
-    if "tra cuu" in plain and "lich" in plain:
+    if ("tra cuu" in plain or "kiem tra" in plain or "xem" in plain) and "lich" in plain:
         return "check my booking " + message
     if re.search(r"\b(?:xem|liet ke|co nhung)\b.*\bdich vu\b", plain):
         return "show services " + message
@@ -107,6 +118,10 @@ def canonicalize_vietnamese(message: str) -> str:
 
 
 VI_REPLIES = {
+    "Review your services and total duration, add any extras if you like, then confirm services to continue.": "Vui lòng xem lại dịch vụ và tổng thời lượng, thêm dịch vụ bổ sung nếu muốn, rồi xác nhận dịch vụ để tiếp tục.",
+    "Choose a primary service before confirming services.": "Vui lòng chọn dịch vụ chính trước khi xác nhận dịch vụ.",
+    "I couldn't verify the current services. Please try again.": "Chưa thể kiểm tra dịch vụ hiện tại. Vui lòng thử lại.",
+    "A selected service changed. Please choose its current duration and price.": "Một dịch vụ đã thay đổi. Vui lòng chọn thời lượng và giá hiện tại.",
     "What start time would you like? You can choose the guest count first to see available times.": "Bạn muốn bắt đầu lúc mấy giờ? Bạn có thể chọn số khách trước để xem giờ còn trống.",
     "That choice is no longer offered for this step. Please choose a current option.": "Lựa chọn này không còn phù hợp với bước hiện tại. Vui lòng chọn phương án đang hiển thị.",
     "That branch is no longer available. Please choose another branch.": "Chi nhánh này không còn khả dụng. Vui lòng chọn chi nhánh khác.",
@@ -186,6 +201,11 @@ VI_REPLIES = {
     "I couldn't send a verification code right now. Please try again later.": "Hiện chưa gửi được mã xác minh. Vui lòng thử lại sau.",
     "I couldn't find a matching booking for this verified phone. Check the booking code.": "Không tìm thấy lịch hẹn phù hợp với số điện thoại đã xác minh. Vui lòng kiểm tra mã đặt lịch.",
     "That verification code was invalid or expired. Please ask me to check the booking again.": "Mã xác minh không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu tôi tra cứu lại lịch hẹn.",
+    "That verification code was invalid or expired. Please enter a valid 6-digit code.": "Mã xác minh không hợp lệ hoặc đã hết hạn. Vui lòng nhập mã 6 chữ số hợp lệ.",
+    "Please enter the 6-digit verification code sent to your phone.": "Vui lòng nhập mã xác minh 6 chữ số đã gửi đến số điện thoại của bạn.",
+    "Phone number verified successfully. ": "Xác minh số điện thoại thành công. ",
+    "The previous confirmation expired. I rechecked the time. ": "Xác nhận trước đã hết hạn. Tôi đã kiểm tra lại giờ hẹn. ",
+    "Could not send verification code right now. Please try again shortly.": "Hiện chưa gửi được mã xác minh. Vui lòng thử lại sau ít phút.",
     "I couldn't verify that live shop information right now. Please try again shortly.": "Hiện chưa xác minh được thông tin chi nhánh. Vui lòng thử lại sau ít phút.",
     "I don't have a knowledge base configured, so I can't answer that yet.": "Tôi chưa có dữ liệu để trả lời câu hỏi này.",
     "I couldn't search our knowledge base right now. Please try again shortly.": "Hiện chưa tra cứu được thông tin. Vui lòng thử lại sau ít phút.",
@@ -222,6 +242,12 @@ VI_REPLIES.update({
     "Assigned staff members: ": "Các nhân viên được phân: ",
     "Booking ID: ": "Mã nội bộ lịch hẹn: ",
     "Status: ": "Trạng thái: ",
+    "Your appointment slot is temporarily reserved. Code: ": "Lịch hẹn của bạn đã được giữ chỗ tạm thời. Mã: ",
+    "Please complete the simulated QR payment on the invoice page within 10 minutes.": "Vui lòng hoàn tất thanh toán QR mô phỏng trên trang hóa đơn trong vòng 10 phút.",
+    "PENDING_PAYMENT.": "Chờ thanh toán.",
+    "CONFIRMED.": "Đã xác nhận.",
+    "EXPIRED.": "Đã hết hạn.",
+    "CANCELLED.": "Đã hủy.",
     "Booked.": "Đã đặt lịch.",
     "CheckedIn.": "Đã nhận khách.",
     "CheckedOut.": "Đã hoàn tất.",
@@ -239,7 +265,7 @@ VI_REPLIES.update({
     "Booking not submitted. Choose a time to continue.": "Chưa gửi yêu cầu đặt lịch. Vui lòng chọn giờ để tiếp tục.",
     "Choose an exact option for ": "Vui lòng chọn một thời lượng cụ thể cho ",
     "Flask confirmed your booking. Code: ": "Đã xác nhận lịch hẹn. Mã: ",
-    "For local development, the six-digit verification code is in the Flask API terminal. Please reply with it.": "Trong môi trường phát triển, mã xác minh sáu chữ số nằm trong cửa sổ Flask API. Vui lòng nhập mã đó.",
+    "I've sent a six-digit verification code to your phone. Please enter it.": "Đã gửi mã xác minh 6 chữ số cho số điện thoại của bạn. Vui lòng nhập mã này.",
     "I couldn't check that booking right now. Please ask me to check again.": "Hiện chưa kiểm tra được lịch hẹn đó. Vui lòng yêu cầu tôi kiểm tra lại.",
     "I couldn't find a current bookable price for that service at ": "Không tìm thấy giá hiện tại có thể đặt cho dịch vụ đó tại ",
     "I couldn't find a time matching ": "Không tìm thấy giờ phù hợp với ",
@@ -252,6 +278,10 @@ VI_REPLIES.update({
     "I found a booking matching those details, but I can't tell whether the timed-out request created it. Please use the booking code below or contact the shop before trying to book again.": "Tôi tìm thấy lịch hẹn phù hợp, nhưng chưa thể xác định yêu cầu hết thời gian chờ có tạo lịch này hay không. Hãy dùng mã bên dưới hoặc liên hệ chi nhánh trước khi đặt lại.",
     "No main courses are bookable at that shop right now.": "Hiện chi nhánh đó không có dịch vụ chính nào có thể đặt.",
     "Okay, choose a different time.": "Được, hãy chọn giờ khác.",
+    "Please share the phone number used for your booking.": "Vui lòng cung cấp số điện thoại bạn đã dùng để đặt lịch.",
+    "I couldn't find any eligible bookings for this verified phone number.": "Không tìm thấy lịch hẹn hợp lệ nào cho số điện thoại đã xác minh này.",
+    "I couldn't find a matching booking for that phone number.": "Không tìm thấy lịch hẹn nào phù hợp với số điện thoại đó.",
+    "That option wasn't listed. Please choose one of the option numbers shown.": "Lựa chọn đó không có trong danh sách. Vui lòng chọn một trong các số thứ tự đã hiển thị.",
     "Phone verification expired. Please ask me to check the booking again.": "Xác minh số điện thoại đã hết hạn. Vui lòng yêu cầu tôi tra cứu lại lịch hẹn.",
     "Please check whether that booking was created before starting another. You can ask me to check your booking by phone.": "Vui lòng kiểm tra lịch hẹn đó đã được tạo hay chưa trước khi đặt lại. Tôi có thể tra cứu bằng số điện thoại.",
     "Please choose an available time first.": "Vui lòng chọn giờ còn trống trước.",
@@ -333,6 +363,30 @@ def localize_reply(message: str, locale: str) -> str:
     inquiry = localize_information_reply(message)
     if inquiry is not None:
         return inquiry
+    if verified_mod := re.fullmatch(r"Booking (\S+) \((.+)\) is verified\. What would you like to change \(new date or exact start time\)\?", message):
+        return f"Đã xác minh lịch hẹn {verified_mod.group(1)} ({verified_mod.group(2)}). Bạn muốn thay đổi thông tin gì (ngày mới hoặc giờ bắt đầu cụ thể)?"
+    if message == "Tell me the new date or exact start time. For course, duration, or therapist changes, use the verified booking edit form.":
+        return "Vui lòng cho biết ngày mới hoặc giờ bắt đầu cụ thể bạn muốn đổi. Nếu cần thay đổi dịch vụ, thời lượng hoặc nhân viên, vui lòng sử dụng biểu mẫu chỉnh sửa lịch hẹn đã xác minh."
+    if message == "Changing the branch or guest count on an existing booking is not supported. You can change the date or time, or cancel and create a new booking.":
+        return "Hệ thống chưa hỗ trợ đổi chi nhánh hoặc số khách trên lịch hẹn đã tạo. Bạn có thể đổi ngày/giờ, hoặc hủy lịch này để đặt lịch mới."
+    if no_date := re.fullmatch(r"No eligible bookings were found on (\d{4}-\d{2}-\d{2})\. Would you like to check another date\?", message):
+        return f"Không tìm thấy lịch hẹn hợp lệ nào vào ngày {no_date.group(1)}. Bạn có muốn kiểm tra ngày khác không?"
+    if multi_year := re.fullmatch(r"Multiple years match that date \((.+?)\)\. Which exact date do you mean\?", message):
+        return f"Có nhiều năm trùng với ngày đó ({multi_year.group(1)}). Bạn muốn chọn chính xác ngày nào?"
+    if not_done := re.fullmatch(r"The booking was not (cancelled|updated): (.+)", message):
+        verb_vi = "hủy" if not_done.group(1) == "cancelled" else "cập nhật"
+        return f"Không thể {verb_vi} lịch hẹn: {not_done.group(2)}"
+    if message.startswith("I found ") and "Please select an option number:\n" in message:
+        header, _, body = message.partition("\n")
+        action_vi = "hủy" if "to cancel" in header else "thay đổi"
+        count_match = re.search(r"I found (\d+) eligible bookings", header)
+        count = count_match.group(1) if count_match else ""
+        return f"Tôi tìm thấy {count} lịch hẹn hợp lệ để {action_vi}. Vui lòng chọn số thứ tự:\n{body}"
+    if message.startswith("Please confirm cancellation of booking "):
+        return message.replace("Please confirm cancellation of booking ", "Vui lòng xác nhận hủy lịch hẹn ", 1).replace(
+            "Cancellation policy: free cancellation applies 2 hours or more before the start time (paid bookings are refunded in full); cancelling within 2 hours is recorded as a late cancellation. Shall I cancel this booking?",
+            "Chính sách hủy: miễn phí hủy nếu báo trước từ 2 giờ trở lên (đơn đã thanh toán sẽ được hoàn tiền đầy đủ); hủy trong vòng dưới 2 giờ sẽ được ghi nhận là hủy muộn. Bạn có chắc chắn muốn hủy lịch hẹn này không?",
+        )
     if message in VI_REPLIES:
         return VI_REPLIES[message]
     marker = " These choices were available when checked, but may change:"
@@ -394,16 +448,31 @@ def localize_reply(message: str, locale: str) -> str:
         start, genders, names = staff_offer.groups()
         genders = genders.replace("Female", "nữ").replace("Male", "nam")
         return f"Lúc {start}, bạn muốn chọn nhân viên bất kỳ, nhân viên {genders}, hay một trong các nhân viên sau: {names}?"
-    if message.startswith("Please confirm booking: "):
-        result = message.replace("Please confirm booking: ", "Vui lòng xác nhận lịch hẹn: ", 1)
+    otp_sent = re.fullmatch(
+        r"I've sent a 6-digit verification code to (.+)\. Please enter the code to verify your phone number and continue booking\.",
+        message,
+    )
+    if otp_sent:
+        return f"Tôi đã gửi mã xác minh 6 chữ số đến số {otp_sent.group(1)}. Vui lòng nhập mã để xác minh số điện thoại và tiếp tục đặt lịch."
+    if "Please confirm booking: " in message:
+        prefix, body = message.split("Please confirm booking: ", 1)
+        result = "Vui lòng xác nhận lịch hẹn: " + body
         for source, target in (
             (" at ", " tại "), (" on ", " ngày "), (" for ", " cho "),
             (" people, ", " người, "), (" minutes, ", " phút, "),
-            ("total ", "tổng tiền "), ("staff member ", "nhân viên "),
-            ("phone ", "số điện thoại "), (" min", " phút"),
+            ("original price ", "giá gốc "), ("loyalty rank ", "hạng thành viên "),
+            ("% discount: ", "% ưu đãi: "), ("0% discount", "ưu đãi 0%"),
+            ("final price ", "thành tiền "), ("total ", "tổng tiền "),
+            ("staff member ", "nhân viên "), ("phone ", "số điện thoại "), (" min", " phút"),
         ):
             result = result.replace(source, target)
-        return result.replace("Shall I book it?", "Tôi xác nhận đặt lịch nhé?")
+        result = result.replace("Shall I book it?", "Tôi xác nhận đặt lịch nhé?")
+        for en_p, vi_p in (
+            ("Phone number verified successfully. ", "Xác minh số điện thoại thành công. "),
+            ("The previous confirmation expired. I rechecked the time. ", "Xác nhận trước đã hết hạn. Tôi đã kiểm tra lại giờ hẹn. "),
+        ):
+            prefix = prefix.replace(en_p, vi_p)
+        return prefix + result
     slot_absent = re.fullmatch(r"No slots are available on (\d{4}-\d{2}-\d{2}) for (\d+) people\. Please choose another date\.", message)
     if slot_absent:
         day, people = slot_absent.groups()

@@ -57,6 +57,7 @@ class BookingContext(BaseModel):
     therapist_preference_value: int | str | None = None
     phone_number: str | None = None
     booking_code: str | None = None
+    service_selection_confirmed: bool | None = None
 
 
 class CompletedBooking(BaseModel):
@@ -93,7 +94,7 @@ class InformationContext(BaseModel):
     awaiting_booking_course: bool = False
     recommendation_request: str | None = None
     pending_intent: IntentType | None = None
-    pending_slot: Literal["shop"] | None = None
+    pending_slot: Literal["shop", "branch_detail"] | None = None
     pending_message: str | None = None
     last_requested_information: Literal["hours", "address", "services", "prices"] | None = None
     therapist_id: int | None = None
@@ -117,10 +118,14 @@ class ConversationState(BaseModel):
     last_write_status: Literal["not_started", "in_progress", "committed", "rejected"] | None = None
     lookup_code: str | None = None
     lookup_phone: str | None = None
+    lookup_date_filter: str | None = None
+    lookup_date_query: dict[str, Any] | None = None
     lookup_awaiting_phone: bool = False
     lookup_pending_phone: str | None = None
+    lookup_access_phone: str | None = None
     lookup_access_token: str | None = None
     lookup_access_verified_at: float | None = None
+    awaiting_booking_verification: bool = False
     management_action: str | None = None
     management_booking_id: int | None = None
     management_booking_code: str | None = None
@@ -128,6 +133,7 @@ class ConversationState(BaseModel):
     management_booking_start_time: str | None = None
     management_proposed_date: str | None = None
     management_suggested_slot_times: list[str] = Field(default_factory=list)
+    management_bookings: list[dict[str, Any]] = Field(default_factory=list)
     last_tool_result: dict | None = None
     previous_shop_id: int | None = None
     editing_draft: bool = False
@@ -151,6 +157,12 @@ class ConversationState(BaseModel):
     def pending_confirmation_expired(self) -> bool:
         return bool(self.pending_action and self.pending_action.status == "pending"
                     and datetime.now() - self.pending_action.timestamp > timedelta(minutes=5))
+
+    def is_selecting_services(self) -> bool:
+        return (
+            self.phase in {ConversationPhase.SEARCHING_COURSES, ConversationPhase.COLLECTING_INFO}
+            and self.booking_context.service_selection_confirmed is False
+        )
 
     def invalidate_availability(self) -> None:
         """Discard every choice derived from an earlier availability check."""
@@ -259,7 +271,11 @@ class ConversationState(BaseModel):
             ConversationPhase.CONFIRMING_ACTION: "confirmation",
             ConversationPhase.BOOKING_UNCERTAIN: "verification",
         }
-        stage = stages.get(self.phase)
+        stage = (
+            "verification"
+            if self.awaiting_booking_verification
+            else ("service" if self.is_selecting_services() else stages.get(self.phase))
+        )
         if stage is None:
             return {"active": False, "stage": None, "details": {},
                     "missing": [], "requires_confirmation": False}
@@ -292,6 +308,12 @@ class ConversationState(BaseModel):
             "phone": ctx.phone_number,
             "booking_code": ctx.booking_code,
             "status": "Booked" if stage == "complete" else None,
+            "price_per_guest": (
+                sum(item["price"] for item in ctx.selected_course_options)
+                if ctx.selected_course_options
+                and all(isinstance(item.get("price"), int) for item in ctx.selected_course_options)
+                else ctx.primary_price
+            ),
             "total_price": (
                 sum(item["price"] for item in ctx.selected_course_options) * ctx.number_of_people
                 if ctx.number_of_people and ctx.selected_course_options
@@ -543,10 +565,14 @@ class ConversationManager:
         state.last_write_status = None
         state.lookup_code = None
         state.lookup_phone = None
+        state.lookup_date_filter = None
+        state.lookup_date_query = None
         state.lookup_awaiting_phone = False
         state.lookup_pending_phone = None
+        state.lookup_access_phone = None
         state.lookup_access_token = None
         state.lookup_access_verified_at = None
+        state.awaiting_booking_verification = False
         state.management_action = None
         state.management_booking_id = None
         state.management_booking_code = None
@@ -554,6 +580,7 @@ class ConversationManager:
         state.management_booking_start_time = None
         state.management_proposed_date = None
         state.management_suggested_slot_times = []
+        state.management_bookings = []
         state.last_tool_result = None
         state.previous_shop_id = None
         state.awaiting_draft_change = None

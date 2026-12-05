@@ -8,7 +8,7 @@ import time
 from datetime import timedelta
 
 from flask import current_app, request
-from flask_jwt_extended import create_access_token, get_jwt_identity, verify_jwt_in_request
+from flask_jwt_extended import create_access_token, decode_token, get_jwt_identity, verify_jwt_in_request
 
 from app import extensions
 from app.utils.errors import APIError, Forbidden, ResourceNotFound, Unauthorized, ValidationError
@@ -201,9 +201,13 @@ def _same_profile(verified_phone, other_phone):
         return False
 
 
-def require_customer_phone(phone):
+def require_customer_phone(phone, *, allow_admin=False):
     identity = booking_identity()
-    if identity.get('type') != 'customer_access' or identity.get('role') != 'customer':
+    role = identity.get('role')
+    kind = identity.get('type')
+    if allow_admin and role == 'admin' and kind == 'admin':
+        return identity
+    if kind != 'customer_access' or role != 'customer':
         raise Forbidden()
     if identity.get('phone') != canonical_phone(phone) and not _same_profile(identity.get('phone'), phone):
         raise Forbidden()
@@ -229,3 +233,48 @@ def require_booking_access(booking, *, write=False):
     ):
         return identity
     raise ResourceNotFound('Booking')
+
+
+def create_payment_token(booking):
+    return create_access_token(
+        identity={
+            'role': 'customer',
+            'type': 'payment_access',
+            'bookingId': booking.id,
+            'phone': canonical_phone(booking.phone_number),
+        },
+        expires_delta=timedelta(hours=1),
+    )
+
+
+def require_payment_access(booking):
+    header_token = request.headers.get('X-Payment-Token')
+    if header_token:
+        try:
+            decoded = decode_token(header_token)
+            identity = decoded.get('identity') or decoded.get('sub')
+        except Exception as error:
+            raise Unauthorized('Invalid or expired payment token') from error
+    else:
+        identity = booking_identity()
+
+    if not isinstance(identity, dict):
+        raise Forbidden()
+    role = identity.get('role')
+    token_type = identity.get('type')
+    if role == 'admin' and token_type == 'admin':
+        return identity
+    if (
+        role == 'customer'
+        and token_type == 'customer_access'
+        and identity.get('phone') == canonical_phone(booking.phone_number)
+    ):
+        return identity
+    if (
+        role == 'customer'
+        and token_type == 'payment_access'
+        and identity.get('bookingId') == booking.id
+        and identity.get('phone') == canonical_phone(booking.phone_number)
+    ):
+        return identity
+    raise Forbidden()

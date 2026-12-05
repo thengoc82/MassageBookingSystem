@@ -1,3 +1,4 @@
+from tests.conftest import admin_headers, customer_headers
 """A confirmed chat request may be replayed after its response is lost."""
 
 from datetime import timedelta
@@ -42,7 +43,7 @@ def test_replay_returns_original_result_without_a_second_booking(
     committed = []
 
     def lose_response_after_commit():
-        first = client.post('/api/bookings', json=body)
+        first = client.post('/api/bookings', json=body, headers=admin_headers())
         assert first.status_code == 201
         committed.append(first.get_json()['data'])
         raise TimeoutError('simulated lost HTTP response after commit')
@@ -54,7 +55,7 @@ def test_replay_returns_original_result_without_a_second_booking(
     # Replay after the first response is lost and catalog state changes.
     sample_shop.status = 'Closed'
     db.session.commit()
-    replay = client.post('/api/bookings', json=body)
+    replay = client.post('/api/bookings', json=body, headers=admin_headers())
     assert replay.status_code == 201
     assert replay.get_json()['data'] == original
     assert Booking.query.count() == 1
@@ -65,9 +66,9 @@ def test_key_reuse_with_changed_details_is_rejected(
     client, sample_shop, sample_courses, sample_therapists,
 ):
     body = payload(sample_shop, sample_courses, sample_therapists)
-    assert client.post('/api/bookings', json=body).status_code == 201
+    assert client.post('/api/bookings', json=body, headers=admin_headers()).status_code == 201
     changed = {**body, 'startTime': '11:00'}
-    result = client.post('/api/bookings', json=changed)
+    result = client.post('/api/bookings', json=changed, headers=admin_headers())
     assert result.status_code == 409
     assert result.get_json()['error']['code'] == 'IDEMPOTENCY_CONFLICT'
     assert Booking.query.count() == 1
@@ -77,12 +78,12 @@ def test_code_collision_retries_without_duplicate_rows(
     client, sample_shop, sample_courses, sample_therapists, monkeypatch,
 ):
     first = payload(sample_shop, sample_courses, sample_therapists)
-    assert client.post('/api/bookings', json=first).status_code == 201
+    assert client.post('/api/bookings', json=first, headers=admin_headers()).status_code == 201
     code = Booking.query.one().booking_code
     codes = iter([code, 'BK209901010001'])
     monkeypatch.setattr(BookingService, '_generate_booking_code', lambda: next(codes))
     second = {**payload(sample_shop, sample_courses, sample_therapists), 'startTime': '12:00'}
-    result = client.post('/api/bookings', json=second)
+    result = client.post('/api/bookings', json=second, headers=admin_headers())
     assert result.status_code == 201
     assert result.get_json()['data']['bookingCode'] == 'BK209901010001'
     assert Booking.query.count() == 2
@@ -90,7 +91,7 @@ def test_code_collision_retries_without_duplicate_rows(
 
 def test_invalid_key_is_rejected(client, sample_shop, sample_courses, sample_therapists):
     body = {**payload(sample_shop, sample_courses, sample_therapists), 'idempotencyKey': 'same'}
-    result = client.post('/api/bookings', json=body)
+    result = client.post('/api/bookings', json=body, headers=admin_headers())
     assert result.status_code == 400
     assert Booking.query.count() == 0
 
@@ -126,12 +127,14 @@ def test_concurrent_replay_returns_one_booking(tmp_path, monkeypatch):
             'idempotencyKey': str(uuid4()),
         }
 
+        headers = admin_headers()
+
     barrier = Barrier(2)
 
     def submit():
         with app.test_client() as client:
             barrier.wait(timeout=5)
-            response = client.post('/api/bookings', json=request_body)
+            response = client.post('/api/bookings', json=request_body, headers=headers)
             return response.status_code, response.get_json()
 
     with ThreadPoolExecutor(max_workers=2) as executor:

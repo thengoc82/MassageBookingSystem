@@ -138,14 +138,123 @@ describe("ChatWindow", () => {
     });
     render(<ChatWindow onClose={() => {}} />);
     const progress = screen.getByLabelText("Booking progress");
-    expect(progress).toHaveTextContent("An Nhiên - Bến Thành");
     expect(progress).toHaveTextContent("Massage chân");
-    expect(progress).not.toHaveTextContent("Next:");
+    expect(progress).toHaveTextContent("Next: Choose a date");
+    expect(progress).not.toHaveTextContent("An Nhiên - Bến Thành");
+    await userEvent.click(screen.getByRole("button", { name: "Show details" }));
+    expect(progress).toHaveTextContent("An Nhiên - Bến Thành");
+    expect(progress).toHaveTextContent("Next:");
     expect(progress.querySelector('[aria-current="step"]')).toHaveTextContent("details");
     await userEvent.click(screen.getByRole("button", { name: "Change branch" }));
     await userEvent.click(screen.getByRole("button", { name: "Change service" }));
     expect(sendMessage).toHaveBeenNthCalledWith(1, "change branch");
     expect(sendMessage).toHaveBeenNthCalledWith(2, "change service");
+  });
+
+  it("keeps the booking summary short by default and collapses it at the next step", async () => {
+    const progress = (stage: string) => ({ active: true, stage,
+      details: { shop: "Quận 1 Spa", service: "Massage toàn thân", add_ons: "Massage tinh dầu", duration: 75 },
+      missing: stage === "details" ? ["date"] : ["time"], requires_confirmation: false });
+    const chat = (stage: string) => ({ ...mockUseChat(), bookingProgress: progress(stage) });
+    mockUseChat.mockReturnValue(chat("details"));
+    const { rerender } = render(<ChatWindow onClose={() => {}} />);
+    const summary = screen.getByLabelText("Booking progress");
+    expect(summary).toHaveTextContent("Next: Choose a date");
+    expect(summary).toHaveTextContent("Massage toàn thân · +1 add-on · 75 min");
+    expect(screen.queryByLabelText("Booking steps")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Change service" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show details" }));
+    expect(summary).toHaveTextContent("Massage tinh dầu");
+    expect(screen.getByRole("button", { name: "Change service" })).toBeInTheDocument();
+    mockUseChat.mockReturnValue(chat("time"));
+    rerender(<ChatWindow onClose={() => {}} />);
+    expect(summary).toHaveTextContent("Next: Choose a time");
+    expect(screen.queryByLabelText("Booking steps")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show details" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("scrolls the active control into view, then shows the full final review", () => {
+    const scrollIntoView = jest.fn();
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    const progress = (stage: string) => ({ active: true, stage,
+      details: { shop: "Quận 1 Spa", service: "Massage toàn thân", duration: 60 },
+      missing: stage === "details" ? ["date"] : [], requires_confirmation: stage === "confirmation" });
+    const chat = (stage: string, choices: object[] = []) => ({ ...mockUseChat(),
+      bookingProgress: progress(stage), choices });
+    mockUseChat.mockReturnValue(chat("details"));
+    const { rerender } = render(<ChatWindow onClose={() => {}} />);
+    expect(scrollIntoView.mock.instances.at(-1)).toBe(screen.getByLabelText("Booking date"));
+    mockUseChat.mockReturnValue(chat("time", [{ type: "time", date: "2099-01-02", startTime: "17:00", label: "17:00" }]));
+    rerender(<ChatWindow onClose={() => {}} />);
+    expect(scrollIntoView.mock.instances.at(-1)).toBe(screen.getByLabelText("Booking choices"));
+    mockUseChat.mockReturnValue(chat("confirmation"));
+    rerender(<ChatWindow onClose={() => {}} />);
+    expect(scrollIntoView.mock.instances.at(-1)).toBe(screen.getByLabelText("Booking progress"));
+    expect(screen.getByLabelText("Booking progress")).toHaveTextContent("Quận 1 Spa");
+    expect(screen.queryByRole("button", { name: "Show details" })).not.toBeInTheDocument();
+  });
+
+  it.each(["details", "time", "therapist", "contact", "confirmation"])(
+    "hides stale service catalog choices during %s while retaining the booking summary", async (stage) => {
+      mockUseChat.mockReturnValue({
+        messages: [], input: "", setInput: mockSetInput, sendMessage: mockSendMessage,
+        isLoading: false, error: null, pendingConfirmation: false,
+        confirm: jest.fn(), cancel: jest.fn(), sendChoice: jest.fn(),
+        bookingProgress: { active: true, stage, details: {
+          shop: "Quận 1 Spa", service: "Massage toàn thân", add_ons: "Massage tinh dầu", duration: 75,
+        }, missing: stage === "details" ? ["date"] : [], requires_confirmation: false },
+        choices: [
+          { type: "service", courseId: 7, courseName: "Massage toàn thân", duration: 60, price: 500000,
+            label: "60 min · 500,000đ" },
+          { type: "addon", courseId: 8, courseName: "Massage tinh dầu", duration: 15, price: 100000,
+            action: "remove", label: "15 min · 100,000đ" },
+          { type: "service_confirmation", label: "Confirm services" },
+        ],
+      });
+      render(<ChatWindow onClose={() => {}} />);
+      expect(screen.queryByRole("region", { name: "Primary service" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Additional services (Add-ons)" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Confirm services" })).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Booking progress")).toHaveTextContent("Massage toàn thân");
+      if (stage !== "confirmation") {
+        expect(screen.getByLabelText("Booking progress")).toHaveTextContent("+1 add-on");
+        await userEvent.click(screen.getByRole("button", { name: "Show details" }));
+      }
+      expect(screen.getByLabelText("Booking progress")).toHaveTextContent("Massage tinh dầu");
+      if (stage === "details") expect(screen.getByLabelText("Booking date")).toBeInTheDocument();
+    },
+  );
+
+  it("reopens service choices when the saved step returns to service, then closes them again", async () => {
+    const serviceChoices = [
+      { type: "service", courseId: 7, courseName: "Massage toàn thân", duration: 60, price: 500000,
+        label: "60 min · 500,000đ", selected: true },
+      { type: "addon", courseId: 8, courseName: "Massage tinh dầu", duration: 15, price: 100000,
+        action: "remove", label: "15 min · 100,000đ", selected: true },
+      { type: "service_confirmation", label: "Confirm services" },
+    ];
+    const progress = (stage: string) => ({ active: true, stage,
+      details: { service: "Massage toàn thân", add_ons: "Massage tinh dầu", duration: 75 },
+      missing: ["date"], requires_confirmation: false });
+    const chat = (stage: string) => ({ messages: [], input: "", setInput: mockSetInput,
+      sendMessage: mockSendMessage, sendChoice: jest.fn(), isLoading: false, error: null,
+      pendingConfirmation: false, confirm: jest.fn(), cancel: jest.fn(),
+      bookingProgress: progress(stage), choices: serviceChoices });
+    mockUseChat.mockReturnValue(chat("details"));
+    const { rerender } = render(<ChatWindow onClose={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Show details" }));
+    await userEvent.click(screen.getByRole("button", { name: "Change service" }));
+    expect(mockSendMessage).toHaveBeenCalledWith("change service");
+    mockUseChat.mockReturnValue(chat("service"));
+    rerender(<ChatWindow onClose={() => {}} />);
+    expect(screen.getByRole("region", { name: "Primary service" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Additional services (Add-ons)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirm services" })).toBeInTheDocument();
+    mockUseChat.mockReturnValue(chat("details"));
+    rerender(<ChatWindow onClose={() => {}} />);
+    expect(screen.queryByRole("region", { name: "Primary service" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show details" }));
+    expect(screen.getByLabelText("Booking progress")).toHaveTextContent("Massage tinh dầu");
   });
 
   it("lets a customer select an open booking date through the chat path", async () => {
@@ -197,6 +306,7 @@ describe("ChatWindow", () => {
     });
     render(<ChatWindow onClose={() => {}} />);
     expect(screen.queryByLabelText("Date")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show details" }));
     await userEvent.click(screen.getByRole("button", { name: "Change date" }));
     fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2099-01-03" } });
     await userEvent.click(screen.getByRole("button", { name: "Choose date" }));
@@ -239,6 +349,7 @@ describe("ChatWindow", () => {
     const times = within(screen.getByLabelText("Available times"));
     expect(times.getAllByRole("button", { name: "17:00" })).toHaveLength(1);
     expect(times.queryByRole("button", { name: /2099-01-02/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show details" }));
     expect(screen.getByLabelText("Booking progress")).toHaveTextContent("Retained booking details");
     expect(screen.getByLabelText("Booking progress")).toHaveTextContent("Choose a time to check availability.");
   });
@@ -294,6 +405,7 @@ describe("ChatWindow", () => {
     expect(screen.getByRole("button", { name: "Any therapist" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Aiko Tanaka" }));
     expect(sendChoice).toHaveBeenCalledWith(specific);
+    await userEvent.click(screen.getByRole("button", { name: "Show details" }));
     expect(screen.getByLabelText("Booking progress")).toHaveTextContent("12:00");
   });
 
@@ -307,6 +419,7 @@ describe("ChatWindow", () => {
       }, missing: ["phone"], requires_confirmation: false },
     });
     render(<ChatWindow onClose={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Show details" }));
     expect(screen.getByLabelText("Booking progress")).toHaveTextContent("Aiko Tanaka");
     await userEvent.click(screen.getByRole("button", { name: "Change staff" }));
     expect(sendMessage).toHaveBeenCalledWith("change therapist");
@@ -335,7 +448,8 @@ describe("ChatWindow", () => {
     ];
     mockUseChat.mockReturnValue({ messages: [], input: "", setInput: mockSetInput,
       sendMessage: mockSendMessage, sendChoice: jest.fn(), isLoading: true, error: null,
-      pendingConfirmation: false, choices, confirm: jest.fn(), cancel: jest.fn() });
+      pendingConfirmation: false, choices, confirm: jest.fn(), cancel: jest.fn(),
+      bookingProgress: { active: true, stage: "service", details: {}, missing: ["service"], requires_confirmation: false } });
     render(<ChatWindow onClose={() => {}} />);
     expect(screen.getByText("Relaxing massage")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Massage, 30 min · 300,000đ" })).toBeDisabled();
@@ -354,11 +468,12 @@ describe("ChatWindow", () => {
         label: "15 min · 100,000đ", selected: true, action: "remove" },
       { type: "addon", courseId: 9, courseName: "Chăm sóc đầu", duration: 20, price: 120000,
         label: "20 min · 120,000đ", selected: false, action: "add" },
+      { type: "service_confirmation", label: "Confirm services" },
     ];
     mockUseChat.mockReturnValue({ messages: [], input: "", setInput: mockSetInput,
       sendMessage: mockSendMessage, sendChoice, isLoading: false, error: null,
       pendingConfirmation: false, choices, confirm: jest.fn(), cancel: jest.fn(),
-      bookingProgress: { active: true, stage: "details", missing: ["date"], requires_confirmation: false,
+      bookingProgress: { active: true, stage: "service", missing: ["date"], requires_confirmation: false,
         details: { service: "Massage toàn thân", add_ons: "Massage tinh dầu", duration: 75, total_price: 1200000 } },
     });
     render(<ChatWindow onClose={() => {}} />);
@@ -369,10 +484,17 @@ describe("ChatWindow", () => {
     const selected = screen.getByRole("button", { name: "Remove Massage tinh dầu, 15 min · 100,000đ" });
     expect(selected).toHaveAttribute("aria-pressed", "true");
     expect(selected.className).toContain("min-h-9");
-    expect(screen.getByText("Thư giãn toàn thân.").className).toContain("truncate");
-    expect(screen.getByText("Details")).toBeInTheDocument();
+    expect(screen.getByText("Thư giãn toàn thân.")).toBeVisible();
+    await userEvent.click(screen.getByText("Details"));
+    expect(screen.getByText("Thư giãn toàn thân. Mô tả chi tiết về liệu trình.")).toBeVisible();
+    expect(screen.queryByText("Thư giãn toàn thân.")).not.toBeInTheDocument();
+    expect(primary.querySelector("details")?.className).toContain("leading-relaxed");
     expect(screen.getByLabelText("Booking progress")).toHaveTextContent("75 min");
+    await userEvent.click(screen.getByRole("button", { name: "Show details" }));
     expect(screen.getByLabelText("Booking progress")).toHaveTextContent("1,200,000");
+    expect(screen.getByLabelText("Booking progress").querySelector('[aria-current="step"]')).toHaveTextContent("service");
+    await userEvent.click(screen.getByRole("button", { name: "Confirm services" }));
+    expect(sendChoice).toHaveBeenCalledWith(choices[4]);
     await userEvent.click(selected);
     expect(sendChoice).toHaveBeenCalledWith(choices[2]);
     await userEvent.click(screen.getByRole("button", { name: "Add Chăm sóc đầu, 20 min · 120,000đ" }));
@@ -390,6 +512,7 @@ describe("ChatWindow", () => {
         { type: "addon", courseId: 8, courseName: "Massage tinh dầu", duration: 15,
           price: 100000, action: "add", disabled: true, label: "15 min · 100,000đ" },
       ],
+      bookingProgress: { active: true, stage: "service", details: {}, missing: ["service"], requires_confirmation: false },
     });
     render(<ChatWindow onClose={() => {}} />);
     expect(screen.getByRole("region", { name: "Additional services (Add-ons)" })).toBeInTheDocument();

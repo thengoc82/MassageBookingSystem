@@ -16,7 +16,13 @@ from chatbot.tests.test_shop_selection_flow import COURSES, SHOPS
 
 
 async def send(endpoint, text):
-    return await endpoint.process_message(ChatRequest(message=text, session_id="s1"))
+    response = await endpoint.process_message(ChatRequest(message=text, session_id="s1"))
+    if response.booking_progress and response.booking_progress["stage"] == "service" and any(
+        choice.type == "service_confirmation" for choice in response.choices
+    ):
+        return await endpoint.process_message(ChatRequest(
+            choice={"type": "service_confirmation"}, session_id="s1"))
+    return response
 
 
 def saved(sessions):

@@ -195,8 +195,13 @@ class LookupBookingTool(BaseTool[LookupBookingRequest, LookupBookingResponse]):
         if not request.accessToken:
             raise ChatbotError(ChatbotErrorCode.VALIDATION_ERROR, "Phone verification is required")
         page = 1
+        all_listings: list[dict[str, Any]] = []
         while True:
-            params = {"phone": request.phoneNumber}
+            params: dict[str, Any] = {"phone": request.phoneNumber}
+            if request.dateFrom:
+                params["dateFrom"] = request.dateFrom
+            if request.dateTo:
+                params["dateTo"] = request.dateTo
             if page > 1:
                 params["page"] = page
             response = await self._client.get("/bookings", params=params, headers={"Authorization": f"Bearer {request.accessToken}"})
@@ -204,16 +209,21 @@ class LookupBookingTool(BaseTool[LookupBookingRequest, LookupBookingResponse]):
             listings = payload.get("data", []) if isinstance(payload, dict) else (payload or [])
             pagination = payload.get("pagination") if isinstance(payload, dict) else response.get("pagination")
             if request.bookingCode:
-                listings = [
+                matched = [
                     item for item in listings
                     if item.get("bookingCode") == request.bookingCode
                 ]
-            if listings or not request.bookingCode or not pagination or page >= pagination.get("totalPages", page):
+                if matched:
+                    all_listings = matched
+                    break
+            else:
+                all_listings.extend(listings)
+            if not pagination or page >= pagination.get("totalPages", page):
                 break
             page += 1
         return LookupBookingResponse(
             success=bool(response.get("success")),
-            data=listings,
+            data=all_listings,
             message=response.get("message", "Success"),
             pagination=pagination,
         )

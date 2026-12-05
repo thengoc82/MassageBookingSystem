@@ -1,0 +1,179 @@
+<mxfile host="Electron" agent="Antigravity" version="24.7.17">
+  <diagram id="class" name="UML Class Diagram">
+    <mxGraphModel adaptiveColors="auto">
+  <root>
+    <mxCell id="0"/>
+    <mxCell id="1" parent="0"/>
+    <mxCell id="title" value="AI Massage Booking System — UML Class Diagram" style="text;html=1;align=center;verticalAlign=middle;fontSize=20;fontStyle=1;fontColor=#1B1F24;" vertex="1" parent="1">
+      <mxGeometry x="150" y="10" width="600" height="36" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="c_cust" value="Customer" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#EEF4FF;strokeColor=#9DB8F2;fontColor=#1B1F24;fontSize=14;" vertex="1" parent="1">
+      <mxGeometry x="340" y="60" width="220" height="176" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_cust_a" value="- id: int&lt;br&gt;- phoneNumber: string&lt;br&gt;- isBlocked: bool" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="c_cust">
+      <mxGeometry y="28" width="220" height="84" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_cust_s" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingBottom=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#9DB8F2;html=1;" vertex="1" parent="c_cust">
+      <mxGeometry y="112" width="220" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_cust_m" value="+ createBooking(): Booking&lt;br&gt;+ viewBookings(): List&amp;lt;Booking&amp;gt;&lt;br&gt;+ cancelBooking(id: int): void" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="c_cust">
+      <mxGeometry y="120" width="220" height="56" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="c_pay" value="Payment" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#F3EEFF;strokeColor=#B9A6F0;fontColor=#1B1F24;fontSize=14;" vertex="1" parent="1">
+      <mxGeometry x="40" y="60" width="210" height="176" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_pay_a" value="- id: int&lt;br&gt;- amount: decimal&lt;br&gt;- method: PaymentMethod&lt;br&gt;- status: PaymentStatus&lt;br&gt;- paidAt: datetime" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="c_pay">
+      <mxGeometry y="28" width="210" height="84" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_pay_s" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingBottom=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#B9A6F0;html=1;" vertex="1" parent="c_pay">
+      <mxGeometry y="112" width="210" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_pay_m" value="+ processPayment(): bool&lt;br&gt;+ refund(): bool" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="c_pay">
+      <mxGeometry y="120" width="210" height="56" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="c_svc" value="Course" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#EEF4FF;strokeColor=#9DB8F2;fontColor=#1B1F24;fontSize=14;" vertex="1" parent="1">
+      <mxGeometry x="40" y="300" width="210" height="176" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_svc_a" value="- id: int&lt;br&gt;- name: string&lt;br&gt;- durationMin: int&lt;br&gt;- price: decimal&lt;br&gt;- isActive: bool" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="c_svc">
+      <mxGeometry y="28" width="210" height="84" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_svc_s" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingBottom=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#9DB8F2;html=1;" vertex="1" parent="c_svc">
+      <mxGeometry y="112" width="210" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_svc_m" value="+ getDetails(): string&lt;br&gt;+ updatePrice(p: decimal): void" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="c_svc">
+      <mxGeometry y="120" width="210" height="56" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="c_book" value="Booking" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#E7F6EC;strokeColor=#8BCB9F;fontColor=#1B1F24;fontSize=14;" vertex="1" parent="1">
+      <mxGeometry x="340" y="290" width="220" height="196" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_book_a" value="- id: int&lt;br&gt;- bookingCode: string&lt;br&gt;- startTime: datetime&lt;br&gt;- endTime: datetime&lt;br&gt;- status: BookingStatus&lt;br&gt;- totalPrice: decimal" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="c_book">
+      <mxGeometry y="28" width="220" height="100" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_book_s" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingBottom=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#8BCB9F;html=1;" vertex="1" parent="c_book">
+      <mxGeometry y="128" width="220" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_book_m" value="+ confirm(): void&lt;br&gt;+ cancel(reason: string): void&lt;br&gt;+ calculateTotal(): decimal" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="c_book">
+      <mxGeometry y="136" width="220" height="60" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="c_bt" value="BookingTherapist" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFF6E0;strokeColor=#E8C36A;fontColor=#1B1F24;fontSize=14;" vertex="1" parent="1">
+      <mxGeometry x="660" y="310" width="210" height="140" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_bt_a" value="- id: int&lt;br&gt;- role: string&lt;br&gt;- assignedAt: datetime" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="c_bt">
+      <mxGeometry y="28" width="210" height="58" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_bt_s" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingBottom=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#E8C36A;html=1;" vertex="1" parent="c_bt">
+      <mxGeometry y="86" width="210" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_bt_m" value="+ assignTherapist(): void&lt;br&gt;+ reassign(t: Therapist): void" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="c_bt">
+      <mxGeometry y="94" width="210" height="46" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="c_branch" value="Shop" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#EEF4FF;strokeColor=#9DB8F2;fontColor=#1B1F24;fontSize=14;" vertex="1" parent="1">
+      <mxGeometry x="340" y="550" width="220" height="176" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_branch_a" value="- id: int&lt;br&gt;- name: string&lt;br&gt;- address: string&lt;br&gt;- openTime: time&lt;br&gt;- closeTime: time" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="c_branch">
+      <mxGeometry y="28" width="220" height="84" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_branch_s" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingBottom=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#9DB8F2;html=1;" vertex="1" parent="c_branch">
+      <mxGeometry y="112" width="220" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_branch_m" value="+ isOpenAt(dt: datetime): bool&lt;br&gt;+ getAvailableSlots(): List" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="c_branch">
+      <mxGeometry y="120" width="220" height="56" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="c_ther" value="Therapist" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#FFF6E0;strokeColor=#E8C36A;fontColor=#1B1F24;fontSize=14;" vertex="1" parent="1">
+      <mxGeometry x="660" y="550" width="210" height="176" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_ther_a" value="- id: int&lt;br&gt;- gender: string&lt;br&gt;- specialty: string&lt;br&gt;- status: TherapistStatus" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="c_ther">
+      <mxGeometry y="28" width="210" height="84" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_ther_s" value="" style="line;strokeWidth=1;fillColor=none;align=left;verticalAlign=middle;spacingTop=-1;spacingBottom=-1;spacingLeft=3;spacingRight=3;rotatable=0;labelPosition=right;points=[];portConstraint=eastwest;strokeColor=#E8C36A;html=1;" vertex="1" parent="c_ther">
+      <mxGeometry y="112" width="210" height="8" as="geometry"/>
+    </mxCell>
+    <mxCell id="c_ther_m" value="+ isAvailable(dt: datetime): bool&lt;br&gt;+ getSchedule(): List" style="text;strokeColor=none;fillColor=#FFFFFF;align=left;verticalAlign=top;spacingLeft=6;spacingRight=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;html=1;fontSize=12;fontColor=#1B1F24;" vertex="1" parent="c_ther">
+      <mxGeometry y="120" width="210" height="56" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="r_cb" value="places" style="edgeStyle=orthogonalEdgeStyle;endArrow=open;endSize=10;html=1;strokeColor=#5A626E;fontColor=#5A626E;fontSize=12;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPlacement=auto;" edge="1" source="c_cust" target="c_book" parent="1">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="r_cb_m1" value="1" style="edgeLabel;resizable=0;html=1;align=left;verticalAlign=bottom;fontSize=12;fontColor=#1B1F24;labelBackgroundColor=default;defaultLabelBackgroundColor=page;" vertex="1" connectable="0" parent="r_cb">
+      <mxGeometry x="-0.7" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="r_cb_m2" value="0..*" style="edgeLabel;resizable=0;html=1;align=right;verticalAlign=bottom;fontSize=12;fontColor=#1B1F24;labelBackgroundColor=default;defaultLabelBackgroundColor=page;" vertex="1" connectable="0" parent="r_cb">
+      <mxGeometry x="0.7" relative="1" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="r_bp" value="paid by" style="edgeStyle=orthogonalEdgeStyle;startArrow=diamondThin;startFill=1;startSize=14;endArrow=none;exitX=0;exitY=0.1;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;html=1;strokeColor=#5A626E;fontColor=#5A626E;fontSize=12;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPlacement=auto;" edge="1" source="c_book" target="c_pay" parent="1">
+      <mxGeometry relative="1" as="geometry">
+        <Array as="points">
+          <mxPoint x="295" y="310"/>
+          <mxPoint x="295" y="148"/>
+        </Array>
+      </mxGeometry>
+    </mxCell>
+    <mxCell id="r_bp_m1" value="1" style="edgeLabel;resizable=0;html=1;align=left;verticalAlign=bottom;fontSize=12;fontColor=#1B1F24;labelBackgroundColor=default;defaultLabelBackgroundColor=page;" vertex="1" connectable="0" parent="r_bp">
+      <mxGeometry x="-0.75" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="r_bp_m2" value="0..1" style="edgeLabel;resizable=0;html=1;align=right;verticalAlign=bottom;fontSize=12;fontColor=#1B1F24;labelBackgroundColor=default;defaultLabelBackgroundColor=page;" vertex="1" connectable="0" parent="r_bp">
+      <mxGeometry x="0.75" relative="1" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="r_sb" value="includes" style="edgeStyle=orthogonalEdgeStyle;endArrow=open;endSize=10;html=1;strokeColor=#5A626E;fontColor=#5A626E;fontSize=12;labelBackgroundColor=default;defaultLabelBackgroundColor=page;verticalAlign=bottom;labelPlacement=auto;" edge="1" source="c_svc" target="c_book" parent="1">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="r_sb_m1" value="1" style="edgeLabel;resizable=0;html=1;align=left;verticalAlign=bottom;fontSize=12;fontColor=#1B1F24;labelBackgroundColor=default;defaultLabelBackgroundColor=page;" vertex="1" connectable="0" parent="r_sb">
+      <mxGeometry x="-0.75" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="r_sb_m2" value="0..*" style="edgeLabel;resizable=0;html=1;align=right;verticalAlign=bottom;fontSize=12;fontColor=#1B1F24;labelBackgroundColor=default;defaultLabelBackgroundColor=page;" vertex="1" connectable="0" parent="r_sb">
+      <mxGeometry x="0.75" relative="1" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="r_bb" value="hosts" style="edgeStyle=orthogonalEdgeStyle;endArrow=open;endSize=10;html=1;strokeColor=#5A626E;fontColor=#5A626E;fontSize=12;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPlacement=auto;" edge="1" source="c_branch" target="c_book" parent="1">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="r_bb_m1" value="1" style="edgeLabel;resizable=0;html=1;align=left;verticalAlign=bottom;fontSize=12;fontColor=#1B1F24;labelBackgroundColor=default;defaultLabelBackgroundColor=page;" vertex="1" connectable="0" parent="r_bb">
+      <mxGeometry x="-0.7" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="r_bb_m2" value="0..*" style="edgeLabel;resizable=0;html=1;align=right;verticalAlign=bottom;fontSize=12;fontColor=#1B1F24;labelBackgroundColor=default;defaultLabelBackgroundColor=page;" vertex="1" connectable="0" parent="r_bb">
+      <mxGeometry x="0.7" relative="1" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="r_bbt" value="assigns" style="edgeStyle=orthogonalEdgeStyle;startArrow=diamondThin;startFill=1;startSize=14;endArrow=none;html=1;strokeColor=#5A626E;fontColor=#5A626E;fontSize=12;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPlacement=auto;" edge="1" source="c_book" target="c_bt" parent="1">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="r_bbt_m1" value="1" style="edgeLabel;resizable=0;html=1;align=left;verticalAlign=bottom;fontSize=12;fontColor=#1B1F24;labelBackgroundColor=default;defaultLabelBackgroundColor=page;" vertex="1" connectable="0" parent="r_bbt">
+      <mxGeometry x="-0.75" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="r_bbt_m2" value="1..*" style="edgeLabel;resizable=0;html=1;align=right;verticalAlign=bottom;fontSize=12;fontColor=#1B1F24;labelBackgroundColor=default;defaultLabelBackgroundColor=page;" vertex="1" connectable="0" parent="r_bbt">
+      <mxGeometry x="0.75" relative="1" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="r_tbt" value="fulfills" style="edgeStyle=orthogonalEdgeStyle;endArrow=open;endSize=10;html=1;strokeColor=#5A626E;fontColor=#5A626E;fontSize=12;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPlacement=auto;" edge="1" source="c_ther" target="c_bt" parent="1">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="r_tbt_m1" value="1" style="edgeLabel;resizable=0;html=1;align=left;verticalAlign=bottom;fontSize=12;fontColor=#1B1F24;labelBackgroundColor=default;defaultLabelBackgroundColor=page;" vertex="1" connectable="0" parent="r_tbt">
+      <mxGeometry x="-0.7" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="r_tbt_m2" value="0..*" style="edgeLabel;resizable=0;html=1;align=right;verticalAlign=bottom;fontSize=12;fontColor=#1B1F24;labelBackgroundColor=default;defaultLabelBackgroundColor=page;" vertex="1" connectable="0" parent="r_tbt">
+      <mxGeometry x="0.7" relative="1" as="geometry"/>
+    </mxCell>
+
+    <mxCell id="r_bth" value="employs" style="edgeStyle=orthogonalEdgeStyle;startArrow=diamondThin;startFill=0;startSize=14;endArrow=none;html=1;strokeColor=#5A626E;fontColor=#5A626E;fontSize=12;labelBackgroundColor=default;defaultLabelBackgroundColor=page;verticalAlign=bottom;labelPlacement=auto;" edge="1" source="c_branch" target="c_ther" parent="1">
+      <mxGeometry relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="r_bth_m1" value="1" style="edgeLabel;resizable=0;html=1;align=left;verticalAlign=bottom;fontSize=12;fontColor=#1B1F24;labelBackgroundColor=default;defaultLabelBackgroundColor=page;" vertex="1" connectable="0" parent="r_bth">
+      <mxGeometry x="-0.75" relative="1" as="geometry"/>
+    </mxCell>
+    <mxCell id="r_bth_m2" value="1..*" style="edgeLabel;resizable=0;html=1;align=right;verticalAlign=bottom;fontSize=12;fontColor=#1B1F24;labelBackgroundColor=default;defaultLabelBackgroundColor=page;" vertex="1" connectable="0" parent="r_bth">
+      <mxGeometry x="0.75" relative="1" as="geometry"/>
+    </mxCell>
+  </root>
+</mxGraphModel>
+  </diagram>
+</mxfile>

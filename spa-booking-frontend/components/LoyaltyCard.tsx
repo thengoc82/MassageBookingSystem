@@ -6,6 +6,8 @@ import { api } from '@/lib/api';
 import { formatVnd } from '@/lib/money';
 import type { LoyaltySummary } from '@/types';
 
+const HISTORY_LABEL = { earn: 'Points earned', redeem: 'Points redeemed', reverse_earn: 'Points reversed', restore_redeem: 'Points returned' } as const;
+
 /** Rank thresholds mirror the API; the bar only needs spend-to-next, which the API sends. */
 export default function LoyaltyCard({ phone }: { phone: string }) {
   const { locale, t } = useLocale();
@@ -13,11 +15,27 @@ export default function LoyaltyCard({ phone }: { phone: string }) {
 
   useEffect(() => {
     let active = true;
-    // Membership is a bonus on this page: if it cannot load, the bookings still work.
-    Promise.resolve(api.loyalty?.get(phone))
-      .then(response => { if (active) setSummary(response ? (response.data || response) : null); })
-      .catch(() => { if (active) setSummary(null); });
-    return () => { active = false; };
+    let latestRequest = 0;
+    const refresh = () => {
+      // The balance is a ledger projection; fetch it again after checkout in another tab or session.
+      const request = ++latestRequest;
+      Promise.resolve(api.loyalty.get(phone))
+        .then(response => { if (active && request === latestRequest) setSummary(response ? (response.data || response) : null); })
+        .catch(() => undefined);
+    };
+    refresh();
+    const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
+    window.addEventListener('focus', refresh);
+    window.addEventListener('loyalty:refresh', refresh);
+    document.addEventListener('visibilitychange', onVisible);
+    const timer = window.setInterval(onVisible, 30_000);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('loyalty:refresh', refresh);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.clearInterval(timer);
+    };
   }, [phone]);
 
   if (!summary) return null;
@@ -39,6 +57,7 @@ export default function LoyaltyCard({ phone }: { phone: string }) {
           <p className="text-xs font-semibold uppercase tracking-wider text-amber">{t('Reward Points')}</p>
           <p className="mt-1 font-display text-3xl font-semibold" data-testid="loyalty-points">{summary.rewardPoints.toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US')}</p>
           <p className="mt-1 text-sm text-white/70">{t('Worth {amount}', { amount: formatVnd(summary.rewardPoints * summary.rewardPointValue, locale) })}</p>
+          <button type="button" onClick={() => window.dispatchEvent(new Event('loyalty:refresh'))} className="mt-2 text-xs font-semibold text-amber underline underline-offset-4">{t('Refresh points')}</button>
         </div>
       </div>
 
@@ -53,7 +72,18 @@ export default function LoyaltyCard({ phone }: { phone: string }) {
           {' · '}{t('Spent in the last 12 months')}: {formatVnd(summary.spendLast12Months, locale)}
         </p>
         {summary.expiringSoonPoints > 0 && <p className="mt-1 text-sm text-amber">{t('{points} points expire within 30 days', { points: summary.expiringSoonPoints })}</p>}
+        <p className="mt-3 text-sm text-white/80">{t('Points are credited after payment and your massage is completed.')} {t('Package visits do not earn separate points.')}</p>
       </div>
+      <details className="mt-5 border-t border-white/20 pt-4">
+        <summary className="cursor-pointer text-sm font-semibold">{t('Points history')}</summary>
+        <div className="mt-3 space-y-2 text-sm">
+          {!summary.recent?.length && <p className="text-white/70">{t('No points activity yet.')}</p>}
+          {summary.recent?.map((entry, index) => <div key={`${entry.createdAt}-${index}`} className="flex justify-between gap-4 border-b border-white/10 pb-2">
+            <span>{t(HISTORY_LABEL[entry.kind])}{entry.createdAt ? ` · ${new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-US', { dateStyle: 'medium' }).format(new Date(`${entry.createdAt.replace(/Z$/, '')}Z`))}` : ''}</span>
+            <span className="font-semibold tabular-nums">{entry.rewardPoints > 0 ? '+' : ''}{entry.rewardPoints.toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US')}</span>
+          </div>)}
+        </div>
+      </details>
     </section>
   );
 }

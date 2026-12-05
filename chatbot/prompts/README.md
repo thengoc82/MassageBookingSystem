@@ -1,8 +1,7 @@
 # chatbot/prompts/
 
-This directory stores all LLM prompts, separated by concern.
+This directory stores Python prompt builders used by the chatbot pipeline when `CHATBOT_OPENAI_API_KEY` is configured:
 
-- `system.txt`: Core instructions and persona.
-- `planner.txt`: High-level goal decomposition.
-- `response_generator.txt`: User-facing message formulation.
-- `tool_usage.txt`: Guidelines for tool interaction.
+- `intent.py`: Prompt construction for intent and booking-detail extraction (`intent_extractor.py`).
+- `plan.py`: Prompt construction for dialogue planning (`planner.py`).
+- `response.py`: Prompt construction for grounded response generation (`response_generator.py`).

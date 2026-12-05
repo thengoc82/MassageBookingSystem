@@ -1,20 +1,22 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useLocale } from '@/contexts/LocaleContext';
 import { api } from '@/lib/api';
 import { formatVnd } from '@/lib/money';
-import { localDateStr } from '@/lib/dates';
+import { formatLocalDate, localDateStr } from '@/lib/dates';
 import type { MembershipPackage } from '@/types';
 
 const STATUS_LABEL = {
-  pending: 'Awaiting payment', active: 'Active', cancelled: 'Cancelled', completed: 'Completed',
+  pending: 'Awaiting payment', active: 'Active', cancelled: 'Cancelled', completed: 'Completed', expired: 'Expired',
 } as const;
-const METHOD_LABEL = { cash: 'Cash at the counter', qr: 'Scan QR code', bank_transfer: 'Bank transfer' } as const;
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
+const METHOD_LABEL: Record<string, string> = { cash: 'Cash at the counter', qr: 'Scan QR code' };
 const field = 'rounded-xl border border-line bg-white px-3 py-2 text-espresso';
 const button = 'rounded-full border border-bronze px-4 py-2 text-sm font-semibold text-bronze-deep hover:bg-bronze-soft disabled:opacity-50';
 
-type Panel = null | 'hold' | 'transfer' | 'ticket' | 'visits';
+type Panel = null | 'hold' | 'transfer' | 'ticket' | 'visits' | 'makeup';
 
 /** One package with its balances and the things a customer can do with it. */
 export default function PackageCard({ pkg, onChanged }: { pkg: MembershipPackage; onChanged: () => void }) {
@@ -26,13 +28,15 @@ export default function PackageCard({ pkg, onChanged }: { pkg: MembershipPackage
   const [toPhone, setToPhone] = useState('');
   const [ticketDate, setTicketDate] = useState('');
   const [ticketTime, setTicketTime] = useState(pkg.slotTime);
+  const [makeupDate, setMakeupDate] = useState('');
+  const [makeupTime, setMakeupTime] = useState(pkg.slotTime);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const money = (amount: number) => formatVnd(amount, locale);
   const active = pkg.status === 'active';
-  // The bank's notification activates the package; keep checking while the transfer is awaited.
-  const waiting = pkg.status === 'pending' && !!pkg.bank;
+  const isWeekly = pkg.packageType === 'weekly';
+  const waiting = pkg.status === 'pending' && pkg.paymentMethod === 'qr';
   useEffect(() => {
     if (!waiting) return;
     const id = setInterval(onChanged, 5000);
@@ -41,13 +45,12 @@ export default function PackageCard({ pkg, onChanged }: { pkg: MembershipPackage
   const wasWaiting = useRef(false);
   const [justActivated, setJustActivated] = useState(false);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-off notice when the package turns active
     if (wasWaiting.current && active) setJustActivated(true);
     wasWaiting.current = waiting;
   }, [waiting, active]);
-  const tomorrow = localDateStr(new Date(Date.now() + 86400000));
+  const [tomorrow] = useState(() => localDateStr(new Date(Date.now() + 86400000)));
 
-  async function run(action: 'hold' | 'cancel' | 'transfer' | 'tickets' | 'sync' | 'payment-check', body: Record<string, unknown>, done: string) {
+  async function run(action: 'hold' | 'cancel' | 'transfer' | 'tickets' | 'sync' | 'makeup', body: Record<string, unknown>, done: string) {
     setBusy(true); setError(''); setMessage('');
     try {
       const response = await api.packages.action(pkg.packageId, action, body);
@@ -68,6 +71,19 @@ export default function PackageCard({ pkg, onChanged }: { pkg: MembershipPackage
     }
   }
 
+  async function cancelVisit(bookingId: number) {
+    if (!window.confirm(t('Cancel this appointment?'))) return;
+    setBusy(true); setError(''); setMessage('');
+    try {
+      await api.bookings.cancel(bookingId);
+      setDetail((await api.packages.get(pkg.packageId)).data);
+      setMessage('Appointment cancelled.');
+      onChanged();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not cancel appointment.');
+    } finally { setBusy(false); }
+  }
+
   function cancel() {
     const refund = pkg.paid ? money(pkg.refundIfCancelledNow ?? 0) : null;
     const text = refund
@@ -83,41 +99,56 @@ export default function PackageCard({ pkg, onChanged }: { pkg: MembershipPackage
     <article className="rounded-3xl border border-line bg-ivory p-6 shadow-sm" data-testid="package-card">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="font-display text-xl font-semibold text-espresso">{t('{days}-day package', { days: pkg.planDays })} · {pkg.code}</h3>
-          <p className="mt-1 text-sm text-ink-soft">{pkg.courseName} · {t('every day at {time}', { time: pkg.slotTime })} · {pkg.startDate} → {view.endDate}</p>
+          <h3 className="font-display text-xl font-semibold text-espresso">
+            {isWeekly ? (pkg.planName || t('Weekly Recurring Package')) : t('{days}-day package', { days: pkg.planDays })} · {pkg.code}
+          </h3>
+          <p className="mt-1 text-sm text-ink-soft">
+            {pkg.shopName ? `${pkg.shopName} · ` : ''}{pkg.courseName} ·{' '}
+            {isWeekly && pkg.fixedWeekday != null
+              ? t('Every {weekday} at {time}', { weekday: t(WEEKDAYS[pkg.fixedWeekday]), time: pkg.slotTime })
+              : t('every day at {time}', { time: pkg.slotTime })} · {formatLocalDate(pkg.startDate, locale)} → {formatLocalDate(view.endDate, locale)}
+          </p>
         </div>
         <span className="rounded-full bg-bronze-soft px-3 py-1 text-xs font-medium text-espresso" data-testid="package-status">{t(STATUS_LABEL[pkg.status])}</span>
       </div>
 
       <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-        <div className="rounded-xl bg-cream px-3 py-2"><dt className="text-xs text-ink-soft">{t('Days left')}</dt><dd className="font-semibold text-espresso" data-testid="days-left">{view.remainingDays}</dd></div>
-        <div className="rounded-xl bg-cream px-3 py-2"><dt className="text-xs text-ink-soft">{t('Bonus tickets left')}</dt><dd className="font-semibold text-espresso" data-testid="tickets-left">{view.bonusTicketsLeft}/{view.bonusTicketsTotal}</dd></div>
-        <div className="rounded-xl bg-cream px-3 py-2"><dt className="text-xs text-ink-soft">{t('Hold days left')}</dt><dd className="font-semibold text-espresso">{view.holdDaysLeft}</dd></div>
+        <div className="rounded-xl bg-cream px-3 py-2"><dt className="text-xs text-ink-soft">{t(isWeekly ? 'Remaining sessions' : 'Days left')}</dt><dd className="font-semibold text-espresso" data-testid="days-left">{view.remainingDays}{isWeekly && view.totalSessions ? `/${view.totalSessions}` : ''}</dd></div>
+        {isWeekly ? (
+          <div className="rounded-xl bg-cream px-3 py-2"><dt className="text-xs text-ink-soft">{t('Makeup credits')}</dt><dd className="font-semibold text-espresso" data-testid="makeup-credits">{view.makeupCredits ?? 0}/{view.maxMakeupSessions ?? 0}</dd></div>
+        ) : (
+          <div className="rounded-xl bg-cream px-3 py-2"><dt className="text-xs text-ink-soft">{t('Bonus tickets left')}</dt><dd className="font-semibold text-espresso" data-testid="tickets-left">{view.bonusTicketsLeft}/{view.bonusTicketsTotal}</dd></div>
+        )}
+        <div className="rounded-xl bg-cream px-3 py-2"><dt className="text-xs text-ink-soft">{t('Payment')}</dt><dd className="font-semibold text-espresso">{t(view.paid ? 'PAID' : 'UNPAID')}</dd></div>
         <div className="rounded-xl bg-cream px-3 py-2"><dt className="text-xs text-ink-soft">{t('Price')}</dt><dd className="font-semibold text-espresso">{money(pkg.price)}</dd></div>
       </dl>
 
       {justActivated && active && <p role="status" data-testid="package-success" className="mt-4 rounded-2xl bg-free-soft p-3 text-sm font-semibold text-espresso">{t('Payment received. Your package is now active.')}</p>}
       {pkg.status === 'pending' && <div className="mt-4 rounded-2xl border border-line bg-white p-4 text-sm" data-testid="package-payment">
-        <p className="font-semibold text-espresso">{t(pkg.paymentMethod ? METHOD_LABEL[pkg.paymentMethod] : 'Cash at the counter')}</p>
-        {pkg.bank ? <>
-          {pkg.bank.qrImageUrl && /* eslint-disable-next-line @next/next/no-img-element */
-            <img src={pkg.bank.qrImageUrl} alt={t('Payment QR code')} className="mx-auto my-3 h-56 w-56 rounded-xl border border-line object-contain" />}
-          <p className="text-ink-soft">{pkg.bank.bankName} · {pkg.bank.accountNumber} · {pkg.bank.accountHolder}</p>
-          <p className="text-ink-soft">{t('Transfer note')}: <strong className="text-espresso">{pkg.bank.transferContent}</strong> · {money(pkg.bank.amount)}</p>
-          <p className="mt-2 text-ink-soft">{t('Your package starts once staff confirm the payment.')}</p>
-          <button type="button" disabled={busy} onClick={() => void run('payment-check', {}, '')} data-testid="check-package-transfer"
-            className="mt-3 rounded-full bg-bronze px-5 py-2.5 text-sm font-semibold text-white hover:bg-bronze-deep disabled:opacity-50">{t(busy ? 'Checking...' : 'I have transferred - check payment')}</button>
-        </> : <p className="text-ink-soft">{t('Pay {amount} at the counter. Your package starts once staff confirm the payment.', { amount: money(pkg.price) })}</p>}
+        <p className="font-semibold text-espresso">{t(pkg.paymentMethod ? METHOD_LABEL[pkg.paymentMethod] : 'Cash at the counter')} · {t('UNPAID')}</p>
+        {pkg.paymentMethod === 'qr' ? (
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-ink-soft">{t('Your package starts once simulated QR payment is completed.')}</p>
+            <Link href={`/packages/${pkg.packageId}/pay`} className="rounded-full bg-bronze px-4 py-2 text-xs font-semibold text-white hover:bg-bronze-deep">
+              {t('Complete simulated payment')}
+            </Link>
+          </div>
+        ) : (
+          <p className="mt-1 text-ink-soft">{t('Pay {amount} at the counter. Your package starts once staff confirm the payment.', { amount: money(pkg.price) })}</p>
+        )}
       </div>}
 
       {pkg.status === 'cancelled' && pkg.refundAmount != null && <p className="mt-4 rounded-2xl bg-bronze-soft p-3 text-sm text-espresso">{t('Refund: {amount}. It is returned to your original payment method within 7–15 working days.', { amount: money(pkg.refundAmount) })}</p>}
 
       {(pkg.status === 'pending' || active) && <div className="mt-4 flex flex-wrap gap-2">
-        {active && <button type="button" className={button} onClick={() => setPanel(panel === 'hold' ? null : 'hold')}>{t('Hold package')}</button>}
-        {active && <button type="button" className={button} disabled={view.bonusTicketsLeft <= 0} onClick={() => setPanel(panel === 'ticket' ? null : 'ticket')}>{t('Use a bonus ticket')}</button>}
+        {active && !isWeekly && <button type="button" className={button} onClick={() => setPanel(panel === 'hold' ? null : 'hold')}>{t('Hold package')}</button>}
+        {active && !isWeekly && <button type="button" className={button} disabled={view.bonusTicketsLeft <= 0} onClick={() => setPanel(panel === 'ticket' ? null : 'ticket')}>{t('Use a bonus ticket')}</button>}
+        {active && isWeekly && view.allowMakeup && (view.makeupCredits ?? 0) > 0 && (
+          <button type="button" className={button} onClick={() => setPanel(panel === 'makeup' ? null : 'makeup')}>{t('Book makeup session')}</button>
+        )}
         {active && pkg.canTransfer && <button type="button" className={button} onClick={() => setPanel(panel === 'transfer' ? null : 'transfer')}>{t('Transfer')}</button>}
         {active && <button type="button" className={button} onClick={() => void showVisits()}>{t('Visits')}</button>}
-        {active && <button type="button" className={button} disabled={busy} onClick={() => void run('sync', {}, 'Upcoming days are up to date.')}>{t('Refresh schedule')}</button>}
+        {active && !isWeekly && <button type="button" className={button} disabled={busy} onClick={() => void run('sync', {}, 'Upcoming days are up to date.')}>{t('Refresh schedule')}</button>}
         <button type="button" className="rounded-full border border-booked px-4 py-2 text-sm font-semibold text-booked-deep hover:bg-booked-soft disabled:opacity-50" disabled={busy} onClick={cancel}>{t('Cancel package')}</button>
       </div>}
 
@@ -135,11 +166,23 @@ export default function PackageCard({ pkg, onChanged }: { pkg: MembershipPackage
         <label className="text-sm">{t('Time')}<input className={`${field} ml-2`} type="time" value={ticketTime} onChange={e => setTicketTime(e.target.value)} required /></label>
         <button type="submit" className={button} disabled={busy}>{t('Book with ticket')}</button>
       </form>}
+      {panel === 'makeup' && <form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={event => { event.preventDefault(); void run('makeup', { bookingDate: makeupDate, startTime: makeupTime }, 'Makeup session booked.'); }}>
+        <label className="text-sm">{t('Date')}<input className={`${field} ml-2`} type="date" min={tomorrow} max={view.expireUnusedSessions ? view.endDate : undefined} value={makeupDate} onChange={e => setMakeupDate(e.target.value)} required /></label>
+        <label className="text-sm">{t('Time')}<input className={`${field} ml-2`} type="time" value={makeupTime} onChange={e => setMakeupTime(e.target.value)} required /></label>
+        <button type="submit" className={button} disabled={busy}>{t('Book makeup session')}</button>
+      </form>}
       {panel === 'visits' && <ul className="mt-4 max-h-64 space-y-1 overflow-auto text-sm" data-testid="package-visits">
         {visits.length === 0 && <li className="text-ink-soft">{t('No visits booked yet.')}</li>}
-        {visits.map(visit => <li key={visit.bookingId} className="flex justify-between gap-3 rounded-lg bg-cream px-3 py-1.5">
-          <span>{visit.bookingDate} · {visit.startTime}{visit.kind === 'ticket' ? ` · ${t('Bonus ticket')}` : ''}</span>
-          <span className="text-ink-soft">{t(visit.status)}{visit.lateCancel ? ` · ${t('Late cancel')}` : ''}</span>
+        {visits.map(visit => <li key={visit.bookingId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-cream px-3 py-1.5">
+          <span>
+            {formatLocalDate(visit.bookingDate, locale)} · {visit.startTime}
+            {visit.therapistName ? ` · ${visit.therapistName}` : ''}
+            {visit.kind === 'ticket' ? ` · ${t('Bonus ticket')}` : visit.kind === 'makeup' ? ` · ${t('Makeup session')}` : ''}
+          </span>
+          <span className="flex items-center gap-2 text-ink-soft">
+            <span>{t(visit.status)}{visit.lateCancel ? ` · ${t('Late cancel')}` : ''}</span>
+            {visit.canCancel && <button type="button" disabled={busy} onClick={() => void cancelVisit(visit.bookingId)} className="text-xs font-semibold text-booked-deep underline">{t('Cancel')}</button>}
+          </span>
         </li>)}
       </ul>}
 

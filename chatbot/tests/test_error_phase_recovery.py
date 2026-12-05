@@ -145,7 +145,10 @@ async def test_start_over_after_error_clears_draft_then_allows_new_booking() -> 
     assert restarted.phase == ConversationPhase.GREETING
     assert saved(sessions).booking_context.date is None
     booked = await endpoint.process_message(ChatRequest(message=EXACT_REQUEST, session_id="s1"))
-    assert booked.phase == ConversationPhase.SEARCHING_SLOTS
+    assert booked.booking_progress["stage"] == "service"
+    confirmed = await endpoint.process_message(ChatRequest(
+        choice={"type": "service_confirmation"}, session_id="s1"))
+    assert confirmed.phase == ConversationPhase.SEARCHING_SLOTS
 
 
 @pytest.mark.asyncio

@@ -5,7 +5,10 @@ import { api } from '@/lib/api';
 const push = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 jest.mock('@/lib/api', () => ({
-  api: { bookings: { getAll: jest.fn(), cancel: jest.fn(), requestAccessCode: jest.fn(), verifyAccessCode: jest.fn() } },
+  api: {
+    bookings: { getAll: jest.fn(), cancel: jest.fn(), requestAccessCode: jest.fn(), verifyAccessCode: jest.fn() },
+    loyalty: { get: jest.fn() },
+  },
   getCustomerBookingAccess: () => ({ phone: '0901234567', token: 'verified-token' }),
   clearCustomerBookingAccess: jest.fn(),
   saveCustomerBookingAccess: jest.fn(),
@@ -25,6 +28,7 @@ beforeEach(() => {
   global.confirm = jest.fn().mockReturnValue(true);
   (api.bookings.getAll as jest.Mock).mockResolvedValue(listing('Booked'));
   (api.bookings.cancel as jest.Mock).mockResolvedValue({ success: true });
+  (api.loyalty.get as jest.Mock).mockResolvedValue(null);
 });
 
 test('verified customer can open the booking editor from the list', async () => {

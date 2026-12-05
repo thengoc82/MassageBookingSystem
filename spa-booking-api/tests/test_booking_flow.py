@@ -1,3 +1,4 @@
+from tests.conftest import admin_headers, customer_headers
 from datetime import datetime, timedelta
 
 
@@ -21,11 +22,15 @@ def test_create_booking_directly_returns_201(client, sample_shop, sample_courses
         'services': [{'personIndex': 1, 'courseId': course.id}],
         'addOns': []
     }
-    resp = client.post('/api/bookings', json=payload)
+    resp = client.post('/api/bookings', json=payload, headers=admin_headers())
     assert resp.status_code == 201
     data = resp.get_json()
     assert data['data']['bookingCode'].startswith('BK')
-    assert data['data']['status'] == 'Booked'
+    assert data['data']['status'] == 'PENDING_PAYMENT'
+    assert data['data']['totalAmount'] == course.price
+    assert data['data']['hold']['status'] == 'ACTIVE'
+    assert data['data']['payment']['status'] == 'PENDING'
+    assert data['data']['paymentToken']
 
 
 def test_create_booking_rejects_missing_phone(client, sample_shop, sample_courses):
@@ -40,7 +45,7 @@ def test_create_booking_rejects_missing_phone(client, sample_shop, sample_course
         'courseId': course.id,
         'services': [{'personIndex': 1, 'courseId': course.id}]
     }
-    resp = client.post('/api/bookings', json=payload)
+    resp = client.post('/api/bookings', json=payload, headers=admin_headers())
     assert resp.status_code == 400
     assert resp.get_json()['error']['code'] == 'VALIDATION_ERROR'
 
@@ -70,7 +75,7 @@ def test_create_booking_fails_for_blocked_customer(client, sample_shop, sample_c
         'courseId': course.id,
         'services': [{'personIndex': 1, 'courseId': course.id}]
     }
-    resp = client.post('/api/bookings', json=payload)
+    resp = client.post('/api/bookings', json=payload, headers=admin_headers())
     assert resp.status_code == 422
     assert resp.get_json()['error']['code'] == 'CUSTOMER_BLOCKED'
 

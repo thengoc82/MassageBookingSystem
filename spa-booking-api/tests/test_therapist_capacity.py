@@ -1,3 +1,4 @@
+from tests.conftest import admin_headers, customer_headers
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta
 from threading import Barrier
@@ -70,7 +71,7 @@ def test_group_booking_consumes_one_capacity_per_guest(
 
     response = client.post('/api/bookings', json=_payload(
         sample_shop.id, sample_courses[0].id, guests=2
-    ))
+    ), headers=admin_headers())
     assert response.status_code == 201
     assignments = response.get_json()['data']['therapistAssignments']
     assert [assignment['personIndex'] for assignment in assignments] == [1, 2]
@@ -85,7 +86,7 @@ def test_group_booking_consumes_one_capacity_per_guest(
     group_response = client.post('/api/bookings', json={
         **_payload(sample_shop.id, sample_courses[0].id, guests=2),
         'phoneNumber': '0901234568',
-    })
+    }, headers=customer_headers('0901234568'))
     assert group_response.status_code == 422
     assert group_response.get_json()['error']['code'] == 'INSUFFICIENT_THERAPISTS'
 
@@ -143,7 +144,7 @@ def test_group_assignment_uses_workload_from_every_assignment(
 
     response = client.post('/api/bookings', json=_payload(
         sample_shop.id, sample_courses[0].id, guests=2
-    ))
+    ), headers=admin_headers())
     assert response.status_code == 201
     assigned_ids = [assignment['therapistId'] for assignment
                     in response.get_json()['data']['therapistAssignments']]
@@ -157,7 +158,7 @@ def test_specific_and_gender_preferences_use_current_capacity(
         **_payload(sample_shop.id, sample_courses[0].id),
         'therapistPreferenceType': 'specific',
         'therapistPreferenceValue': male_id,
-    })
+    }, headers=admin_headers())
     assert specific.status_code == 201
     assert specific.get_json()['data']['therapistId'] == male_id
 
@@ -166,7 +167,7 @@ def test_specific_and_gender_preferences_use_current_capacity(
         'phoneNumber': '0901234568',
         'therapistPreferenceType': 'gender',
         'therapistPreferenceValue': 'Male',
-    })
+    }, headers=customer_headers('0901234568'))
     assert unavailable.status_code == 422
     assert unavailable.get_json()['error']['code'] == 'SLOT_UNAVAILABLE'
 
@@ -175,7 +176,7 @@ def test_specific_and_gender_preferences_use_current_capacity(
         'phoneNumber': '0901234569',
         'therapistPreferenceType': 'gender',
         'therapistPreferenceValue': 'Female',
-    })
+    }, headers=customer_headers('0901234569'))
     assert female.status_code == 201
     assert female.get_json()['data']['therapistId'] == sample_therapists[0].id
 
@@ -239,6 +240,7 @@ def test_concurrent_requests_cannot_book_the_final_therapist(tmp_path, monkeypat
         ))
         db.session.commit()
         shop_id, course_id, therapist_id = shop.id, course.id, therapist.id
+        headers_by_phone = {p: customer_headers(p) for p in ('0901111111', '0902222222')}
 
     barrier = Barrier(2)
 
@@ -247,7 +249,7 @@ def test_concurrent_requests_cannot_book_the_final_therapist(tmp_path, monkeypat
             barrier.wait(timeout=5)
             response = client.post('/api/bookings', json={
                 **_payload(shop_id, course_id), 'phoneNumber': phone_number,
-            })
+            }, headers=headers_by_phone[phone_number])
             return response.status_code, response.get_json()
 
     with ThreadPoolExecutor(max_workers=2) as executor:

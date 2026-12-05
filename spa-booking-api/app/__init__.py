@@ -19,6 +19,19 @@ def create_app(config_name=None):
     ):
         raise RuntimeError('Production requires SECRET_KEY and JWT_SECRET_KEY of at least 32 characters')
 
+    if config_name != 'testing' and app.config.get('PAYMENT_PROVIDER') == 'sepay':
+        missing_sepay = []
+        if not app.config.get('SEPAY_WEBHOOK_SECRET') and not app.config.get('SEPAY_API_KEY'):
+            missing_sepay.append('SEPAY_WEBHOOK_SECRET')
+        if not app.config.get('SEPAY_ACCOUNT_NUMBER'):
+            missing_sepay.append('SEPAY_ACCOUNT_NUMBER')
+        if missing_sepay:
+            app.logger.warning(
+                'SePay payment configuration incomplete (%s mode). Missing required variables: %s',
+                app.config.get('PAYMENT_ENVIRONMENT', 'test'),
+                ', '.join(missing_sepay),
+            )
+
     db.init_app(app)
     migrate.init_app(app, db)
     jwt.init_app(app)
@@ -46,12 +59,14 @@ def create_app(config_name=None):
     from app.blueprints.therapist import therapist_bp
     from app.blueprints.voice_booking import voice_bp
     from app.models import (
+        AppointmentHold,
         Booking,
         BookingAddon,
         BookingService,
         Course,
         Customer,
         CustomerRestriction,
+        PaymentAttempt,
         Shop,
         Therapist,
         TherapistShift,
@@ -82,7 +97,9 @@ def create_app(config_name=None):
         if request.path.startswith((
             '/api/bookings', '/api/booking-access', '/api/admin/bookings',
             '/api/therapists/bookings', '/api/admin/customer-restrictions',
-            '/api/admin/payments', '/api/admin/packages', '/api/admin/profile', '/api/admin/bank-transactions', '/api/admin/staff-transfers', '/api/packages', '/api/profile', '/api/loyalty', '/api/payments',
+            '/api/admin/payments', '/api/admin/packages', '/api/admin/package-plans',
+            '/api/admin/profile', '/api/admin/bank-transactions', '/api/packages',
+            '/api/profile', '/api/loyalty', '/api/payments',
         )) or (
             request.path.startswith('/api/admin/shops/')
             and request.path.endswith('/available-slots')

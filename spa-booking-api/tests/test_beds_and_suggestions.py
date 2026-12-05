@@ -1,3 +1,4 @@
+from tests.conftest import admin_headers, customer_headers
 from datetime import timedelta
 
 import pytest
@@ -29,7 +30,7 @@ def book(client, shop, course, start='10:00', phone='0987654321', people=1, dura
         'courseId': course.id,
         **extra,
     }
-    return client.post('/api/bookings', json=payload)
+    return client.post('/api/bookings', json=payload, headers=admin_headers())
 
 
 def test_beds_limit_capacity_and_error_carries_suggestions(client, sample_shop, sample_courses, sample_therapists, two_beds):

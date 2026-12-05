@@ -131,7 +131,7 @@ class PgVectorStore(VectorStore):
             cur.execute("SELECT to_regclass(%s)", (index_name,))
             if cur.fetchone()[0] is None:
                 cur.execute(
-                    sql.SQL("CREATE INDEX IF NOT EXISTS {} ON {} USING ivfflat (embedding vector_cosine_ops)").format(
+                    sql.SQL("CREATE INDEX IF NOT EXISTS {} ON {} USING hnsw (embedding vector_cosine_ops)").format(
                         sql.Identifier(index_name), table
                     )
                 )
@@ -288,6 +288,89 @@ class PgVectorStore(VectorStore):
             )
             results.append((chunk, similarity))
         return results
+
+    def fetch_active_chunks(
+        self,
+        filter: Dict[str, Any] | None = None,  # noqa: A002
+    ) -> list[TextChunk]:
+        """Fetch active chunks matching optional metadata filters for keyword/hybrid scoring."""
+        where_clauses = ["active = TRUE"]
+        params: List[Any] = []
+        allowed = {"document_id", "category", "shop_id", "language", "source", "source_file", "title", "active"}
+        if filter:
+            unknown = set(filter) - allowed
+            if unknown:
+                raise ValueError(f"Unsupported knowledge filter: {sorted(unknown)}")
+            for key, value in filter.items():
+                if key == "active":
+                    if value is False:
+                        where_clauses = ["active = FALSE"]
+                    continue
+                if key == "shop_id":
+                    where_clauses.append("(shop_id = %s OR shop_id IS NULL)")
+                    params.append(value)
+                    continue
+                where_clauses.append(f"{key} = %s")
+                params.append(value)
+        where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+        statement = f"""
+            SELECT chunk_id, source_file, title, heading, content, last_updated,
+                   document_id, category, shop_id, language, source, active, content_hash
+            FROM {self._table_name}
+            {where_sql}
+        """
+        conn = self._connect()
+        with conn.cursor() as cur:
+            cur.execute(statement, params)
+            rows = cur.fetchall()
+        if not conn.autocommit:
+            conn.rollback()
+        chunks: list[TextChunk] = []
+        for row in rows:
+            (chunk_id, source_file, title, heading, content, last_updated,
+             document_id, category, shop_id, language, source, active, content_hash) = row
+            chunks.append(TextChunk(
+                chunk_id=chunk_id,
+                source_file=source_file,
+                title=title,
+                heading=heading,
+                content=content,
+                last_updated=last_updated,
+                document_id=document_id,
+                category=category,
+                shop_id=shop_id,
+                language=language,
+                source=source,
+                active=active,
+                content_hash=content_hash,
+            ))
+        return chunks
+
+    def get_stats(self) -> dict[str, Any]:
+        """Return indexed document counts, chunk counts, categories, and languages."""
+        conn = self._connect()
+        with conn.cursor() as cur:
+            cur.execute(sql.SQL(
+                "SELECT COUNT(*), COUNT(DISTINCT document_id), COUNT(*) FILTER (WHERE active = TRUE) "
+                "FROM {}"
+            ).format(sql.Identifier(self._table_name)))
+            total_chunks, total_docs, active_chunks = cur.fetchone()
+            cur.execute(sql.SQL(
+                "SELECT COALESCE(category, 'uncategorized'), language, COUNT(DISTINCT document_id), COUNT(*) "
+                "FROM {} WHERE active = TRUE GROUP BY 1, 2 ORDER BY 1, 2"
+            ).format(sql.Identifier(self._table_name)))
+            breakdown = [
+                {"category": cat, "language": lang, "documents": docs, "chunks": chunks}
+                for cat, lang, docs, chunks in cur.fetchall()
+            ]
+        if not conn.autocommit:
+            conn.rollback()
+        return {
+            "total_chunks": int(total_chunks or 0),
+            "active_chunks": int(active_chunks or 0),
+            "total_documents": int(total_docs or 0),
+            "breakdown": breakdown,
+        }
 
     def clear(self) -> None:
         """Clear all data from the store."""

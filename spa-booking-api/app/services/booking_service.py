@@ -10,15 +10,24 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import selectinload
 
 from app.extensions import db
+from app.models.appointment_hold import AppointmentHold
 from app.models.booking import Booking, BookingAddon, BookingTherapist, BookingWriteOperation
 from app.models.booking import BookingService as BookingServiceModel
 from app.models.course import Course
+from app.models.payment_attempt import PaymentAttempt
 from app.models.shop import Shop
 from app.services.bed_service import BedService
-from app.services.booking_access import canonical_phone
+from app.services.booking_access import canonical_phone, create_payment_token
 from app.services import package_service, pricing_service
 from app.services import payment_service as PaymentService
 from app.services.customer_service import CustomerService
+from app.services.hold_service import (
+    CHECKED_IN_BOOKING_STATUSES,
+    CONFIRMED_BOOKING_STATUSES,
+    HoldService,
+    active_occupancy_filter,
+)
+from app.services.qr_payment_service import PaymentService as QrPaymentService
 from app.services.slot_service import SlotService
 from app.services.therapist_service import TherapistService
 from app.utils.booking_clock import booking_now
@@ -65,7 +74,48 @@ class BookingService:
         return existing
 
     @staticmethod
-    def create(data, _code_attempt=0):
+    def quote_booking(data):
+        """Calculate authoritative original price, loyalty rank, discount, and final price."""
+        if not isinstance(data, dict):
+            raise ValidationError('A JSON booking quote object is required')
+        phone_number = data.get('phoneNumber')
+        if not isinstance(phone_number, str) or not phone_number.strip():
+            raise ValidationError('phoneNumber is required')
+        phone_number = canonical_phone(phone_number)
+
+        shop_id = data.get('shopId')
+        duration = data.get('duration')
+        number_of_people = data.get('numberOfPeople', 1)
+        if type(shop_id) is not int or shop_id <= 0:
+            raise ValidationError('shopId must be a positive integer')
+        if type(duration) is not int or duration <= 0:
+            raise ValidationError('duration must be a positive integer')
+        if type(number_of_people) is not int or number_of_people <= 0:
+            raise ValidationError('numberOfPeople must be a positive integer')
+
+        shop = db.session.get(Shop, shop_id)
+        if not shop:
+            raise ResourceNotFound('Shop')
+
+        _, _, original_amount = BookingService._validate_course_selection(
+            data, shop_id, number_of_people, duration
+        )
+
+        from app.services import loyalty_service
+        customers = CustomerService.matching_customers(phone_number)
+        if customers:
+            tier = loyalty_service.current_tier(customers[0].id)
+        else:
+            tier = loyalty_service.TIERS[0]
+
+        pricing = pricing_service.apply_loyalty_discount(original_amount, tier=tier)
+        return {
+            **pricing,
+            'currency': 'VND',
+        }
+
+    @staticmethod
+    def create(data, _code_attempt=0, *, commit=True, lock_shop=True, create_initial_attempt=True, hold_expires_at=None):
         if not isinstance(data, dict):
             raise ValidationError('A JSON booking object is required')
 
@@ -95,6 +145,16 @@ class BookingService:
         start_time_str = data.get('startTime')
         duration = data.get('duration')
         number_of_people = data.get('numberOfPeople', 1)
+        legacy_booking = 'services' not in data
+        raw_payment_method = data.get('paymentMethod')
+        if raw_payment_method is None:
+            payment_method = None if legacy_booking else 'QR'
+        elif raw_payment_method in ('QR', 'qr'):
+            payment_method = 'QR'
+        elif raw_payment_method in ('PAY_AT_COUNTER', 'cash'):
+            payment_method = 'PAY_AT_COUNTER'
+        else:
+            raise ValidationError('Unsupported payment method')
 
         if not all([shop_id, booking_date_str, start_time_str, duration]):
             raise ValidationError('shopId, bookingDate, startTime, and duration are required')
@@ -138,7 +198,7 @@ class BookingService:
         try:
             # On SQLite, this acquires the write lock before any database read
             # that affects assignment. A competing create waits and rechecks.
-            shop = BookingService._lock_shop_for_booking(shop_id)
+            shop = BookingService._lock_shop_for_booking(shop_id) if lock_shop else db.session.get(Shop, shop_id)
             if not shop:
                 raise ResourceNotFound('Shop')
             if idempotency_key:
@@ -146,6 +206,7 @@ class BookingService:
                 if existing:
                     db.session.commit()
                     return existing
+            HoldService.expire_stale_holds(shop_id=shop_id, booking_date=booking_date)
             now = booking_now()
             if booking_date < now.date():
                 raise ValidationError('bookingDate cannot be in the past')
@@ -155,7 +216,7 @@ class BookingService:
                     or end_datetime.date() != booking_date or end_time > shop.close_time):
                 raise BusinessRuleViolation('SHOP_CLOSED', 'Shop is not open for the requested time')
 
-            service_data, addon_data = BookingService._validate_course_selection(
+            service_data, addon_data, total_amount = BookingService._validate_course_selection(
                 data, shop_id, number_of_people, duration
             )
 
@@ -231,24 +292,14 @@ class BookingService:
                 end_time=end_time,
                 number_of_people=number_of_people,
                 therapist_id=assigned_therapist.id if assigned_therapist else None,
-                status='Booked'
+                status='Booked' if legacy_booking else ('CONFIRMED' if payment_method == 'PAY_AT_COUNTER' else 'PENDING_PAYMENT'),
+                total_amount=total_amount,
+                currency='VND',
+                payment_method=payment_method,
             )
 
             db.session.add(booking)
             db.session.flush()
-            if idempotency_key:
-                booking.creation_response_json = json.dumps({
-                    'bookingId': booking.id,
-                    'bookingCode': booking.booking_code,
-                    'status': booking.status,
-                    'therapistId': assigned_therapist.id,
-                    'therapistName': assigned_therapist.name,
-                    'therapistAssignments': [{
-                        'personIndex': person_idx,
-                        'therapistId': therapist.id,
-                        'therapistName': therapist.name,
-                    } for person_idx, therapist in assigned_therapists],
-                }, ensure_ascii=False)
 
             for (person_idx, therapist), bed in zip(assigned_therapists, beds):
                 bt = BookingTherapist(
@@ -275,26 +326,83 @@ class BookingService:
                 )
                 db.session.add(booking_addon)
 
-            core_keys = {'phoneNumber', 'shopId', 'bookingDate', 'startTime', 'duration', 'numberOfPeople', 'courseId', 'services', 'addOns', 'therapistPreferenceType', 'therapistPreferenceValue', 'idempotencyKey'}
+            core_keys = {
+                'phoneNumber', 'shopId', 'bookingDate', 'startTime', 'duration',
+                'numberOfPeople', 'courseId', 'services', 'addOns',
+                'therapistPreferenceType', 'therapistPreferenceValue',
+                'idempotencyKey', 'paymentMethod',
+                'originalAmount', 'loyaltyRank', 'discountPercent',
+                'discountAmount', 'finalAmount', 'totalAmount',
+            }
             preferences = {k: v for k, v in data.items() if k not in core_keys and v is not None}
             if preferences:
                 booking.preferences_json = json.dumps(preferences, ensure_ascii=False)
 
-            # Snapshot the price now so later catalog edits cannot change what this booking costs.
+            # Snapshot the authoritative original & loyalty-discounted price before creating the payment attempt.
             db.session.flush()
-            db.session.refresh(booking)
-            booking.total_amount = pricing_service.total_for_booking(booking)
+            original_total = pricing_service.total_for_booking(booking)
+            pricing = pricing_service.apply_loyalty_discount(original_total, customer_id=customer.id)
+            booking.original_amount = pricing['originalAmount']
+            booking.loyalty_rank = pricing['loyaltyRank']
+            booking.discount_percent = pricing['discountPercent']
+            booking.discount_amount = pricing['discountAmount']
+            booking.total_amount = pricing['finalAmount']
+
+            hold = None
+            payment = None
+            if not legacy_booking and payment_method == 'QR':
+                hold = HoldService.create_hold(
+                    booking,
+                    [therapist.id for _, therapist in assigned_therapists],
+                    [bed.id if bed else None for bed in beds],
+                    expires_at=hold_expires_at,
+                )
+                if create_initial_attempt:
+                    payment = QrPaymentService.create_initial_attempt(booking, hold, booking.total_amount)
+
+            if idempotency_key and not legacy_booking:
+                booking.creation_response_json = json.dumps({
+                    'bookingId': booking.id,
+                    'bookingCode': booking.booking_code,
+                    'status': booking.status,
+                    'paymentMethod': booking.payment_method,
+                    'paymentStatus': PaymentService.payment_status(booking),
+                    'originalAmount': booking.original_amount,
+                    'loyaltyRank': booking.loyalty_rank,
+                    'discountPercent': booking.discount_percent or 0,
+                    'discountAmount': booking.discount_amount or 0,
+                    'finalAmount': booking.total_amount,
+                    'totalAmount': booking.total_amount,
+                    'currency': booking.currency,
+                    'therapistId': assigned_therapist.id,
+                    'therapistName': assigned_therapist.name,
+                    'therapistAssignments': [{
+                        'personIndex': person_idx,
+                        'therapistId': therapist.id,
+                        'therapistName': therapist.name,
+                        'bedId': bed.id if bed else None,
+                        'bedName': bed.name if bed else None,
+                    } for (person_idx, therapist), bed in zip(assigned_therapists, beds)],
+                    'hold': hold.to_dict() if hold else None,
+                    'payment': payment.to_dict() if payment else None,
+                    'paymentToken': create_payment_token(booking),
+                    'invoiceUrl': f'/bookings/{booking.id}/pay' if payment_method == 'QR' else None,
+                }, ensure_ascii=False)
 
             pos_result = BookingService._call_pos_api(booking)
 
             if not pos_result['success']:
                 raise BusinessRuleViolation('POS_ERROR', pos_result.get('message', 'POS integration failed'))
 
-            db.session.commit()
+            if commit:
+                db.session.commit()
+            else:
+                db.session.flush()
             return booking
 
         except APIError as error:
-            db.session.rollback()
+            if commit:
+                db.session.rollback()
             if isinstance(error, BusinessRuleViolation) and error.code in BUSY_CODES:
                 error.details = BookingService._busy_details(
                     shop_id, booking_date, start_time, duration, number_of_people,
@@ -302,6 +410,8 @@ class BookingService:
                 )
             raise
         except IntegrityError as error:
+            if not commit:
+                raise
             db.session.rollback()
             constraint = str(error.orig).casefold()
             if idempotency_key and 'idempotency_key' in constraint:
@@ -365,7 +475,7 @@ class BookingService:
         query = Booking.query.filter(
             Booking.phone_number.in_(CustomerService.phone_matches(phone_number)),
             Booking.booking_date == booking_date,
-            Booking.status.in_(['Booked', 'CheckedIn']),
+            Booking.status.in_(['Booked', 'CheckedIn', 'PENDING_PAYMENT', 'CONFIRMED', 'CHECKED_IN']),
             Booking.start_time < end_time,
             Booking.end_time > start_time,
         )
@@ -466,6 +576,7 @@ class BookingService:
             raise ValidationError('selectedCourses contains a course not selected for booking')
 
         total_duration = 0
+        per_guest_price = 0
         for kind in ('main', 'addon'):
             for course_id in first[kind]:
                 course = db.session.get(Course, course_id)
@@ -479,17 +590,22 @@ class BookingService:
                     if not any(option['duration'] == chosen['duration'] and option['price'] == chosen['price'] for option in catalog_options):
                         raise ValidationError('Selected course duration or price is no longer available')
                     selected_duration = chosen['duration']
+                    selected_price = chosen['price']
                 elif len(catalog_options) == 1:
                     selected_duration = catalog_options[0]['duration']
+                    selected_price = catalog_options[0]['price']
                 elif len(selected_ids) == 1 and any(option['duration'] == duration for option in catalog_options):
-                    selected_duration = duration
+                    matched = next(option for option in catalog_options if option['duration'] == duration)
+                    selected_duration = matched['duration']
+                    selected_price = matched['price']
                 else:
                     raise ValidationError('selectedCourses is required to identify course durations')
                 total_duration += selected_duration
+                per_guest_price += selected_price
 
         if total_duration != duration:
             raise ValidationError('Selected course durations must equal the reserved duration')
-        return services, addons
+        return services, addons, per_guest_price * number_of_people
 
     @staticmethod
     def _lock_shop_for_booking(shop_id):
@@ -507,7 +623,7 @@ class BookingService:
         ).filter(
             Booking.shop_id == therapists[0].shop_id,
             Booking.booking_date == date,
-            Booking.status.in_(['Booked', 'CheckedIn']),
+            active_occupancy_filter(),
         )
         if exclude_booking_id is not None:
             query = query.filter(Booking.id != exclude_booking_id)
@@ -540,7 +656,11 @@ class BookingService:
 
     @staticmethod
     def get_bookings(filters):
-        query = Booking.query.options(selectinload(Booking.payments))
+        query = Booking.query.options(
+            selectinload(Booking.payments),
+            selectinload(Booking.services).selectinload(BookingServiceModel.course),
+            selectinload(Booking.addons).selectinload(BookingAddon.course),
+        )
 
         if filters.get('shop_id'):
             query = query.filter_by(shop_id=filters['shop_id'])
@@ -623,8 +743,8 @@ class BookingService:
             if BookingService._existing_write(key, fingerprint):
                 db.session.rollback()
                 return db.session.get(Booking, booking_id)
-            if booking.status != 'Booked':
-                raise BusinessRuleViolation('INVALID_MODIFY_STATUS', 'Only Booked bookings can be modified')
+            if booking.status not in CONFIRMED_BOOKING_STATUSES:
+                raise BusinessRuleViolation('INVALID_MODIFY_STATUS', 'Only confirmed bookings can be modified')
 
             try:
                 booking_date = (datetime.strptime(data['bookingDate'], '%Y-%m-%d').date()
@@ -687,7 +807,8 @@ class BookingService:
                 if isinstance(saved_options, list):
                     selection['selectedCourses'] = [option for option in saved_options
                         if isinstance(option, dict) and option.get('courseId') in selected_ids]
-            service_data, addon_data = BookingService._validate_course_selection(
+            HoldService.expire_stale_holds(shop_id=booking.shop_id, booking_date=booking_date)
+            service_data, addon_data, total_amount = BookingService._validate_course_selection(
                 selection, booking.shop_id, booking.number_of_people, duration
             )
 
@@ -786,16 +907,27 @@ class BookingService:
                     preferences.pop('selectedCourses', None)
                 booking.preferences_json = json.dumps(preferences, ensure_ascii=False) if preferences else None
 
-            new_total = pricing_service.total_for_booking(booking)
+            new_original = pricing_service.total_for_booking(booking)
+            pricing = pricing_service.apply_loyalty_discount(new_original, customer_id=booking.customer_id)
+            new_total = pricing['finalAmount']
             old_total = booking.total_amount
             if old_total is not None and new_total != old_total:
                 for payment in booking.payments:
-                    if payment.status == 'paid':
+                    if payment.status == 'paid' and payment.confirmed_by != 'simulated_qr':
                         raise BusinessRuleViolation(
                             'PAID_BOOKING_LOCKED',
                             'This booking is already paid, so its services cannot change the price')
+                    if payment.status == 'paid' and payment.confirmed_by == 'simulated_qr':
+                        payment.subtotal = pricing['originalAmount']
+                        payment.tier_name = pricing['loyaltyRank']
+                        payment.tier_discount = pricing['discountAmount']
+                        payment.amount = new_total
                     if payment.status == 'pending':
                         payment.status = 'cancelled'  # its price snapshot is out of date
+            booking.original_amount = pricing['originalAmount']
+            booking.loyalty_rank = pricing['loyaltyRank']
+            booking.discount_percent = pricing['discountPercent']
+            booking.discount_amount = pricing['discountAmount']
             booking.total_amount = new_total
 
             if key:
@@ -833,17 +965,25 @@ class BookingService:
         key, fingerprint = BookingService._write_key(data, booking_id, 'cancel')
         booking = db.session.get(Booking, booking_id)
         late = False
-        if booking is not None and booking.status == 'Booked':
+        if booking is not None and booking.status in ('Booked', 'CONFIRMED'):
+            window = FREE_CANCEL_WINDOW
+            if booking.package_id is not None:
+                from app.models.package import MembershipPackage
+                pkg = db.session.get(MembershipPackage, booking.package_id)
+                if pkg is not None and pkg.package_type == 'weekly':
+                    window = timedelta(hours=pkg.cancel_deadline_hours if pkg.cancel_deadline_hours is not None else 2)
             start = datetime.combine(booking.booking_date, booking.start_time, tzinfo=booking_now().tzinfo)
-            late = start - booking_now() < FREE_CANCEL_WINDOW
+            late = start - booking_now() < window
         result = BookingService._transition(
-            booking_id, 'Booked', 'Cancelled', 'INVALID_CANCEL_STATUS',
-            'Only Booked bookings can be cancelled', write_key=key,
-            write_fingerprint=fingerprint,
+            booking_id, ('PENDING_PAYMENT', 'CONFIRMED', 'Booked'),
+            'Cancelled' if booking is not None and booking.status == 'Booked' else 'CANCELLED',
+            'INVALID_CANCEL_STATUS', 'Only pending or confirmed bookings can be cancelled',
+            write_key=key, write_fingerprint=fingerprint, release_hold=True,
             extra_values={'cancelled_at': datetime.utcnow(), 'late_cancel': late},
             response_extra={'lateCancel': late},
         )
-        PaymentService.on_booking_cancelled(booking_id)
+        if result.status in ('Cancelled', 'CANCELLED'):
+            PaymentService.on_booking_cancelled(booking_id)
         package_service.on_booking_cancelled(booking_id)
         if late:
             BookingService._restrict_repeat_late_cancellers(result.phone_number)
@@ -856,7 +996,7 @@ class BookingService:
         try:
             recent = Booking.query.filter(
                 Booking.phone_number.in_(CustomerService.phone_matches(phone_number)),
-                Booking.status == 'Cancelled',
+                Booking.status.in_(('Cancelled', 'CANCELLED')),
                 Booking.late_cancel.is_(True),
                 Booking.cancelled_at >= datetime.utcnow() - LATE_CANCEL_LOOKBACK,
             ).count()
@@ -871,19 +1011,40 @@ class BookingService:
 
     @staticmethod
     def checkin(booking_id, therapist_id=None):
-        return BookingService._transition(booking_id, 'Booked', 'CheckedIn', 'INVALID_CHECKIN_STATUS', 'Only Booked bookings can be checked in', therapist_id)
+        return BookingService._transition(
+            booking_id, ('CONFIRMED', 'Booked'), 'CHECKED_IN',
+            'INVALID_CHECKIN_STATUS', 'Only confirmed bookings can be checked in', therapist_id,
+        )
+
+    @staticmethod
+    def start_service(booking_id, therapist_id=None):
+        return BookingService._transition(
+            booking_id, ('CHECKED_IN', 'CheckedIn'), 'IN_SERVICE',
+            'INVALID_START_SERVICE_STATUS', 'Only checked-in bookings can start service', therapist_id,
+        )
 
     @staticmethod
     def checkout(booking_id, therapist_id=None):
-        return BookingService._transition(booking_id, 'CheckedIn', 'CheckedOut', 'INVALID_CHECKOUT_STATUS', 'Only CheckedIn bookings can be checked out', therapist_id)
+        return BookingService._transition(
+            booking_id, ('CHECKED_IN', 'IN_SERVICE', 'CheckedIn'), 'COMPLETED',
+            'INVALID_CHECKOUT_STATUS', 'Only checked-in bookings can be checked out', therapist_id,
+        )
+
+    @staticmethod
+    def mark_no_show(booking_id, therapist_id=None):
+        return BookingService._transition(
+            booking_id, ('CONFIRMED', 'Booked'), 'NO_SHOW',
+            'INVALID_NOSHOW_STATUS', 'Only confirmed bookings can be marked no-show', therapist_id,
+        )
 
     @staticmethod
     def _transition(booking_id, expected, target, error_code, message, therapist_id=None,
-                    write_key=None, write_fingerprint=None, extra_values=None, response_extra=None):
+                    write_key=None, write_fingerprint=None, release_hold=False, extra_values=None, response_extra=None):
         existing = BookingService._existing_write(write_key, write_fingerprint)
         if existing:
             return db.session.get(Booking, booking_id)
-        query = Booking.query.filter_by(id=booking_id, status=expected)
+        expected_statuses = (expected,) if isinstance(expected, str) else tuple(expected)
+        query = Booking.query.filter(Booking.id == booking_id, Booking.status.in_(expected_statuses))
         if therapist_id is not None:
             query = query.filter(or_(
                 Booking.therapist_id == therapist_id,
@@ -907,6 +1068,14 @@ class BookingService:
             ):
                 raise Forbidden('This booking is not assigned to you')
             raise BusinessRuleViolation(error_code, message)
+        if target == 'COMPLETED':
+            from app.services import loyalty_service
+            db.session.expire_all()
+            loyalty_service.earn_completed_booking(db.session.get(Booking, booking_id))
+        if release_hold:
+            booking = db.session.get(Booking, booking_id)
+            if booking:
+                HoldService.release_for_booking(booking)
         if write_key:
             db.session.add(BookingWriteOperation(
                 operation_id=write_key, booking_id=booking_id, action='cancel',
@@ -924,22 +1093,46 @@ class BookingService:
 
     @staticmethod
     def _booking_to_dict(booking, detailed=False):
+        latest_payment = (
+            max(booking.payment_attempts, key=lambda p: p.attempt_number)
+            if booking.payment_attempts else None
+        )
+        latest_hold = (
+            max(booking.holds, key=lambda h: h.id)
+            if booking.holds else None
+        )
+        original_amount = (
+            booking.original_amount
+            if booking.original_amount is not None
+            else booking.total_amount
+        )
+        discount_amount = booking.discount_amount or 0
+        discount_percent = booking.discount_percent or 0
         result = {
             'bookingId': booking.id,
             'bookingCode': booking.booking_code,
             'shopId': booking.shop_id,
             'shopName': booking.shop.name if booking.shop else None,
             'phoneNumber': booking.phone_number,
+            'customerName': PaymentService._customer_name(booking),
             'bookingDate': booking.booking_date.strftime('%Y-%m-%d'),
             'startTime': booking.start_time.strftime('%H:%M'),
             'endTime': booking.end_time.strftime('%H:%M'),
             'numberOfPeople': booking.number_of_people,
-            'status': booking.status
+            'status': booking.status,
+            'originalAmount': original_amount,
+            'loyaltyRank': booking.loyalty_rank,
+            'discountPercent': discount_percent,
+            'discountAmount': discount_amount,
+            'finalAmount': booking.total_amount,
+            'totalAmount': booking.total_amount,
+            'currency': booking.currency,
+            'paymentMethod': PaymentService.canonical_payment_method(booking),
+            'paymentStatus': PaymentService.payment_status(booking),
         }
-        if booking.status == 'Cancelled':
+        if booking.status in ('Cancelled', 'CANCELLED'):
             result['lateCancel'] = bool(booking.late_cancel)
         result['totalAmount'] = booking.total_amount
-        result['paymentStatus'] = PaymentService.payment_status(booking)
         result['packageId'] = booking.package_id
         result['packageKind'] = booking.package_kind
 
@@ -959,18 +1152,23 @@ class BookingService:
         if therapist_assignments:
             result['therapistAssignments'] = therapist_assignments
 
-        if detailed:
-            result['services'] = [{
-                'personIndex': s.person_index,
-                'courseId': s.course_id,
-                'courseName': s.course.name if s.course else None
-            } for s in booking.services]
+        result['services'] = [{
+            'personIndex': s.person_index,
+            'courseId': s.course_id,
+            'courseName': s.course.name if s.course else None
+        } for s in booking.services]
 
-            result['addOns'] = [{
-                'personIndex': a.person_index,
-                'courseId': a.course_id,
-                'courseName': a.course.name if a.course else None
-            } for a in booking.addons]
+        result['addOns'] = [{
+            'personIndex': a.person_index,
+            'courseId': a.course_id,
+            'courseName': a.course.name if a.course else None
+        } for a in booking.addons]
+
+        if detailed:
+            if latest_hold:
+                result['hold'] = latest_hold.to_dict()
+            if latest_payment:
+                result['payment'] = latest_payment.to_dict()
 
             if booking.preferences_json:
                 try:

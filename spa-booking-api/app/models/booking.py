@@ -20,9 +20,15 @@ class Booking(db.Model):
     number_of_people = db.Column(db.Integer, nullable=False)
     therapist_id = db.Column(db.Integer, db.ForeignKey('therapists.id'), nullable=True)
     therapist_gender = db.Column(db.String(10), nullable=True)
-    status = db.Column(db.String(20), nullable=False, default='Booked')
-    internal_notes = db.Column(db.Text, nullable=True)
+    status = db.Column(db.String(20), nullable=False, default='PENDING_PAYMENT')
+    original_amount = db.Column(db.Integer, nullable=True)
+    loyalty_rank = db.Column(db.String(20), nullable=True)
+    discount_percent = db.Column(db.Integer, nullable=True)
+    discount_amount = db.Column(db.Integer, nullable=True)
     total_amount = db.Column(db.Integer, nullable=True)
+    currency = db.Column(db.String(10), nullable=False, default='VND')
+    payment_method = db.Column(db.String(30), nullable=True)
+    internal_notes = db.Column(db.Text, nullable=True)
     cancelled_at = db.Column(db.DateTime, nullable=True)
     late_cancel = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     # Set when the visit is covered by a membership package: 'daily' (fixed slot) or 'ticket' (bonus).
@@ -39,11 +45,16 @@ class Booking(db.Model):
     services = db.relationship('BookingService', back_populates='booking', cascade='all, delete-orphan')
     addons = db.relationship('BookingAddon', back_populates='booking', cascade='all, delete-orphan')
     booking_therapists = db.relationship('BookingTherapist', back_populates='booking', cascade='all, delete-orphan')
+    holds = db.relationship('AppointmentHold', back_populates='booking', cascade='all, delete-orphan')
+    payment_attempts = db.relationship('PaymentAttempt', back_populates='booking', cascade='all, delete-orphan')
     payments = db.relationship('Payment', back_populates='booking', order_by='Payment.id')
 
     __table_args__ = (
         db.CheckConstraint('number_of_people > 0', name='check_number_of_people'),
-        db.CheckConstraint("status IN ('Booked', 'CheckedIn', 'CheckedOut', 'Cancelled')", name='check_status'),
+        db.CheckConstraint(
+            "status IN ('PENDING_PAYMENT', 'CONFIRMED', 'CHECKED_IN', 'IN_SERVICE', 'COMPLETED', 'CANCELLED', 'NO_SHOW', 'EXPIRED', 'Booked', 'CheckedIn', 'CheckedOut', 'Cancelled')",
+            name='check_status',
+        ),
         db.Index('ix_bookings_customer', 'customer_id'),
         db.Index('ix_bookings_shop_date', 'shop_id', 'booking_date'),
         db.Index('ix_bookings_status', 'status'),

@@ -100,7 +100,7 @@ class RedisSessionStore:
                 session.conversation_state['lookup_access_verified_at'] = None
         pending = session.conversation_state.get('pending_action')
         if isinstance(pending, dict) and isinstance(pending.get('arguments'), dict):
-            if pending['tool_name'] in {'modifyBooking', 'cancelBooking'}:
+            if pending['tool_name'] in {'createBooking', 'modifyBooking', 'cancelBooking'}:
                 pending['arguments']['accessToken'] = session.conversation_state.get('lookup_access_token')
         return session
 

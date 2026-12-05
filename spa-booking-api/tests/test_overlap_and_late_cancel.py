@@ -1,3 +1,4 @@
+from tests.conftest import admin_headers, customer_headers
 from datetime import datetime, timedelta
 
 from app.extensions import db
@@ -19,7 +20,7 @@ def _payload(shop, course, phone='0987654321', day=7, start='10:00', people=1):
 
 
 def _book(client, *args, **kwargs):
-    return client.post('/api/bookings', json=_payload(*args, **kwargs))
+    return client.post('/api/bookings', json=_payload(*args, **kwargs), headers=admin_headers())
 
 
 def test_same_phone_cannot_hold_two_overlapping_single_bookings(client, sample_shop, sample_courses, sample_therapists):

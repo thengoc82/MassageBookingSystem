@@ -1,18 +1,16 @@
 # AI Massage Booking System
 
-A three-service booking application: Next.js 16 frontend, Flask booking API,
-and FastAPI chatbot. SQLite stores bookings in local development. Redis
-supports phone-code verification and chatbot sessions. PostgreSQL with
-pgvector stores indexed FAQ evidence.
+A three-service spa and massage booking application built with a **Next.js 16** frontend, a **Flask 3** REST API, and a **FastAPI** AI chatbot.
 
-## Local quick start
+- **Booking & Operations Database**: SQLite in local development (`instance/dev.db` or `demo_vi.db`); configurable via `DATABASE_URL` (e.g., PostgreSQL) for deployment.
+- **Session & Verification Store**: Redis for phone-code verification challenges and chatbot conversation sessions.
+- **Knowledge Base (RAG)**: PostgreSQL with `pgvector` for indexed FAQ and spa policy retrieval.
 
-Use Node.js 20.9 or newer, Python 3.11 or newer, Redis, and PostgreSQL with
-the `vector` extension available. The current local test environment uses
-Python 3.14. See [RUNNING.md](RUNNING.md) for configuration details and
-test commands.
+## Local Quick Start
 
-From the repository root, create local configuration and install dependencies:
+Prerequisites: Node.js 20.9+, Python 3.11+, Redis, and PostgreSQL with the `vector` extension. See [RUNNING.md](RUNNING.md) for full configuration, environment separation, and test commands.
+
+From the repository root, create the Python environment, install dependencies, and copy example configs:
 
 ```sh
 python3 -m venv venv
@@ -23,9 +21,7 @@ cp -n spa-booking-frontend/.env.local.example spa-booking-frontend/.env.local
 (cd spa-booking-frontend && npm ci)
 ```
 
-Set `CHATBOT_PG_DSN` in `chatbot/.env` to a working PostgreSQL database. On an
-empty local booking database, apply migrations, seed development data, and
-index the FAQ:
+Set `CHATBOT_PG_DSN` in `chatbot/.env` to a working PostgreSQL database with `pgvector`. On an empty local booking database, apply migrations, seed development data, and index the knowledge base:
 
 ```sh
 (cd spa-booking-api && ../venv/bin/python -m flask --app run:app db upgrade)
@@ -33,7 +29,7 @@ index the FAQ:
 venv/bin/python -m chatbot.scripts.index_knowledge_base
 ```
 
-Start the services in three terminals:
+Start the three services in separate terminals:
 
 ```sh
 (cd spa-booking-api && ../venv/bin/python run.py)
@@ -41,44 +37,32 @@ venv/bin/python -m chatbot.main
 (cd spa-booking-frontend && npm run dev)
 ```
 
-Open `http://localhost:3000/shops`. Flask serves `http://localhost:5000/api`;
-the chatbot serves `http://localhost:8001`. The seed creates development-only
-staff accounts. Customer booking creation needs no login; access to an
-existing booking uses a five-minute code printed in the Flask development
-terminal. Do not use the development seed or terminal code provider for a
-public deployment.
+- Frontend: `http://localhost:3000/shops`
+- Flask API: `http://localhost:5000/api`
+- Chatbot API: `http://localhost:8001`
 
-## Current flows
+> **Development vs. Production Note:** `seed_dev.py` and the terminal phone-code provider (`FLASK_ENV=development`) are for local development only. Do not use development seeds or terminal OTP delivery in a public deployment.
 
-- Customers browse shops and active courses, choose a date, guest count and
-  available time, then submit a booking. Availability is optimistic; Flask
-  checks capacity again during the write. There are no reservation holds.
-- Customers view, edit, or cancel their own `Booked` bookings after phone-code
-  verification. The development code is printed in the Flask terminal.
-- Admins manage therapist shifts and NG List entries and can check bookings
-  in and out. Assigned therapists can view and check in/out their own bookings.
-  Staff actions require role JWTs.
-- The chatbot discovers shops, catalog options and slots through Flask, shows
-  a final draft before any write, and answers supported FAQ questions with
-  citations from the knowledge index.
+## Implemented Capabilities
 
-## Documentation and tests
+- **Customer Booking Flow**: Browse open shops, active main courses and add-ons, real-time therapist/bed availability, single or group bookings, and optimistic availability rechecked atomically at write time.
+- **Phone-Verified Customer Access**: View, edit, or cancel `Booked` bookings using a 5-minute phone verification code (printed in the Flask terminal in development; production SMS/OTP delivery is not yet configured). Linked phone profiles allow consolidating bookings and loyalty across numbers.
+- **Payments & Atomic Holds**: Cash collection by admin, VietQR/SePay bank transfer webhook (`POST /api/payments/sepay`) with `BankTransaction` reconciliation, and local simulated QR payment attempts (`AppointmentHold` + `PaymentAttempt`) for testing without live bank transfers.
+- **Loyalty & Membership Packages**: Spend-based membership tiers (`Silver`, `Gold`, `Platinum`), Reward Points earning/redemption, and prepaid daily/weekly membership packages with hold, makeup, and ticket features.
+- **Admin & Therapist Portals**: Role-JWT-protected `/admin/*` pages (shops, courses, beds, therapists, shifts, bookings, NG List restrictions, customers, package plans, bank transactions) and `/therapist/*` pages (schedule, bookings, check-in/check-out, profile).
+- **AI Chatbot & RAG**: Multi-turn booking, modification, cancellation, and spa FAQ assistant with explicit confirmation gates before writes, Flask tool orchestration, pgvector RAG citations, and browser speech input (`useVoice`) in the chat widget. (A standalone Twilio/GPT-4o phone voice agent remains an unimplemented scaffold.)
 
-- [RUNNING.md](RUNNING.md): full local configuration, test commands, and
-  development access instructions.
-- [Application overview](docs/APPLICATION_OVERVIEW.md): service boundaries and
-  current user flows.
-- [Domain glossary](docs/CONTEXT.md) and [API specification](docs/REST_API_Specification.md):
-  current booking rules and endpoints.
-- [Knowledge base guide](chatbot/knowledge/README.md): pgvector setup and FAQ
-  indexing.
-- [Project status](docs/PROJECT_STATUS.md), [Task 12 results](docs/progress/task-12.md),
-  and [thesis](docs/BaoCao_KLTN_WebsiteDatLichMassageAI_1.md): implementation
-  history, verification, and academic report.
+## Documentation Map
 
-Run the Flask, chatbot, and frontend tests using the commands in
-[RUNNING.md](RUNNING.md). The browser booking-flow tests mock Flask; the live
-HTTP and browser scenarios are opt-in and documented in the Task 12 record.
-
-Production phone-code delivery, payments, voice booking, notifications, and
-Socket.IO updates in the UI are outside the verified Task 12 flows.
+- **Setup & Operations**: [RUNNING.md](RUNNING.md)
+- **Technical Documentation (`docs/`)**:
+  - [Application Overview](docs/APPLICATION_OVERVIEW.md) — Service boundaries and user flows
+  - [Domain Glossary & Rules](docs/CONTEXT.md) — Canonical entities, states, and business rules
+  - [Database Schema](docs/Database_Schema.md) — Active tables, columns, and relationships
+  - [REST API Specification](docs/REST_API_Specification.md) — Registered Flask endpoints and contracts
+  - [Chatbot Data Flow](docs/02-Data-Flow.md) — Conversation pipeline, state, and RAG flow
+  - [Architecture Decision Records](docs/adr/) — ADRs `0002`–`0019`
+- **Thesis Documentation (`thesis/`)**:
+  - Formal Vietnamese graduation thesis chapters and UML/ERD diagrams in [thesis/](thesis/).
+- **Internal Notes & Archive (`docs/internal/`)**:
+  - Historical snapshots, task progress logs, and known boundaries in [docs/internal/README.md](docs/internal/README.md).

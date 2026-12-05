@@ -12,7 +12,7 @@ export function isLateCancellation(booking: Pick<Booking, 'bookingDate' | 'start
 type Translate = (key: string, values?: Record<string, string | number>) => string;
 
 /** The confirmation text shown before cancelling, with the late-cancellation and refund notes that apply. */
-export function cancelWarning(booking: Booking | undefined, t: Translate): string {
+export function cancelWarning(booking: Pick<Booking, 'bookingDate' | 'startTime' | 'paymentStatus'> | undefined, t: Translate): string {
   const lines = [t('Are you sure you want to cancel this booking?')];
   if (booking && isLateCancellation(booking)) {
     lines.push(t('Cancelling less than 2 hours before the start counts as a late cancellation. Three late cancellations in 90 days stop you from booking online.'));

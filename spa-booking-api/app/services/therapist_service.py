@@ -4,7 +4,7 @@ from app.extensions import db
 from app.models.booking import Booking, BookingTherapist
 from app.models.therapist import Therapist
 from app.models.therapist_shift import TherapistShift
-from app.services import transfer_service
+from app.services.hold_service import active_occupancy_filter
 from sqlalchemy import or_
 
 
@@ -51,17 +51,13 @@ class TherapistService:
                 TherapistShift.end_time >= end_time,
             ).distinct().all()
         }
-        # Therapists lent out (or held for a transfer) are not ours to offer; approved visitors are.
-        visitors = transfer_service.transferred_in_ids(shop_id, date, start_time, end_time)
-        covering_ids = (covering_ids - transfer_service.blocked_therapist_ids(
-            shop_id, date, start_time, end_time)) | visitors
         if not covering_ids:
             return set()
 
         overlap = [
             Booking.shop_id == shop_id,
             Booking.booking_date == date,
-            Booking.status.in_(['Booked', 'CheckedIn']),
+            active_occupancy_filter(),
             Booking.start_time < end_time,
             Booking.end_time > start_time,
         ]
@@ -130,7 +126,7 @@ class TherapistService:
             or_(Booking.therapist_id == therapist_id, BookingTherapist.therapist_id == therapist_id),
             Booking.booking_date >= date_from,
             Booking.booking_date <= date_to,
-            Booking.status.in_(['Booked', 'CheckedIn'])
+            active_occupancy_filter(),
         ).distinct().order_by(Booking.booking_date, Booking.start_time).all()
 
         return [{
