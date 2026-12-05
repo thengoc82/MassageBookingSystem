@@ -6,6 +6,7 @@ pydantic-settings
 redis
 openai
 faster-whisper  # offline speech-to-text when no OpenAI key is set
+av>=11,<19  # faster-whisper 1.2.1 passes metadata_errors, removed by PyAV 19
 httpx
 typer
 python-json-logger
