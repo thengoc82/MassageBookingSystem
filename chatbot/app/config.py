@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     openai_api_key: str | None = Field(default=None)
     openai_model: str = Field(default="gpt-4o")
     stt_model: str = Field(default="whisper-1")
+    # Offline speech-to-text used when no OpenAI key is set (needs `pip install faster-whisper`).
+    local_stt_enabled: bool = Field(default=True)
+    local_stt_model: str = Field(default="small")  # "base" is faster, but weak on Vietnamese
+    local_stt_device: str = Field(default="cpu")
+    local_stt_compute_type: str = Field(default="int8")
 
     # Rate limiting settings
     rate_limit_capacity: int = Field(default=20, ge=1)
