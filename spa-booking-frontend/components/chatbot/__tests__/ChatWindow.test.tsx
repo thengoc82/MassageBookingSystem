@@ -552,4 +552,96 @@ describe("ChatWindow", () => {
     expect(screen.queryByText(/SIMULATED PAYMENT/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Simulated/i)).not.toBeInTheDocument();
   });
+
+  it("renders package and branch buttons and forwards the selected packageId/branchId", async () => {
+    const sendChoice = jest.fn();
+    const pkgChoices = [
+      { type: "package" as const, packageId: 1, label: "Gói 30 ngày — 7.200.000đ", price: 7200000 },
+      { type: "package" as const, packageId: 2, label: "Gói 90 ngày — 20.250.000đ", price: 20250000 },
+    ];
+    mockUseChat.mockReturnValue({
+      messages: [],
+      input: "",
+      setInput: mockSetInput,
+      sendMessage: mockSendMessage,
+      sendChoice,
+      isLoading: false,
+      error: null,
+      pendingConfirmation: false,
+      confirm: jest.fn(),
+      cancel: jest.fn(),
+      choices: pkgChoices,
+    });
+    const { rerender } = render(<ChatWindow onClose={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Gói 30 ngày — 7.200.000đ" }));
+    expect(sendChoice).toHaveBeenCalledWith(pkgChoices[0]);
+
+    const branchChoices = [
+      { type: "branch" as const, branchId: 1, label: "An Nhiên - Bến Thành" },
+      { type: "branch" as const, branchId: 2, label: "An Nhiên - Thảo Điền" },
+      { type: "branch" as const, branchId: 3, label: "An Nhiên - Phú Nhuận" },
+    ];
+    mockUseChat.mockReturnValue({
+      messages: [],
+      input: "",
+      setInput: mockSetInput,
+      sendMessage: mockSendMessage,
+      sendChoice,
+      isLoading: false,
+      error: null,
+      pendingConfirmation: false,
+      confirm: jest.fn(),
+      cancel: jest.fn(),
+      choices: branchChoices,
+    });
+    rerender(<ChatWindow onClose={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "An Nhiên - Bến Thành" }));
+    expect(sendChoice).toHaveBeenCalledWith(branchChoices[0]);
+  });
+
+  it("renders Pay now button for QR package purchase and omits it when pendingPayment is absent (cash)", () => {
+    mockUseChat.mockReturnValue({
+      messages: [],
+      input: "",
+      setInput: mockSetInput,
+      sendMessage: mockSendMessage,
+      sendChoice: jest.fn(),
+      isLoading: false,
+      error: null,
+      pendingConfirmation: false,
+      confirm: jest.fn(),
+      cancel: jest.fn(),
+      pendingPayment: {
+        kind: "package",
+        packageId: 99,
+        bookingCode: "PK202612050001",
+        status: "PENDING_PAYMENT",
+        totalAmount: 7200000,
+        currency: "VND",
+        invoiceUrl: "/packages/99/pay",
+        transactionRef: "PK202612050001",
+      },
+      syncPaymentStatus: jest.fn(),
+    });
+    const { rerender } = render(<ChatWindow onClose={() => {}} />);
+    expect(screen.getByRole("link", { name: "Pay now" })).toHaveAttribute("href", "/packages/99/pay");
+    expect(screen.getAllByText(/PK202612050001/).length).toBeGreaterThanOrEqual(1);
+
+    mockUseChat.mockReturnValue({
+      messages: [],
+      input: "",
+      setInput: mockSetInput,
+      sendMessage: mockSendMessage,
+      sendChoice: jest.fn(),
+      isLoading: false,
+      error: null,
+      pendingConfirmation: false,
+      confirm: jest.fn(),
+      cancel: jest.fn(),
+      pendingPayment: null,
+    });
+    rerender(<ChatWindow onClose={() => {}} />);
+    expect(screen.queryByRole("link", { name: "Pay now" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Bank transfer payment")).not.toBeInTheDocument();
+  });
 });

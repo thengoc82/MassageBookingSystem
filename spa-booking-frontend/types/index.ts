@@ -160,6 +160,7 @@ export interface ItemizedCourse {
 export interface Booking {
   bookingId: number;
   bookingCode: string;
+  booking_created_at?: string | null;
   shopId: number;
   shopName?: string;
   phoneNumber: string;
@@ -382,8 +383,11 @@ export interface PackagePaymentInvoice {
   package: MembershipPackage;
   payment: PaymentAttempt | null;
   paymentHistory: PaymentAttempt[];
-  simulated: boolean;
-  disclaimer: string;
+  paymentProvider?: string;
+  paymentEnvironment?: string;
+  bank?: BankDetails | null;
+  simulated?: boolean;
+  disclaimer?: string | null;
   idempotentReplay?: boolean;
 }
 

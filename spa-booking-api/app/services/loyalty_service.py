@@ -194,6 +194,14 @@ def summary(customer, now=None):
     ).scalar()
     recent = LoyaltyEntry.query.filter(LoyaltyEntry.customer_id.in_(profile_ids(customer.id))).order_by(
         LoyaltyEntry.created_at.desc(), LoyaltyEntry.id.desc()).limit(10).all()
+    total_earned = db.session.query(func.coalesce(func.sum(LoyaltyEntry.reward_points), 0)).filter(
+        LoyaltyEntry.customer_id.in_(profile_ids(customer.id)),
+        LoyaltyEntry.kind.in_(_LOT_KINDS),
+    ).scalar()
+    total_redeemed = db.session.query(func.coalesce(func.sum(-LoyaltyEntry.reward_points), 0)).filter(
+        LoyaltyEntry.customer_id.in_(profile_ids(customer.id)),
+        LoyaltyEntry.kind == 'redeem',
+    ).scalar()
     return {
         'customerId': customer.id,
         'rank': tier['name'],
@@ -201,6 +209,10 @@ def summary(customer, now=None):
         'earnMultiplier': tier['multiplierMilli'] / 1000,
         'rewardPoints': point_balance(customer.id, now),
         'rewardPointValue': POINT_VALUE_VND,
+        'maxRedeemPercent': MAX_REDEEM_PERCENT,
+        'pointLifetimeDays': POINT_LIFETIME.days,
+        'totalPointsEarned': int(total_earned or 0),
+        'totalPointsRedeemed': int(total_redeemed or 0),
         'expiringSoonPoints': int(expiring or 0),
         'tierPoints': spend // VND_PER_TIER_POINT,
         'spendLast12Months': spend,
@@ -208,6 +220,12 @@ def summary(customer, now=None):
             'name': next_tier['name'],
             'spendNeeded': next_tier['minSpend'] - spend,
         },
+        'tiers': [{
+            'name': t['name'],
+            'minSpend': t['minSpend'],
+            'discountPercent': t['discountPct'],
+            'earnMultiplier': t['multiplierMilli'] / 1000,
+        } for t in TIERS],
         'recent': [{
             'kind': entry.kind, 'rewardPoints': entry.reward_points, 'spend': entry.spend,
             'note': entry.note, 'createdAt': entry.created_at.isoformat() if entry.created_at else None,
@@ -220,8 +238,17 @@ def empty_summary():
     return {
         'customerId': None, 'rank': first['name'], 'discountPercent': first['discountPct'],
         'earnMultiplier': first['multiplierMilli'] / 1000, 'rewardPoints': 0,
-        'rewardPointValue': POINT_VALUE_VND, 'expiringSoonPoints': 0, 'tierPoints': 0,
+        'rewardPointValue': POINT_VALUE_VND, 'maxRedeemPercent': MAX_REDEEM_PERCENT,
+        'pointLifetimeDays': POINT_LIFETIME.days,
+        'totalPointsEarned': 0, 'totalPointsRedeemed': 0,
+        'expiringSoonPoints': 0, 'tierPoints': 0,
         'spendLast12Months': 0,
         'nextRank': {'name': second['name'], 'spendNeeded': second['minSpend']},
+        'tiers': [{
+            'name': t['name'],
+            'minSpend': t['minSpend'],
+            'discountPercent': t['discountPct'],
+            'earnMultiplier': t['multiplierMilli'] / 1000,
+        } for t in TIERS],
         'recent': [],
     }

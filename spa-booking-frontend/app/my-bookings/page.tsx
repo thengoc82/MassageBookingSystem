@@ -9,6 +9,7 @@ import LoyaltyCard from '@/components/LoyaltyCard';
 import LinkedPhones from '@/components/LinkedPhones';
 import MyPackages from '@/components/MyPackages';
 import { cancelWarning } from '@/lib/cancellation';
+import { formatVietnamDateTime } from '@/lib/dates';
 import { normalizePhone, validatePhone, type FieldError } from '@/lib/validation';
 import type { Booking } from '@/types';
 
@@ -217,6 +218,7 @@ export default function MyBookingsPage() {
         <div className="space-y-5">
           {bookings.map((booking) => {
             const therapist = therapistLabel(booking);
+            const createdAtLabel = formatVietnamDateTime(booking.booking_created_at);
             return (
               <div
                 key={booking.bookingId}
@@ -252,6 +254,7 @@ export default function MyBookingsPage() {
                   <InfoCell label={t("Time")} value={booking.startTime} />
                   <InfoCell label={t("Guests")} value={booking.numberOfPeople} />
                   {therapist && <InfoCell label={t("Therapist")} value={therapist} />}
+                  {createdAtLabel && <InfoCell label={t("Booked at")} value={createdAtLabel} />}
                 </div>
 
                 {(booking.status === 'Booked' || booking.status === 'CONFIRMED') && (

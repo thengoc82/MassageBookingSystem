@@ -47,3 +47,31 @@ test('a late cancellation rejection refreshes status and removes actions', async
   expect(screen.queryByRole('button', { name: 'Edit booking' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Cancel booking' })).not.toBeInTheDocument();
 });
+
+test('displays booking_created_at in Asia/Ho_Chi_Minh timezone for paid and unpaid bookings', async () => {
+  (api.bookings.getAll as jest.Mock).mockResolvedValueOnce({
+    success: true,
+    data: {
+      data: [
+        {
+          ...row,
+          bookingId: 101,
+          bookingCode: 'BK-UNPAID',
+          paymentStatus: 'unpaid',
+          booking_created_at: '2026-12-05T02:23:00+00:00',
+        },
+        {
+          ...row,
+          bookingId: 102,
+          bookingCode: 'BK-PAID',
+          paymentStatus: 'paid',
+          booking_created_at: '2026-12-04T18:05:00+00:00',
+        },
+      ],
+      pagination: { page: 1, totalPages: 1, total: 2 },
+    },
+  });
+  render(<MyBookingsPage />);
+  expect(await screen.findByText('05/12/2026 09:23')).toBeInTheDocument();
+  expect(screen.getByText('05/12/2026 01:05')).toBeInTheDocument();
+});

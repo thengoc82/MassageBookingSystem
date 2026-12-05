@@ -2,7 +2,7 @@ import json
 import hashlib
 import random
 import string
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from sqlalchemy import or_
@@ -1108,9 +1108,13 @@ class BookingService:
         )
         discount_amount = booking.discount_amount or 0
         discount_percent = booking.discount_percent or 0
+        created_at = booking.created_at
+        if created_at is not None and created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=timezone.utc)
         result = {
             'bookingId': booking.id,
             'bookingCode': booking.booking_code,
+            'booking_created_at': created_at.isoformat() if created_at else None,
             'shopId': booking.shop_id,
             'shopName': booking.shop.name if booking.shop else None,
             'phoneNumber': booking.phone_number,

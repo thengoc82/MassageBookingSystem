@@ -134,6 +134,13 @@ class ConversationState(BaseModel):
     management_proposed_date: str | None = None
     management_suggested_slot_times: list[str] = Field(default_factory=list)
     management_bookings: list[dict[str, Any]] = Field(default_factory=list)
+    self_service_action: Literal[
+        "purchase_package", "view_packages", "pause_package", "view_invoices", "view_loyalty"
+    ] | None = None
+    self_service_phone: str | None = None
+    self_service_invoice_ref: str | None = None
+    package_purchase_draft: dict[str, Any] = Field(default_factory=dict)
+    package_pause_draft: dict[str, Any] = Field(default_factory=dict)
     last_tool_result: dict | None = None
     previous_shop_id: int | None = None
     editing_draft: bool = False
@@ -581,6 +588,11 @@ class ConversationManager:
         state.management_proposed_date = None
         state.management_suggested_slot_times = []
         state.management_bookings = []
+        state.self_service_action = None
+        state.self_service_phone = None
+        state.self_service_invoice_ref = None
+        state.package_purchase_draft = {}
+        state.package_pause_draft = {}
         state.last_tool_result = None
         state.previous_shop_id = None
         state.awaiting_draft_change = None

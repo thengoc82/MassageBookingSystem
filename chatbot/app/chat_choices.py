@@ -90,14 +90,29 @@ class BookingChoice(_Choice):
     bookingId: int = Field(gt=0)
 
 
+class PackageChoice(_Choice):
+    type: Literal["package"]
+    packageId: int = Field(gt=0)
+
+
+class TreatmentChoice(_Choice):
+    type: Literal["treatment"]
+    courseId: int = Field(gt=0)
+
+
+class PaymentMethodChoice(_Choice):
+    type: Literal["payment_method"]
+    method: Literal["qr", "cash"]
+
+
 ChatChoiceRequest = Annotated[
-    BranchChoice | ServiceChoice | AddonChoice | DateChoice | TimeChoice | GuestsChoice | StaffChoice | ConfirmationChoice | ServiceConfirmationChoice | BookingChoice,
+    BranchChoice | ServiceChoice | AddonChoice | DateChoice | TimeChoice | GuestsChoice | StaffChoice | ConfirmationChoice | ServiceConfirmationChoice | BookingChoice | PackageChoice | TreatmentChoice | PaymentMethodChoice,
     Field(discriminator="type"),
 ]
 
 
 class ChatChoiceOption(_Choice):
-    type: Literal["branch", "service", "addon", "service_confirmation", "date", "time", "guests", "staff", "confirmation", "booking"]
+    type: Literal["branch", "service", "addon", "service_confirmation", "date", "time", "guests", "staff", "confirmation", "booking", "package", "treatment", "payment_method"]
     label: str
     bookingId: int | None = None
     bookingCode: str | None = None
@@ -123,6 +138,7 @@ class ChatChoiceOption(_Choice):
     preferenceType: Literal["no_preference", "gender", "specific"] | None = None
     preferenceValue: int | Literal["Male", "Female"] | None = None
     action: Literal["confirm", "change", "cancel", "add", "remove"] | None = None
+    method: Literal["qr", "cash"] | None = None
     selected: bool = False
     disabled: bool = False
 
@@ -139,6 +155,9 @@ class ChatChoiceOption(_Choice):
             "confirmation": ("action",),
             "service_confirmation": (),
             "booking": ("bookingId",),
+            "package": ("packageId",),
+            "treatment": ("courseId",),
+            "payment_method": ("method",),
         }[self.type]
         if not self.label.strip() or any(getattr(self, field) is None for field in required):
             raise ValueError(f"Incomplete {self.type} choice")
@@ -149,6 +168,52 @@ def choices_for_state(state: ConversationState) -> list[ChatChoiceOption]:
     """Expose only choices justified by the latest saved, Flask-derived context."""
     result: list[ChatChoiceOption] = []
     ctx = state.booking_context
+    if state.self_service_action == "purchase_package" and state.phase != ConversationPhase.CONFIRMING_ACTION:
+        draft = state.package_purchase_draft
+        if not draft.get("planId") and draft.get("plans"):
+            for p in draft["plans"]:
+                price = int(p.get("price") or 0)
+                price_str = f"{price:,}đ".replace(",", ".")
+                result.append(ChatChoiceOption(
+                    type="package",
+                    packageId=p["planId"],
+                    label=f"{p['name']} — {price_str}",
+                    price=price,
+                    description=p.get("description"),
+                ))
+            return result
+        if draft.get("planId") and not draft.get("shopId") and draft.get("shops"):
+            for s in draft["shops"]:
+                open_t = str(s.get("openTime") or "")[:5] or None
+                close_t = str(s.get("closeTime") or "")[:5] or None
+                result.append(ChatChoiceOption(
+                    type="branch",
+                    branchId=s["shopId"],
+                    label=s["shopName"],
+                    address=s.get("address"),
+                    openTime=open_t,
+                    closeTime=close_t,
+                ))
+            return result
+        if draft.get("planId") and draft.get("shopId") and not draft.get("courseId") and draft.get("courses"):
+            for c in draft["courses"]:
+                result.append(ChatChoiceOption(
+                    type="treatment",
+                    courseId=c["courseId"],
+                    label=c["courseName"],
+                ))
+            return result
+        if (
+            draft.get("planId")
+            and draft.get("shopId")
+            and draft.get("courseId")
+            and draft.get("startDate")
+            and draft.get("slotTime")
+            and not draft.get("method")
+        ):
+            result.append(ChatChoiceOption(type="payment_method", method="qr", label="Chuyển khoản QR"))
+            result.append(ChatChoiceOption(type="payment_method", method="cash", label="Tiền mặt tại quầy"))
+            return result
     if state.phase == ConversationPhase.SEARCHING_SHOPS:
         try:
             shops = SearchShopsResponse.model_validate(state.last_tool_result)
@@ -251,13 +316,16 @@ def choices_for_state(state: ConversationState) -> list[ChatChoiceOption]:
             visible_times.add((day, start_time))
             result.append(ChatChoiceOption(type="time", label=start_time.strftime("%H:%M"),
                                            date=day, startTime=start_time))
-    elif state.phase == ConversationPhase.CONFIRMING_ACTION and state.pending_action and state.pending_action.tool_name in {"createBooking", "cancelBooking", "modifyBooking"} and state.pending_action.status == "pending":
+    elif state.phase == ConversationPhase.CONFIRMING_ACTION and state.pending_action and state.pending_action.tool_name in {"createBooking", "cancelBooking", "modifyBooking", "purchasePackage", "holdPackage"} and state.pending_action.status == "pending":
         if state.pending_action.tool_name == "createBooking":
             result.extend(ChatChoiceOption(type="confirmation", label=label, action=action)
                           for action, label in (("confirm", "Confirm booking"), ("change", "Change details"), ("cancel", "Cancel")))
         elif state.pending_action.tool_name == "cancelBooking":
             result.extend(ChatChoiceOption(type="confirmation", label=label, action=action)
                           for action, label in (("confirm", "Confirm cancellation"), ("cancel", "Keep booking")))
+        elif state.pending_action.tool_name in {"purchasePackage", "holdPackage"}:
+            result.extend(ChatChoiceOption(type="confirmation", label=label, action=action)
+                          for action, label in (("confirm", "Confirm"), ("cancel", "Cancel")))
         else:
             result.extend(ChatChoiceOption(type="confirmation", label=label, action=action)
                           for action, label in (("confirm", "Confirm change"), ("cancel", "Cancel")))

@@ -95,6 +95,13 @@ def _sepay_match(content):
             return 'payment', payment
     for attempt in PaymentAttempt.query.filter_by(status='PENDING'):
         ref = re.sub(r'[^A-Z0-9]', '', (attempt.transaction_ref or '').upper())
+        if attempt.package_id:
+            package = db.session.get(MembershipPackage, attempt.package_id)
+            if package and package.status == 'pending':
+                pkg_code = re.sub(r'[^A-Z0-9]', '', (package.code or '').upper())
+                if (ref and ref in text) or (pkg_code and pkg_code in text):
+                    return 'package', package
+            continue
         booking_code = re.sub(r'[^A-Z0-9]', '', (attempt.booking.booking_code if attempt.booking else '').upper())
         if (ref and ref in text) or (booking_code and booking_code in text):
             return 'attempt', attempt

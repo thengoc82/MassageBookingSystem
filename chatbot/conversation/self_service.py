@@ -1,0 +1,951 @@
+from __future__ import annotations
+
+import re
+from datetime import datetime, timezone
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from chatbot.conversation.booking_details import local_today, parse_date_expression
+from chatbot.conversation.language import detect_language, unaccent
+from chatbot.conversation.state import ConversationPhase, ConversationState, PendingAction
+from chatbot.conversation.tool_orchestrator import ToolOrchestrator
+from chatbot.gateway.client import HTTPClient
+from chatbot.gateway.errors import ChatbotError, ChatbotErrorCode
+from chatbot.models import (
+    CheckPackageHoldEligibilityRequest,
+    GetInvoiceRequest,
+    GetLoyaltyRequest,
+    GetPackageDetailRequest,
+    ListCustomerPackagesRequest,
+    ListInvoicesRequest,
+    ListPackagePlansRequest,
+    SearchCoursesRequest,
+    SearchShopsRequest,
+)
+from chatbot.models.conversation import Conversation
+from chatbot.models.intent import IntentType
+from chatbot.tools.registry import ToolRegistry
+
+VN_ZONE = ZoneInfo("Asia/Ho_Chi_Minh")
+PHONE_RE = re.compile(r"(?<![\d+])(?:0\d{9,10}|\+84\d{9,10}|84\d{9,10}|\+[1-9]\d{8,14})(?!\d)")
+INVOICE_REF_RE = re.compile(r"\b(?:HD\d{6,}|BK\d{6,}|PK\d{6,})\b", re.IGNORECASE)
+
+
+def _fmt_vnd(amount: int | None) -> str:
+    if amount is None:
+        return "0đ"
+    return f"{amount:,}đ".replace(",", ".")
+
+
+def _fmt_vn_dt(iso_str: str | None) -> str:
+    if not iso_str:
+        return "N/A"
+    try:
+        raw = iso_str if re.search(r"(?:Z|[+-]\d{2}:?\d{2})$", iso_str) else f"{iso_str}Z"
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(VN_ZONE).strftime("%d/%m/%Y %H:%M")
+    except ValueError:
+        return iso_str
+
+
+def _is_affirmative(message: str) -> bool:
+    plain = unaccent(message).strip()
+    return plain in {"yes", "y", "ok", "okay", "confirm", "co", "xac nhan", "dong y", "duoc", "vang"}
+
+
+def _is_negative(message: str) -> bool:
+    plain = unaccent(message).strip()
+    return plain in {"no", "n", "cancel", "khong", "huy", "thoi", "khong dong y"}
+
+
+def _extract_phone(message: str) -> str | None:
+    match = PHONE_RE.search(message)
+    if not match:
+        return None
+    digits = re.sub(r"\D", "", match.group(0))
+    if digits.startswith("84") and len(digits) in (11, 12):
+        return "0" + digits[2:]
+    return digits
+
+
+def classify_self_service_intent(message: str) -> IntentType | None:
+    plain = unaccent(message).strip()
+    if not plain:
+        return None
+
+    if re.search(r"\b(?:tam dung|bao luu|hoan)\b.*\bgoi\b|\b(?:pause|hold|freeze)\b.*\bpackage\b", plain):
+        return IntentType.PAUSE_PACKAGE
+
+    if re.search(
+        r"\b(?:goi dang su dung|goi cua toi|goi da mua|xem goi cua toi|kiem tra goi|"
+        r"con bao nhieu buoi|my packages?|active packages?|view my packages?)\b",
+        plain,
+    ):
+        return IntentType.VIEW_PACKAGES
+
+    if re.search(
+        r"\b(?:mua goi|dang ky goi|xem cac goi|cac goi massage|goi lieu trinh|bang gia goi|"
+        r"buy (?:a )?package|purchase (?:a )?package|massage packages?|package plans?)\b",
+        plain,
+    ):
+        return IntentType.PURCHASE_PACKAGE
+
+    if re.search(
+        r"\b(?:hoa don|xem hoa don|tra cuu hoa don|lich su thanh toan|"
+        r"invoices?|receipts?)\b",
+        plain,
+    ) or INVOICE_REF_RE.search(message):
+        return IntentType.VIEW_INVOICES
+
+    if re.search(
+        r"\b(?:diem tich luy|diem thuong|hang thanh vien|diem cua toi|doi diem|"
+        r"uu dai thanh vien|loyalty|my points|reward points|membership tier)\b",
+        plain,
+    ):
+        return IntentType.VIEW_LOYALTY
+
+    return None
+
+
+def _payment_method_from_text(message: str) -> str | None:
+    plain = unaccent(message)
+    cb = re.search(r"\bpayment\s+method\s+(qr|cash)\b", plain)
+    if cb:
+        return cb.group(1)
+    if re.search(r"\b(?:qr|chuyen khoan|transfer|bank|sepay)\b", plain):
+        return "qr"
+    if re.search(r"\b(?:tien mat|tai quay|cash|counter)\b", plain):
+        return "cash"
+    return None
+
+
+def _match_shop_for_package(message: str, shops: list[Any]) -> Any | None:
+    """Match a branch from a button callback ('shop id <id>') or Vietnamese/English text."""
+    if not shops:
+        return None
+    words = re.findall(r"\w+", unaccent(message))
+    reply = " ".join(words)
+    if not reply:
+        return None
+    id_match = re.fullmatch(r"(?:shop|shop id|id) (\d+)", reply)
+    if id_match or re.fullmatch(r"\d+", reply):
+        sid = int(id_match.group(1) if id_match else reply)
+        return next((s for s in shops if s.shopId == sid), None)
+
+    # Exact or full-name substring match
+    for s in shops:
+        full = " ".join(re.findall(r"\w+", unaccent(s.shopName)))
+        if full and re.search(rf"(?<!\w){re.escape(full)}(?!\w)", reply):
+            return s
+
+    # Suffix match (e.g., "Ben Thanh", "Thao Dien", "Phu Nhuan" for "An Nhien - Ben Thanh")
+    suffix_matches = []
+    for s in shops:
+        name_words = re.findall(r"\w+", unaccent(s.shopName))
+        for length in range(min(3, len(name_words)), 1, -1):
+            suffix = " ".join(name_words[-length:])
+            if re.search(rf"(?<!\w){re.escape(suffix)}(?!\w)", reply):
+                suffix_matches.append(s)
+                break
+    if len(suffix_matches) == 1:
+        return suffix_matches[0]
+
+    # Single distinctive token fallback (e.g., "phu nhuan", "ben thanh")
+    for s in shops:
+        parts = [p.strip() for p in re.split(r"[-–—|]", unaccent(s.shopName)) if p.strip()]
+        for part in reversed(parts):
+            part_norm = " ".join(re.findall(r"\w+", part))
+            if part_norm and re.search(rf"(?<!\w){re.escape(part_norm)}(?!\w)", reply):
+                return s
+    return None
+
+
+def _format_plans_message(plans: list[Any], locale: str) -> str:
+    if not plans:
+        return (
+            "Hiện tại chưa có gói massage nào đang mở bán."
+            if locale == "vi"
+            else "There are currently no active massage packages available."
+        )
+    return (
+        "Dưới đây là các gói massage hiện có tại spa. Vui lòng bấm chọn gói bạn muốn đăng ký bên dưới:"
+        if locale == "vi"
+        else "Here are the available massage packages. Please select a package below:"
+    )
+
+
+def _format_packages_message(packages: list[Any], locale: str) -> str:
+    if not packages:
+        return (
+            "Bạn chưa có gói massage nào trên hệ thống."
+            if locale == "vi"
+            else "You don't have any massage packages on file."
+        )
+    lines = ["Danh sách gói của bạn:" if locale == "vi" else "Your massage packages:"]
+    for p in packages:
+        lines.append(
+            f"- **{p.planName}** (Mã: `{p.code}`) | Trạng thái: **{p.status}** | "
+            f"Còn lại: {p.remainingDays}/{p.totalSessions} buổi | "
+            f"Hiệu lực: {p.startDate} → {p.endDate} | "
+            f"Vé thưởng còn: {p.bonusTicketsLeft} | Bảo lưu còn: {p.holdDaysLeft} ngày"
+        )
+        if p.bookings:
+            recent_bookings = p.bookings[:5]
+            history_str = "; ".join(
+                f"{b.bookingDate} {b.startTime} ({b.status})" for b in recent_bookings
+            )
+            lines.append(f"  Lịch sử sử dụng gần đây: {history_str}")
+    return "\n".join(lines)
+
+
+def _format_invoice_detail(inv: Any) -> str:
+    services_str = ", ".join(inv.services) if inv.services else inv.kind
+    method_map = {"qr": "Chuyển khoản QR", "QR": "Chuyển khoản QR", "cash": "Tiền mặt tại quầy", "PAY_AT_COUNTER": "Thanh toán tại quầy", "package": "Gói dịch vụ"}
+    status_map = {"paid": "Đã thanh toán", "pending": "Chờ thanh toán", "unpaid": "Chưa thanh toán", "refunded": "Đã hoàn tiền", "cancelled": "Đã hủy", "package": "Đã thanh toán theo gói"}
+    method_label = method_map.get(inv.paymentMethod or "", inv.paymentMethod or "Chưa chọn")
+    status_label = status_map.get(inv.paymentStatus or "", inv.paymentStatus or "N/A")
+    return (
+        f"- Hóa đơn **{inv.invoiceNumber}** (Mã tham chiếu: `{inv.referenceCode}`)\n"
+        f"  Ngày: {_fmt_vn_dt(inv.date)} | Cơ sở: {inv.shopName or 'Spa'}\n"
+        f"  Dịch vụ: {services_str}\n"
+        f"  Số tiền: **{_fmt_vnd(inv.amount)}** | Phương thức: {method_label} | Trạng thái: **{status_label}**"
+    )
+
+
+def _format_loyalty_message(loy: Any) -> str:
+    lines = [
+        f"**Thông tin điểm tích lũy & hạng thành viên**",
+        f"- Hạng hiện tại: **{loy.rank}** (Giảm giá thành viên: **{loy.discountPercent}%**, hệ số tích điểm: **x{loy.earnMultiplier}**)",
+        f"- Điểm thưởng hiện có: **{loy.rewardPoints:,} điểm** (tương đương **{_fmt_vnd(loy.rewardPoints * loy.rewardPointValue)}**)",
+        f"- Tổng điểm đã tích: **{loy.totalPointsEarned:,} điểm** | Tổng điểm đã đổi: **{loy.totalPointsRedeemed:,} điểm**",
+        f"- Chi tiêu 12 tháng gần nhất: **{_fmt_vnd(loy.spendLast12Months)}** ({loy.tierPoints:,} điểm hạng)",
+    ]
+    if loy.expiringSoonPoints > 0:
+        lines.append(f"- Lưu ý: Có **{loy.expiringSoonPoints:,} điểm** sắp hết hạn trong 30 ngày tới.")
+    if loy.nextRank:
+        lines.append(
+            f"- Hạng tiếp theo: **{loy.nextRank.name}** (cần chi tiêu thêm **{_fmt_vnd(loy.nextRank.spendNeeded)}**)"
+        )
+    else:
+        lines.append("- Bạn đang ở hạng thành viên cao nhất!")
+    lines.append(
+        f"\n**Quyền lợi & điều kiện đổi điểm:**\n"
+        f"- 1 điểm = {_fmt_vnd(loy.rewardPointValue)}. Điểm có hiệu lực {loy.pointLifetimeDays} ngày kể từ ngày nhận.\n"
+        f"- Có thể dùng điểm để giảm tối đa **{loy.maxRedeemPercent}%** giá trị hóa đơn sau ưu đãi hạng thành viên khi thanh toán dịch vụ."
+    )
+    if loy.recent:
+        lines.append("\n**Lịch sử giao dịch điểm gần đây:**")
+        kind_map = {
+            "earn": "Tích điểm",
+            "redeem": "Đổi điểm",
+            "reverse_earn": "Hoàn tác điểm",
+            "restore_redeem": "Hoàn lại điểm",
+        }
+        for entry in loy.recent[:5]:
+            sign = "+" if entry.rewardPoints > 0 else ""
+            lines.append(
+                f"- {_fmt_vn_dt(entry.createdAt)}: {kind_map.get(entry.kind, entry.kind)} "
+                f"**{sign}{entry.rewardPoints} điểm** ({entry.note or ''})"
+            )
+    return "\n".join(lines)
+
+
+class SelfServiceHandler:
+    """Handles customer self-service flows backed by Flask APIs."""
+
+    def __init__(self, tool_registry: ToolRegistry, http_client: HTTPClient) -> None:
+        self._registry = tool_registry
+        self._http = http_client
+
+    async def _ensure_verified(
+        self,
+        message: str,
+        state: ConversationState,
+        conversation: Conversation,
+    ) -> tuple[str | None, str | None]:
+        """Return (verified_phone, None) or (None, reply_message_to_user)."""
+        phone = (
+            _extract_phone(message)
+            or state.self_service_phone
+            or state.lookup_access_phone
+            or state.lookup_phone
+            or state.booking_context.phone_number
+        )
+        if not phone:
+            msg = "Vui lòng cho tôi biết số điện thoại của bạn để xác minh thông tin."
+            conversation.add_message("assistant", msg)
+            return None, msg
+
+        state.self_service_phone = phone
+        if state.lookup_access_token and state.lookup_access_phone == phone:
+            return phone, None
+
+        # Need OTP challenge
+        state.lookup_access_token = None
+        state.lookup_access_phone = None
+        try:
+            challenge = await self._http.post(
+                "/booking-access/challenges", json={"phoneNumber": phone}
+            )
+        except ChatbotError:
+            msg = "Hiện không thể gửi mã xác minh. Vui lòng thử lại sau."
+            conversation.add_message("assistant", msg)
+            return None, msg
+
+        state.lookup_pending_phone = phone
+        delivery = (challenge.get("data") or {}).get("delivery")
+        msg = (
+            "Để bảo mật thông tin, vui lòng nhập mã xác minh 6 chữ số (trong môi trường dev, mã hiển thị ở terminal Flask API)."
+            if delivery == "terminal"
+            else f"Tôi đã gửi mã xác minh 6 chữ số tới số {phone}. Vui lòng nhập mã để tiếp tục."
+        )
+        conversation.add_message("assistant", msg)
+        return None, msg
+
+    def _clear_self_service(self, state: ConversationState) -> None:
+        state.self_service_action = None
+        state.self_service_invoice_ref = None
+        state.package_purchase_draft = {}
+        state.package_pause_draft = {}
+
+    async def handle(
+        self,
+        intent: IntentType | None,
+        message: str,
+        state: ConversationState,
+        conversation: Conversation,
+    ) -> tuple[bool, str, dict[str, Any] | None] | None:
+        """Handle a self-service turn. Returns (success, reply, data) or None if not self-service."""
+        locale = detect_language(message)
+
+        # 1. Handle pending write confirmation for purchasePackage or holdPackage
+        if (
+            state.phase == ConversationPhase.CONFIRMING_ACTION
+            and state.pending_action
+            and state.pending_action.tool_name in {"purchasePackage", "holdPackage"}
+        ):
+            return await self._handle_confirmation(message, state, conversation)
+
+        # 2. Determine active self-service action
+        action = None
+        if intent in {
+            IntentType.PURCHASE_PACKAGE,
+            IntentType.VIEW_PACKAGES,
+            IntentType.PAUSE_PACKAGE,
+            IntentType.VIEW_INVOICES,
+            IntentType.VIEW_LOYALTY,
+        }:
+            action = intent.value
+            if state.self_service_action != action:
+                self._clear_self_service(state)
+                state.self_service_action = action  # type: ignore[assignment]
+        elif state.self_service_action:
+            action = state.self_service_action
+        else:
+            return None
+
+        if action == "purchase_package":
+            ok, msg = await self._handle_purchase_package(message, state, conversation, locale)
+            return ok, msg, None
+        if action == "view_packages":
+            ok, msg = await self._handle_view_packages(message, state, conversation, locale)
+            return ok, msg, None
+        if action == "pause_package":
+            ok, msg = await self._handle_pause_package(message, state, conversation)
+            return ok, msg, None
+        if action == "view_invoices":
+            ok, msg = await self._handle_view_invoices(message, state, conversation)
+            return ok, msg, None
+        if action == "view_loyalty":
+            ok, msg = await self._handle_view_loyalty(message, state, conversation)
+            return ok, msg, None
+        return None
+
+    async def _handle_confirmation(
+        self,
+        message: str,
+        state: ConversationState,
+        conversation: Conversation,
+    ) -> tuple[bool, str, dict[str, Any] | None]:
+        assert state.pending_action is not None
+        tool_name = state.pending_action.tool_name
+        if state.pending_confirmation_expired():
+            state.pending_action = None
+            state.phase = ConversationPhase.GREETING
+            self._clear_self_service(state)
+            msg = "Yêu cầu xác nhận đã hết hạn. Vui lòng thực hiện lại thao tác."
+            conversation.add_message("assistant", msg)
+            return False, msg, None
+
+        if _is_negative(message):
+            state.pending_action = None
+            state.phase = ConversationPhase.GREETING
+            self._clear_self_service(state)
+            msg = (
+                "Đã hủy thao tác mua gói."
+                if tool_name == "purchasePackage"
+                else "Đã hủy yêu cầu tạm dừng gói."
+            )
+            conversation.add_message("assistant", msg)
+            return True, msg, None
+
+        if not _is_affirmative(message):
+            msg = "Vui lòng xác nhận ('Có' / 'Xác nhận') hoặc hủy ('Không' / 'Hủy') thao tác này."
+            conversation.add_message("assistant", msg)
+            return False, msg, None
+
+        if state.pending_action.status != "pending":
+            msg = "Yêu cầu này đang được xử lý hoặc đã hoàn tất."
+            conversation.add_message("assistant", msg)
+            return False, msg, None
+
+        # Ensure the verified OTP token is present and matches the customer phone
+        expected_phone = state.pending_action.arguments.get("phoneNumber") or state.self_service_phone
+        if not state.lookup_access_token or (
+            expected_phone and state.lookup_access_phone and state.lookup_access_phone != expected_phone
+        ):
+            state.pending_action = None
+            state.phase = ConversationPhase.GREETING
+            state.lookup_access_token = None
+            state.lookup_access_phone = None
+            if expected_phone:
+                state.self_service_phone = expected_phone
+                _, challenge_msg = await self._ensure_verified("", state, conversation)
+                msg = (
+                    "Phiên xác minh số điện thoại đã hết hạn trước khi xác nhận. "
+                    + (challenge_msg or "Vui lòng nhập mã xác minh 6 chữ số mới để hoàn tất.")
+                )
+                conversation.history[-1][1] = msg
+                return False, msg, None
+            msg = "Phiên xác minh số điện thoại đã hết hạn. Vui lòng thực hiện lại."
+            conversation.add_message("assistant", msg)
+            return False, msg, None
+
+        shop_name_snapshot = state.package_purchase_draft.get("shopName")
+        course_name_snapshot = state.package_purchase_draft.get("courseName")
+        slot_time_snapshot = state.package_purchase_draft.get("slotTime")
+        state.pending_action.arguments["accessToken"] = state.lookup_access_token
+        orchestrator = ToolOrchestrator(self._registry)
+        try:
+            result = await orchestrator.execute_pending_action(state)
+        except ChatbotError as err:
+            state.pending_action = None
+            state.phase = ConversationPhase.GREETING
+            if err.code in {ChatbotErrorCode.UNAUTHORIZED, ChatbotErrorCode.FORBIDDEN}:
+                state.lookup_access_token = None
+                state.lookup_access_phone = None
+                if expected_phone:
+                    state.self_service_phone = expected_phone
+                    _, challenge_msg = await self._ensure_verified("", state, conversation)
+                    msg = (
+                        "Phiên xác minh số điện thoại đã hết hạn. "
+                        + (challenge_msg or "Vui lòng nhập lại mã xác minh 6 chữ số.")
+                    )
+                    conversation.history[-1][1] = msg
+                    return False, msg, None
+                msg = "Phiên xác minh số điện thoại đã hết hạn. Vui lòng thử lại."
+            else:
+                msg = f"Không thể thực hiện yêu cầu: {err.message}"
+            conversation.add_message("assistant", msg)
+            return False, msg, None
+
+        state.phase = ConversationPhase.ACTION_COMPLETE
+        self._clear_self_service(state)
+        if tool_name == "purchasePackage":
+            code = result.get("code")
+            plan_name = result.get("planName")
+            price = _fmt_vnd(result.get("price"))
+            method = result.get("paymentMethod")
+            pkg_status = result.get("status") or "pending"
+            invoice_url = result.get("invoiceUrl")
+            payment_attempt = result.get("paymentAttempt") or {}
+            bank = result.get("bank") or {}
+            branch_line = f"- Chi nhánh: {shop_name_snapshot}" + (f" | Liệu trình: {course_name_snapshot}" if course_name_snapshot else "")
+            schedule_line = f"- Hiệu lực dự kiến: {result.get('startDate')} → {result.get('endDate')}" + (f" (lúc {slot_time_snapshot})" if slot_time_snapshot else "")
+            if method == "qr":
+                msg = (
+                    f"Đã tạo đơn đăng ký gói **{plan_name}**!\n"
+                    f"- Mã gói: `{code}` | Tổng tiền: **{price}**\n"
+                    f"{branch_line}\n"
+                    f"{schedule_line}\n"
+                    f"- Trạng thái: **Chờ thanh toán** (`{pkg_status}`)\n"
+                    f"- Vui lòng bấm **Thanh toán ngay** bên dưới để mở trang thanh toán SePay QR (gói sẽ được kích hoạt sau khi hệ thống xác nhận chuyển khoản)."
+                )
+                response_data: dict[str, Any] = {
+                    "kind": "package",
+                    "packageId": result.get("packageId"),
+                    "packageCode": code,
+                    "status": "PENDING_PAYMENT",
+                    "packageStatus": pkg_status,
+                    "paymentMethod": method,
+                    "totalAmount": result.get("price"),
+                    "currency": "VND",
+                    "invoiceUrl": invoice_url,
+                    "payment": payment_attempt,
+                    "bank": bank,
+                    "phoneNumber": expected_phone,
+                    "accessToken": state.lookup_access_token,
+                }
+            else:
+                branch_target = shop_name_snapshot or "chi nhánh spa đã chọn"
+                msg = (
+                    f"Đã tạo đơn đăng ký gói **{plan_name}**!\n"
+                    f"- Mã gói: `{code}` | Tổng tiền: **{price}**\n"
+                    f"{branch_line}\n"
+                    f"{schedule_line}\n"
+                    f"- Phương thức: **Tiền mặt tại quầy** | Trạng thái: **Chờ thanh toán** (`{pkg_status}`)\n"
+                    f"- Vui lòng đến thanh toán trực tiếp tại **{branch_target}** để kích hoạt gói."
+                )
+                response_data = {
+                    "kind": "package",
+                    "packageId": result.get("packageId"),
+                    "packageCode": code,
+                    "status": pkg_status,
+                    "paymentMethod": method,
+                }
+            conversation.add_message("assistant", msg)
+            return True, msg, response_data
+        else:
+            msg = (
+                f"Đã tạm dừng gói `{result.get('code')}` thành công!\n"
+                f"- Trạng thái: **{result.get('status')}** | Ngày hết hạn mới: **{result.get('endDate')}**\n"
+                f"- Số ngày bảo lưu còn lại: **{result.get('holdDaysLeft')} ngày**"
+            )
+        conversation.add_message("assistant", msg)
+        return True, msg, None
+
+    async def _handle_view_packages(
+        self,
+        message: str,
+        state: ConversationState,
+        conversation: Conversation,
+        locale: str,
+    ) -> tuple[bool, str]:
+        phone, challenge_msg = await self._ensure_verified(message, state, conversation)
+        if not phone:
+            return True, challenge_msg or ""
+
+        try:
+            list_tool = self._registry.get("listCustomerPackages")
+            resp = await list_tool.execute(
+                ListCustomerPackagesRequest(phoneNumber=phone, accessToken=state.lookup_access_token)
+            )
+            packages = resp.data
+            if packages:
+                detail_tool = self._registry.get("getPackageDetail")
+                enriched = []
+                for pkg in packages[:5]:
+                    try:
+                        det = await detail_tool.execute(
+                            GetPackageDetailRequest(
+                                packageId=pkg.packageId, accessToken=state.lookup_access_token
+                            )
+                        )
+                        enriched.append(det.data)
+                    except ChatbotError:
+                        enriched.append(pkg)
+                packages = enriched
+        except ChatbotError as err:
+            if err.code in {ChatbotErrorCode.UNAUTHORIZED, ChatbotErrorCode.FORBIDDEN}:
+                state.lookup_access_token = None
+                return await self._handle_view_packages(message, state, conversation, locale)
+            msg = f"Không thể tải danh sách gói hiện tại: {err.message}"
+            conversation.add_message("assistant", msg)
+            return False, msg
+
+        self._clear_self_service(state)
+        msg = _format_packages_message(packages, locale)
+        conversation.add_message("assistant", msg)
+        return True, msg
+
+    async def _handle_view_invoices(
+        self,
+        message: str,
+        state: ConversationState,
+        conversation: Conversation,
+    ) -> tuple[bool, str]:
+        ref_match = INVOICE_REF_RE.search(message)
+        if ref_match:
+            state.self_service_invoice_ref = ref_match.group(0).upper()
+
+        phone, challenge_msg = await self._ensure_verified(message, state, conversation)
+        if not phone:
+            return True, challenge_msg or ""
+
+        try:
+            if state.self_service_invoice_ref:
+                tool = self._registry.get("getInvoice")
+                resp = await tool.execute(
+                    GetInvoiceRequest(
+                        phoneNumber=phone,
+                        invoiceRef=state.self_service_invoice_ref,
+                        accessToken=state.lookup_access_token,
+                    )
+                )
+                msg = "**Chi tiết hóa đơn:**\n" + _format_invoice_detail(resp.data)
+                self._clear_self_service(state)
+            else:
+                tool = self._registry.get("listInvoices")
+                resp = await tool.execute(
+                    ListInvoicesRequest(phoneNumber=phone, accessToken=state.lookup_access_token)
+                )
+                if not resp.data:
+                    msg = "Bạn chưa có hóa đơn nào trên hệ thống."
+                    self._clear_self_service(state)
+                else:
+                    lines = ["**Danh sách hóa đơn của bạn:**"]
+                    for inv in resp.data[:10]:
+                        lines.append(_format_invoice_detail(inv))
+                    lines.append("\nBạn có thể nhập mã hóa đơn (ví dụ `HD...` hoặc `BK...`) để xem riêng hóa đơn đó.")
+                    msg = "\n".join(lines)
+        except ChatbotError as err:
+            if err.code in {ChatbotErrorCode.UNAUTHORIZED, ChatbotErrorCode.FORBIDDEN}:
+                state.lookup_access_token = None
+                return await self._handle_view_invoices(message, state, conversation)
+            if err.code == ChatbotErrorCode.NOT_FOUND:
+                msg = f"Không tìm thấy hóa đơn `{state.self_service_invoice_ref}` thuộc số điện thoại của bạn."
+                state.self_service_invoice_ref = None
+                conversation.add_message("assistant", msg)
+                return False, msg
+            msg = f"Không thể tra cứu hóa đơn lúc này: {err.message}"
+            conversation.add_message("assistant", msg)
+            return False, msg
+
+        conversation.add_message("assistant", msg)
+        return True, msg
+
+    async def _handle_view_loyalty(
+        self,
+        message: str,
+        state: ConversationState,
+        conversation: Conversation,
+    ) -> tuple[bool, str]:
+        phone, challenge_msg = await self._ensure_verified(message, state, conversation)
+        if not phone:
+            return True, challenge_msg or ""
+
+        try:
+            tool = self._registry.get("getLoyalty")
+            resp = await tool.execute(
+                GetLoyaltyRequest(phoneNumber=phone, accessToken=state.lookup_access_token)
+            )
+        except ChatbotError as err:
+            if err.code in {ChatbotErrorCode.UNAUTHORIZED, ChatbotErrorCode.FORBIDDEN}:
+                state.lookup_access_token = None
+                return await self._handle_view_loyalty(message, state, conversation)
+            msg = f"Không thể tải thông tin điểm tích lũy lúc này: {err.message}"
+            conversation.add_message("assistant", msg)
+            return False, msg
+
+        self._clear_self_service(state)
+        msg = _format_loyalty_message(resp.data)
+        conversation.add_message("assistant", msg)
+        return True, msg
+
+    async def _handle_pause_package(
+        self,
+        message: str,
+        state: ConversationState,
+        conversation: Conversation,
+    ) -> tuple[bool, str]:
+        draft = state.package_pause_draft
+        # Extract date and days from current message before potential OTP pause
+        parsed_date = parse_date_expression(message)
+        if parsed_date:
+            draft["fromDate"] = parsed_date["date"]
+        days_match = re.search(r"\b(\d{1,2})\s*(?:ngay|days?)\b", unaccent(message))
+        if days_match:
+            draft["days"] = int(days_match.group(1))
+        code_match = re.search(r"\bPK\d{6,}\b", message.upper())
+        if code_match:
+            draft["code"] = code_match.group(0)
+
+        phone, challenge_msg = await self._ensure_verified(message, state, conversation)
+        if not phone:
+            return True, challenge_msg or ""
+
+        try:
+            list_tool = self._registry.get("listCustomerPackages")
+            pkgs_resp = await list_tool.execute(
+                ListCustomerPackagesRequest(phoneNumber=phone, accessToken=state.lookup_access_token)
+            )
+            packages = pkgs_resp.data
+        except ChatbotError as err:
+            if err.code in {ChatbotErrorCode.UNAUTHORIZED, ChatbotErrorCode.FORBIDDEN}:
+                state.lookup_access_token = None
+                return await self._handle_pause_package(message, state, conversation)
+            msg = f"Không thể kiểm tra danh sách gói: {err.message}"
+            conversation.add_message("assistant", msg)
+            return False, msg
+
+        if not packages:
+            self._clear_self_service(state)
+            msg = "Bạn chưa có gói nào để tạm dừng."
+            conversation.add_message("assistant", msg)
+            return False, msg
+
+        selected = None
+        if draft.get("packageId"):
+            selected = next((p for p in packages if p.packageId == draft["packageId"]), None)
+        if selected is None and draft.get("code"):
+            selected = next((p for p in packages if p.code.upper() == draft["code"].upper()), None)
+        if selected is None:
+            active_pkgs = [p for p in packages if p.status == "active"]
+            if len(active_pkgs) == 1:
+                selected = active_pkgs[0]
+            elif len(packages) == 1:
+                selected = packages[0]
+            elif active_pkgs:
+                lines = ["Bạn muốn tạm dừng gói nào? Vui lòng chọn mã gói:"]
+                for p in active_pkgs:
+                    lines.append(f"- `{p.code}`: {p.planName} (Bảo lưu còn {p.holdDaysLeft} ngày)")
+                msg = "\n".join(lines)
+                conversation.add_message("assistant", msg)
+                return True, msg
+            else:
+                selected = packages[0]
+
+        draft["packageId"] = selected.packageId
+        draft["code"] = selected.code
+        draft["planName"] = selected.planName
+
+        elig_tool = self._registry.get("checkPackageHoldEligibility")
+        try:
+            elig = await elig_tool.execute(
+                CheckPackageHoldEligibilityRequest(
+                    packageId=selected.packageId,
+                    fromDate=draft.get("fromDate"),
+                    days=draft.get("days"),
+                    accessToken=state.lookup_access_token,
+                )
+            )
+        except ChatbotError as err:
+            msg = f"Không thể kiểm tra điều kiện tạm dừng gói: {err.message}"
+            conversation.add_message("assistant", msg)
+            return False, msg
+
+        info = elig.data
+        if not info.eligible:
+            # Clear invalid date/days so user can enter new ones if it's a parameter error
+            if info.errorCode == "VALIDATION_ERROR" or info.errorCode == "HOLD_TOO_LATE":
+                draft.pop("fromDate", None)
+                draft.pop("days", None)
+            else:
+                self._clear_self_service(state)
+            msg = (
+                f"Gói `{info.code}` hiện **không đủ điều kiện tạm dừng**: {info.reason}.\n"
+                f"(Số ngày bảo lưu đã dùng: {info.holdDaysUsed}/{info.maxHoldDays} ngày, còn lại: {info.holdDaysLeft} ngày)."
+            )
+            conversation.add_message("assistant", msg)
+            return False, msg
+
+        if not draft.get("fromDate") or not draft.get("days"):
+            msg = (
+                f"Gói **{info.planName}** (`{info.code}`) đủ điều kiện tạm dừng.\n"
+                f"- Điều kiện: Tối đa {info.maxHoldDays} ngày (bạn còn **{info.holdDaysLeft} ngày**), "
+                f"ngày bắt đầu phải từ **{info.minStartDate}** trở đi, và không áp dụng cho buổi đặt trong vòng {info.freeCancelWindowHours} giờ tới.\n"
+                f"Vui lòng cho biết **ngày bắt đầu tạm dừng** và **số ngày muốn tạm dừng** (ví dụ: 'từ ngày mai 5 ngày')."
+            )
+            conversation.add_message("assistant", msg)
+            return True, msg
+
+        # Both fromDate & days provided and Flask confirmed eligible -> require explicit confirmation
+        state.pending_action = PendingAction(
+            tool_name="holdPackage",
+            arguments={
+                "packageId": info.packageId,
+                "fromDate": draft["fromDate"],
+                "days": draft["days"],
+                "accessToken": state.lookup_access_token,
+            },
+        )
+        state.phase = ConversationPhase.CONFIRMING_ACTION
+        msg = (
+            f"Vui lòng xác nhận yêu cầu **tạm dừng gói {info.planName}** (`{info.code}`):\n"
+            f"- Bắt đầu từ: **{draft['fromDate']}** trong **{draft['days']} ngày**\n"
+            f"- Điều kiện: Thời hạn gói sẽ tự động gia hạn thêm {draft['days']} ngày; "
+            f"số ngày bảo lưu còn lại sau khi tạm dừng là **{info.holdDaysLeft - draft['days']} ngày**.\n"
+            f"Bạn xác nhận thực hiện chứ? (Trả lời 'Có' để xác nhận hoặc 'Không' để hủy)"
+        )
+        conversation.add_message("assistant", msg)
+        return True, msg
+
+    async def _handle_purchase_package(
+        self,
+        message: str,
+        state: ConversationState,
+        conversation: Conversation,
+        locale: str,
+    ) -> tuple[bool, str]:
+        draft = state.package_purchase_draft
+
+        # Load plans if not yet cached
+        if "plans" not in draft:
+            try:
+                plans_resp = await self._registry.get("listPackagePlans").execute(ListPackagePlansRequest())
+                draft["plans"] = [p.model_dump() for p in plans_resp.data]
+            except ChatbotError as err:
+                msg = f"Không thể tải danh sách gói massage lúc này: {err.message}"
+                conversation.add_message("assistant", msg)
+                return False, msg
+
+        plans_data: list[dict[str, Any]] = draft.get("plans", [])
+
+        # Try matching plan from message (button callback 'package id <id>' or text fallback)
+        if not draft.get("planId"):
+            plain = unaccent(message)
+            chosen = None
+            pkg_id_match = re.search(r"\bpackage\s+id\s+(\d+)\b", plain)
+            if pkg_id_match:
+                pid = int(pkg_id_match.group(1))
+                chosen = next((p for p in plans_data if p["planId"] == pid), None)
+            if chosen is None:
+                num_match = re.fullmatch(r"\s*(\d+)\s*", plain)
+                if num_match:
+                    idx = int(num_match.group(1)) - 1
+                    if 0 <= idx < len(plans_data):
+                        chosen = plans_data[idx]
+            if chosen is None:
+                for p in plans_data:
+                    if unaccent(p["name"]) in plain or (f"{p['days']} ngay" in plain and p["packageType"] == "daily"):
+                        chosen = p
+                        break
+            if chosen is None:
+                from chatbot.models import PackagePlanInfo
+                plan_objs = [PackagePlanInfo(**p) for p in plans_data]
+                msg = _format_plans_message(plan_objs, locale)
+                conversation.add_message("assistant", msg)
+                return True, msg
+
+            draft["planId"] = chosen["planId"]
+            draft["planName"] = chosen["name"]
+            draft["packageType"] = chosen.get("packageType", "daily")
+            draft["price"] = chosen["price"]
+            if chosen.get("shopId"):
+                draft["shopId"] = chosen["shopId"]
+                draft["shopName"] = chosen.get("shopName")
+            if chosen.get("courseId"):
+                draft["courseId"] = chosen["courseId"]
+                draft["courseName"] = chosen.get("courseName")
+            if chosen.get("fixedTime"):
+                draft["slotTime"] = chosen["fixedTime"]
+            if chosen.get("fixedWeekday") is not None:
+                draft["fixedWeekday"] = chosen["fixedWeekday"]
+
+        # Extract startDate, slotTime, payment method from message
+        parsed_date = parse_date_expression(message)
+        if parsed_date:
+            draft["startDate"] = parsed_date["date"]
+        time_match = re.search(r"\b([01]?\d|2[0-3]):([0-5]\d)\b", message)
+        if time_match:
+            draft["slotTime"] = f"{int(time_match.group(1)):02d}:{time_match.group(2)}"
+        method = _payment_method_from_text(message)
+        if method:
+            draft["method"] = method
+
+        # Resolve shopId if missing
+        if not draft.get("shopId"):
+            shops_resp = await self._registry.get("searchShops").execute(SearchShopsRequest())
+            shops = [s for s in shops_resp.data if (s.status or "").casefold() not in {"closed", "inactive"}]
+            matched_shop = _match_shop_for_package(message, shops)
+            if matched_shop:
+                draft["shopId"] = matched_shop.shopId
+                draft["shopName"] = matched_shop.shopName
+                draft.pop("shops", None)
+            elif len(shops) == 1:
+                draft["shopId"] = shops[0].shopId
+                draft["shopName"] = shops[0].shopName
+                draft.pop("shops", None)
+            else:
+                draft["shops"] = [s.model_dump(mode="json") for s in shops]
+                msg = f"Bạn đã chọn **{draft['planName']}**. Vui lòng chọn chi nhánh áp dụng gói bên dưới:"
+                conversation.add_message("assistant", msg)
+                return True, msg
+
+        # Resolve courseId if missing
+        if not draft.get("courseId"):
+            courses_resp = await self._registry.get("searchCourses").execute(
+                SearchCoursesRequest(shopId=draft["shopId"], type="main")
+            )
+            courses = [
+                c for c in courses_resp.data
+                if any(d.duration == 60 for d in c.durations) or c.duration == 60
+            ] or courses_resp.data
+            plain = unaccent(message)
+            cid_match = re.search(r"\bcourse\s+id\s+(\d+)\b", plain)
+            matched_course = None
+            if cid_match:
+                cid = int(cid_match.group(1))
+                matched_course = next((c for c in courses if c.courseId == cid), None)
+            if matched_course is None:
+                matched_course = next((c for c in courses if unaccent(c.courseName) in plain), None)
+            if matched_course:
+                draft["courseId"] = matched_course.courseId
+                draft["courseName"] = matched_course.courseName
+                draft.pop("courses", None)
+            elif len(courses) == 1:
+                draft["courseId"] = courses[0].courseId
+                draft["courseName"] = courses[0].courseName
+                draft.pop("courses", None)
+            else:
+                draft["courses"] = [c.model_dump(mode="json") for c in courses]
+                msg = (
+                    f"Chi nhánh **{draft.get('shopName')}** đã được chọn. "
+                    f"Vui lòng bấm chọn liệu trình cho gói **{draft['planName']}** bên dưới:"
+                )
+                conversation.add_message("assistant", msg)
+                return True, msg
+
+        if not draft.get("startDate") or not draft.get("slotTime"):
+            missing = []
+            if not draft.get("startDate"):
+                missing.append("ngày bắt đầu (ví dụ: ngày mai hoặc YYYY-MM-DD)")
+            if not draft.get("slotTime"):
+                missing.append("giờ sử dụng cố định (ví dụ: 10:00)")
+            msg = (
+                f"Để tiếp tục đăng ký gói **{draft['planName']}** ({_fmt_vnd(draft['price'])}) "
+                f"tại **{draft.get('shopName')}** ({draft.get('courseName')}), "
+                f"vui lòng cho biết: {', '.join(missing)}."
+            )
+            conversation.add_message("assistant", msg)
+            return True, msg
+
+        if not draft.get("method"):
+            msg = "Vui lòng chọn phương thức thanh toán bên dưới:"
+            conversation.add_message("assistant", msg)
+            return True, msg
+
+        # Verify phone + OTP before confirmation
+        phone, challenge_msg = await self._ensure_verified(message, state, conversation)
+        if not phone:
+            return True, challenge_msg or ""
+
+        # Prepare PendingAction and ask for explicit confirmation
+        args: dict[str, Any] = {
+            "phoneNumber": phone,
+            "planId": draft["planId"],
+            "shopId": draft["shopId"],
+            "courseId": draft["courseId"],
+            "startDate": draft["startDate"],
+            "slotTime": draft["slotTime"],
+            "method": draft["method"],
+            "accessToken": state.lookup_access_token,
+        }
+        if draft.get("fixedWeekday") is not None:
+            args["fixedWeekday"] = draft["fixedWeekday"]
+
+        state.pending_action = PendingAction(tool_name="purchasePackage", arguments=args)
+        state.phase = ConversationPhase.CONFIRMING_ACTION
+        method_label = "Chuyển khoản QR" if draft["method"] == "qr" else "Tiền mặt tại quầy"
+        msg = (
+            f"Vui lòng xác nhận thông tin mua gói:\n"
+            f"- Gói: **{draft['planName']}** — **{_fmt_vnd(draft['price'])}**\n"
+            f"- Chi nhánh: {draft.get('shopName')} | Liệu trình: {draft.get('courseName')}\n"
+            f"- Bắt đầu từ: **{draft['startDate']}** lúc **{draft['slotTime']}**\n"
+            f"- Phương thức thanh toán: **{method_label}**\n"
+            f"Bạn xác nhận mua gói này chứ? (Trả lời 'Có' để xác nhận hoặc 'Không' để hủy)"
+        )
+        conversation.add_message("assistant", msg)
+        return True, msg

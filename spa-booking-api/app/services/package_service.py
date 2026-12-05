@@ -692,7 +692,8 @@ def _build_package_qr_payload(package, plan_name, transaction_ref, expires_at):
 
 
 def _create_qr_attempt_row(package, plan_name, attempt_number, now, idempotency_key=None):
-    tx_ref = f'SIM-{package.code}-{attempt_number:02d}-{secrets.token_hex(4).upper()}'
+    from app.services.qr_payment_service import PaymentService as QrPaymentService
+    tx_ref = QrPaymentService._generate_transaction_ref(package.code, attempt_number)
     expires_at = now + timedelta(minutes=QR_HOLD_MINUTES)
     attempt = PaymentAttempt(
         package_id=package.id,
@@ -713,15 +714,31 @@ def _create_qr_attempt_row(package, plan_name, attempt_number, now, idempotency_
 
 
 def _invoice_payload(package):
+    from app.services.qr_payment_service import PaymentService as QrPaymentService
     history = PaymentAttempt.query.filter_by(package_id=package.id).order_by(
         PaymentAttempt.attempt_number.asc()).all()
     latest = next((p for p in reversed(history) if p.status == 'PENDING'), history[-1] if history else None)
+    provider = current_app.config.get('PAYMENT_PROVIDER', 'sepay')
+    environment = current_app.config.get('PAYMENT_ENVIRONMENT', 'test')
+    is_simulated = provider == 'simulated'
+    bank = (
+        QrPaymentService._sepay_bank_details(latest.transaction_ref, latest.amount)
+        if latest and latest.status == 'PENDING' and not is_simulated
+        else None
+    )
     return {
         'package': serialize(package, detailed=True),
         'payment': latest.to_dict() if latest else None,
         'paymentHistory': [p.to_dict() for p in history],
-        'simulated': True,
-        'disclaimer': 'SIMULATED PAYMENT - NOT A REAL TRANSACTION',
+        'paymentProvider': provider,
+        'paymentEnvironment': environment,
+        'bank': bank,
+        'simulated': is_simulated,
+        'disclaimer': (
+            'SIMULATED PAYMENT - NOT A REAL TRANSACTION'
+            if is_simulated
+            else ('SEPAY TEST MODE - SANDBOX TRANSACTION' if environment == 'test' else None)
+        ),
     }
 
 
@@ -738,9 +755,16 @@ def _activate_paid_package(package, *, method, actor, now):
     package.confirmed_by = actor
     package.payment_method = method
 
-    # A real or staff-confirmed payment supersedes any open simulated QR attempt.
-    for attempt in PaymentAttempt.query.filter_by(package_id=package.id, status='PENDING'):
-        attempt.status = 'EXPIRED'
+    # Mark the latest pending QR attempt as PAID when confirmed by SePay; supersede older ones.
+    pending_attempts = PaymentAttempt.query.filter_by(package_id=package.id, status='PENDING').order_by(
+        PaymentAttempt.attempt_number.desc()).all()
+    for idx, attempt in enumerate(pending_attempts):
+        if idx == 0 and str(actor).startswith('sepay'):
+            attempt.status = 'PAID'
+            attempt.processed_at = now
+            attempt.failure_reason = None
+        else:
+            attempt.status = 'EXPIRED'
 
     if package.package_type == 'weekly':
         weekly_package_service.confirm_weekly_appointments(package, now)
@@ -982,6 +1006,47 @@ def _cancel_booking(booking):
     from app.services.booking_service import BookingService
     if booking.status == 'Booked':
         BookingService.cancel(booking.id)
+
+
+def check_hold_eligibility(package_id, from_date=None, days=None):
+    """Check whether a package can be paused without mutating state."""
+    package = get(package_id)
+    hold_days_left = max(0, MAX_HOLD_DAYS - package.hold_days_used)
+    min_start = (_today() + timedelta(days=1)).isoformat()
+    base = {
+        'packageId': package.id,
+        'code': package.code,
+        'planName': package.plan.name if getattr(package, 'plan', None) else f'{package.plan_days}-day package',
+        'status': effective_status(package),
+        'maxHoldDays': MAX_HOLD_DAYS,
+        'holdDaysUsed': package.hold_days_used,
+        'holdDaysLeft': hold_days_left,
+        'minStartDate': min_start,
+        'freeCancelWindowHours': int(FREE_CANCEL_WINDOW.total_seconds() // 3600),
+    }
+    if package.status != 'active' or _today() > package.end_date:
+        return {**base, 'eligible': False, 'errorCode': 'PACKAGE_NOT_ACTIVE', 'reason': 'Only an active package can be held'}
+    if hold_days_left <= 0:
+        return {**base, 'eligible': False, 'errorCode': 'HOLD_LIMIT', 'reason': f'A package can be held for {MAX_HOLD_DAYS} days in total'}
+    if from_date is None and days is None:
+        return {**base, 'eligible': True, 'errorCode': None, 'reason': None}
+    if type(days) is not int or days <= 0:
+        return {**base, 'eligible': False, 'errorCode': 'VALIDATION_ERROR', 'reason': 'days must be a positive integer'}
+    if package.hold_days_used + days > MAX_HOLD_DAYS:
+        return {**base, 'eligible': False, 'errorCode': 'HOLD_LIMIT', 'reason': f'A package can be held for {MAX_HOLD_DAYS} days in total'}
+    try:
+        first = date.fromisoformat(from_date)
+    except (TypeError, ValueError):
+        return {**base, 'eligible': False, 'errorCode': 'VALIDATION_ERROR', 'reason': 'fromDate must be YYYY-MM-DD'}
+    if first <= _today():
+        return {**base, 'eligible': False, 'errorCode': 'VALIDATION_ERROR', 'reason': 'A hold must start after today'}
+    held = {first + timedelta(days=i) for i in range(days)}
+    targets = [b for b in _daily(package).filter(Booking.status == 'Booked').all() if b.booking_date in held]
+    for booking in targets:
+        start = datetime.combine(booking.booking_date, booking.start_time, tzinfo=booking_now().tzinfo)
+        if start - booking_now() < FREE_CANCEL_WINDOW:
+            return {**base, 'eligible': False, 'errorCode': 'HOLD_TOO_LATE', 'reason': 'A day starting within 2 hours cannot be held'}
+    return {**base, 'eligible': True, 'errorCode': None, 'reason': None}
 
 
 def hold(package_id, from_date, days):

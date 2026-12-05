@@ -305,9 +305,11 @@ def test_sync_all_tops_up_every_active_package_and_is_repeatable(client, sample_
     assert first['packages'] == 2 and again['created'] == 0
 
 
-def test_simulated_qr_package_purchase_activates_schedule_and_awards_loyalty_once(client, sample_shop, course, sample_therapists):
+def test_simulated_qr_package_purchase_activates_schedule_and_awards_loyalty_once(client, app, sample_shop, course, sample_therapists):
     from app.models.payment import Payment
     from app.models.payment_attempt import PaymentAttempt, utc_now
+
+    app.config['PAYMENT_PROVIDER'] = 'simulated'
 
     created = client.post('/api/packages', json={
         'phoneNumber': PHONE, 'planDays': 30, 'method': 'qr',

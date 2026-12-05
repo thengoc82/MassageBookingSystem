@@ -283,3 +283,73 @@ def test_sepay_hmac_matches_virtual_account_in_sub_account(client, app, sample_s
     bt = BankTransaction.query.filter_by(external_id='88001').one()
     assert bt.result == 'matched'
     assert bt.account_number == 'SBSEPAYFXCYQMWU14KY'
+
+
+def test_sepay_hmac_confirms_package_qr_payment_and_rejects_duplicate_or_mismatch(
+    client, app, sample_shop, sample_courses, sample_therapists
+):
+    from app.models.package import MembershipPackage
+
+    course = sample_courses[0]
+    app.config['PAYMENT_PROVIDER'] = 'sepay'
+    app.config['PAYMENT_ENVIRONMENT'] = 'test'
+    app.config['SEPAY_WEBHOOK_SECRET'] = 'hmac-secret-123'
+    app.config['SEPAY_ACCOUNT_NUMBER'] = '9988776655'
+    app.config['SEPAY_BANK_CODE'] = 'VCB'
+    app.config['PAYMENT_BANK_NAME'] = 'Vietcombank'
+    app.config['PAYMENT_BANK_HOLDER'] = 'AN NHIEN SPA'
+
+    headers = customer_headers('0907778899')
+    plans_resp = client.get('/api/packages/plans')
+    assert plans_resp.status_code == 200
+    daily_plan = next(p for p in plans_resp.get_json()['data'] if p['packageType'] == 'daily')
+
+    create_resp = client.post('/api/packages', json={
+        'phoneNumber': '0907778899',
+        'planId': daily_plan['planId'],
+        'shopId': sample_shop.id,
+        'courseId': course.id,
+        'startDate': _future_day(2),
+        'slotTime': '10:00',
+        'method': 'qr',
+    }, headers=headers)
+    assert create_resp.status_code == 201
+    pkg_id = create_resp.get_json()['data']['packageId']
+
+    inv_resp = client.get(f'/api/packages/{pkg_id}/payment', headers=headers)
+    assert inv_resp.status_code == 200
+    inv = inv_resp.get_json()['data']
+    assert inv['simulated'] is False
+    assert inv['paymentProvider'] == 'sepay'
+    assert inv['bank'] is not None
+    assert inv['bank']['accountNumber'] == '9988776655'
+    assert inv['bank']['amount'] == daily_plan['price']
+    tx_ref = inv['payment']['transactionRef']
+    assert tx_ref.startswith('SPPK')
+    assert tx_ref in inv['bank']['qrImageUrl']
+
+    # 1. Wrong amount -> package stays pending
+    bad_raw = json.dumps({
+        'id': 99001, 'accountNumber': '9988776655', 'transferType': 'in',
+        'transferAmount': daily_plan['price'] - 1000, 'content': f'TT {tx_ref}',
+    }).encode('utf-8')
+    assert client.post('/api/payments/sepay', data=bad_raw, headers=_sign_sepay(bad_raw, 'hmac-secret-123')).status_code == 200
+    assert db.session.get(MembershipPackage, pkg_id).status == 'pending'
+    assert BankTransaction.query.filter_by(external_id='99001').one().result == 'amount_mismatch'
+
+    # 2. Valid webhook -> activates package & marks PaymentAttempt PAID
+    ok_raw = json.dumps({
+        'id': 99002, 'accountNumber': '9988776655', 'transferType': 'in',
+        'transferAmount': daily_plan['price'], 'content': f'Chuyen khoan {tx_ref}',
+        'referenceCode': 'FT99002',
+    }).encode('utf-8')
+    assert client.post('/api/payments/sepay', data=ok_raw, headers=_sign_sepay(ok_raw, 'hmac-secret-123')).status_code == 200
+    pkg = db.session.get(MembershipPackage, pkg_id)
+    assert pkg.status == 'active'
+    assert pkg.paid_at is not None
+    assert PaymentAttempt.query.filter_by(transaction_ref=tx_ref).one().status == 'PAID'
+    assert Payment.query.filter_by(package_id=pkg_id, status='paid').count() == 1
+
+    # 3. Duplicate retry -> idempotent, no duplicate Payment
+    assert client.post('/api/payments/sepay', data=ok_raw, headers=_sign_sepay(ok_raw, 'hmac-secret-123')).status_code == 200
+    assert Payment.query.filter_by(package_id=pkg_id, status='paid').count() == 1

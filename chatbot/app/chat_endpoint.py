@@ -14,8 +14,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from chatbot.app.chat_choices import (
     BookingChoice, BranchChoice, ChatChoiceOption, ChatChoiceRequest, ConfirmationChoice,
-    AddonChoice, DateChoice, GuestsChoice, ServiceChoice, ServiceConfirmationChoice,
-    StaffChoice, TimeChoice, choices_for_state,
+    AddonChoice, DateChoice, GuestsChoice, PackageChoice, PaymentMethodChoice, ServiceChoice,
+    ServiceConfirmationChoice, StaffChoice, TimeChoice, TreatmentChoice, choices_for_state,
 )
 
 from chatbot.app.config import Settings
@@ -35,6 +35,7 @@ from chatbot.conversation.alternatives import find_alternatives
 from chatbot.conversation.catalog import valid_course_options as _valid_course_options
 from chatbot.conversation.draft_changes import DraftField, bare_change_field, correction_field
 from chatbot.conversation.intent_extractor import IntentExtractor
+from chatbot.conversation.self_service import SelfServiceHandler, classify_self_service_intent
 from chatbot.conversation.inquiries import InformationAssistant, classify_information
 from chatbot.conversation.language import canonicalize_vietnamese, detect_language, localize_reply, unaccent
 from chatbot.conversation.planner import Planner
@@ -62,6 +63,7 @@ from chatbot.models import (
     CourseInfo,
     CreateBookingRequest,
     FAQSearchRequest,
+    ListPackagePlansRequest,
     LookupBookingRequest,
     ModifyBookingRequest,
     SearchAvailableSlotsRequest,
@@ -89,9 +91,16 @@ from chatbot.session.store import RedisSessionStore, SessionData
 from chatbot.tools.registry import ToolRegistry
 from chatbot.tools.search_tools import (
     CheckEligibilityTool,
+    CheckPackageHoldEligibilityTool,
     FAQSearchTool,
+    GetInvoiceTool,
+    GetLoyaltyTool,
+    GetPackageDetailTool,
     GetTherapistsTool,
     GetTherapistProfileTool,
+    ListCustomerPackagesTool,
+    ListInvoicesTool,
+    ListPackagePlansTool,
     ListTherapistsTool,
     LookupBookingTool,
     SearchAvailableSlotsTool,
@@ -103,7 +112,9 @@ from chatbot.tools.search_tools import (
 from chatbot.tools.write_tools import (
     CancelBookingTool,
     CreateBookingTool,
+    HoldPackageTool,
     ModifyBookingTool,
+    PurchasePackageTool,
 )
 
 BOOKING_PHONE_RE = re.compile(r"(?<![\d+])(?:0\d{9,10}|\+84\d{9,10}|84\d{9,10}|\+[1-9]\d{8,14})(?!\d)")
@@ -501,6 +512,7 @@ class ChatEndpoint:
         self._session_store = session_store
         self._conversation_manager = conversation_manager or ConversationManager()
         self._tool_registry = tool_registry
+        self._self_service: SelfServiceHandler | None = None
         self._knowledge_service = knowledge_service
         self._rate_limiter = rate_limiter or TokenBucketRateLimiter()
         self._recovery_handler = recovery_handler or RecoveryHandler(self._conversation_manager)
@@ -565,7 +577,19 @@ class ChatEndpoint:
         self._tool_registry.register("createBooking", CreateBookingTool(self._http_client))
         self._tool_registry.register("modifyBooking", ModifyBookingTool(self._http_client))
         self._tool_registry.register("cancelBooking", CancelBookingTool(self._http_client))
+        self._tool_registry.register("listPackagePlans", ListPackagePlansTool(self._http_client))
+        self._tool_registry.register("listCustomerPackages", ListCustomerPackagesTool(self._http_client))
+        self._tool_registry.register("getPackageDetail", GetPackageDetailTool(self._http_client))
+        self._tool_registry.register(
+            "checkPackageHoldEligibility", CheckPackageHoldEligibilityTool(self._http_client)
+        )
+        self._tool_registry.register("listInvoices", ListInvoicesTool(self._http_client))
+        self._tool_registry.register("getInvoice", GetInvoiceTool(self._http_client))
+        self._tool_registry.register("getLoyalty", GetLoyaltyTool(self._http_client))
+        self._tool_registry.register("purchasePackage", PurchasePackageTool(self._http_client))
+        self._tool_registry.register("holdPackage", HoldPackageTool(self._http_client))
 
+        self._self_service = SelfServiceHandler(self._tool_registry, self._http_client)
         self._tool_orchestrator = ToolOrchestrator(self._tool_registry)
         self._planner = Planner(self._llm_service, self._tool_registry)
         self._initialized = True
@@ -792,8 +816,26 @@ class ChatEndpoint:
                 state.last_tool_result = fresh.model_dump(mode="json")
                 return "yes", f"Confirm {value} on {choice.date.isoformat()}"
             return f"{value} on {choice.date.isoformat()}", f"{value} on {choice.date.isoformat()}"
+        if isinstance(choice, PackageChoice):
+            fresh = await self._tool_registry.get("listPackagePlans").execute(ListPackagePlansRequest())
+            plan = next((item for item in fresh.data if item.planId == choice.packageId), None) if fresh.success else None
+            if plan is None:
+                raise ValueError("That package is no longer available. Please choose another package.")
+            return f"package id {plan.planId}", plan.name
+        if isinstance(choice, TreatmentChoice):
+            shop_id = state.package_purchase_draft.get("shopId")
+            if not shop_id:
+                raise ValueError("Please choose a branch first.")
+            fresh = await self._tool_registry.get("searchCourses").execute(SearchCoursesRequest(shopId=shop_id, type="main"))
+            course = next((item for item in fresh.data if item.courseId == choice.courseId), None) if fresh.success else None
+            if course is None:
+                raise ValueError("That treatment is no longer available at this branch.")
+            return f"course id {course.courseId}", course.courseName
+        if isinstance(choice, PaymentMethodChoice):
+            label = "Chuyển khoản QR" if choice.method == "qr" else "Tiền mặt tại quầy"
+            return f"payment method {choice.method}", label
         if isinstance(choice, ConfirmationChoice):
-            if state.pending_action and state.pending_action.tool_name in {"cancelBooking", "modifyBooking"}:
+            if state.pending_action and state.pending_action.tool_name in {"cancelBooking", "modifyBooking", "purchasePackage", "holdPackage"}:
                 words = {"confirm": "yes", "change": "go back", "cancel": "no"}
             else:
                 words = {"confirm": "yes", "change": "go back", "cancel": "start over"}
@@ -1032,6 +1074,31 @@ class ChatEndpoint:
                     and re.fullmatch(r"\s*(?:resend(?:\s+(?:code|otp))?|gui\s+lai\s+ma)\s*", unaccent(message))
                 ):
                     response = await self._send_booking_otp_challenge(state.lookup_pending_phone, state, conversation)
+                elif getattr(self, "_self_service", None) is not None and (
+                    classified.intent in {
+                        IntentType.PURCHASE_PACKAGE,
+                        IntentType.VIEW_PACKAGES,
+                        IntentType.PAUSE_PACKAGE,
+                        IntentType.VIEW_INVOICES,
+                        IntentType.VIEW_LOYALTY,
+                    }
+                    or (
+                        state.self_service_action is not None
+                        and classified.intent not in {
+                            IntentType.BOOK_MASSAGE,
+                            IntentType.LOOKUP_BOOKING,
+                            IntentType.CANCEL_BOOKING,
+                            IntentType.MODIFY_BOOKING,
+                            IntentType.GREETING,
+                            IntentType.GOODBYE,
+                            IntentType.HELP,
+                        }
+                    )
+                ):
+                    ss_res = await self._self_service.handle(classified.intent, message, state, conversation)
+                    assert ss_res is not None
+                    ss_success, ss_msg, ss_data = ss_res
+                    response = IntentResponse(ss_success, ss_msg, state, conversation, data=ss_data)
                 elif (isinstance(request.choice, BranchChoice)
                       and info_ctx.pending_slot == "shop" and info_ctx.pending_intent is not None):
                     assert self._tool_registry is not None
@@ -3439,6 +3506,10 @@ class ChatEndpoint:
         if _is_help(msg):
             return Intent(intent=IntentType.HELP, response=_help_message())
 
+        ss_intent = classify_self_service_intent(msg)
+        if ss_intent is not None:
+            return Intent(intent=ss_intent)
+
         if any(k in lower for k in ["lookup", "find my booking", "check my booking", "check booking", "booking status"]):
             return Intent(intent=IntentType.LOOKUP_BOOKING)
         if re.search(r"\bhuy\b.*\b(?:booking|appointment|reservation)\b", plain):
@@ -4499,6 +4570,11 @@ class ChatEndpoint:
                 resumed.message = "Phone number verified successfully. " + resumed.message
                 resumed.conversation.history[-1][1] = resumed.message
             return resumed
+        if state.self_service_action and getattr(self, "_self_service", None) is not None:
+            ss_res = await self._self_service.handle(None, "", state, conversation)
+            if ss_res is not None:
+                ss_success, ss_msg, ss_data = ss_res
+                return IntentResponse(ss_success, ss_msg, state, conversation, data=ss_data)
         return await self._run_lookup_booking(phone, state, conversation, metrics)
 
     async def _run_live_shop_information(

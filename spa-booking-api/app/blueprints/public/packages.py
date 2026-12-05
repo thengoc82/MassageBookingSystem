@@ -83,6 +83,14 @@ def sync_package(package_id):
     return success_response({**result, 'package': package_service.serialize(package_service.get(package.id), detailed=True)})
 
 
+@public_bp.route('/packages/<int:package_id>/hold-eligibility', methods=['GET'])
+def hold_package_eligibility(package_id):
+    _owned(package_id)
+    from_date = request.args.get('fromDate')
+    days = request.args.get('days', type=int)
+    return success_response(package_service.check_hold_eligibility(package_id, from_date=from_date, days=days))
+
+
 @public_bp.route('/packages/<int:package_id>/hold', methods=['POST'])
 def hold_package(package_id):
     _owned(package_id)

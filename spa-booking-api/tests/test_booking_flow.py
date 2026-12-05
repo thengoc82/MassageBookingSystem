@@ -133,3 +133,46 @@ def test_get_available_slots_with_therapists(client, sample_shop, sample_therapi
         assert isinstance(slot['availableTherapistIds'], list)
         for tid in slot['availableTherapistIds']:
             assert tid in [t['therapistId'] for t in therapists]
+
+
+def test_get_bookings_includes_booking_created_at_for_paid_and_unpaid(client, sample_shop, sample_courses, sample_therapists):
+    """GET /api/bookings returns booking_created_at (UTC ISO) for both paid and unpaid bookings."""
+    course = sample_courses[0]
+    headers = customer_headers('0901112233')
+    today = datetime.utcnow().date()
+    created_ids = []
+    for idx, pm in enumerate(('PAY_AT_COUNTER', 'QR')):
+        resp = client.post('/api/bookings', json={
+            'shopId': sample_shop.id,
+            'phoneNumber': '0901112233',
+            'bookingDate': (today + timedelta(days=7 + idx)).isoformat(),
+            'startTime': '10:00',
+            'duration': course.duration,
+            'numberOfPeople': 1,
+            'courseId': course.id,
+            'services': [{'personIndex': 1, 'courseId': course.id}],
+            'addOns': [],
+            'paymentMethod': pm,
+        }, headers=headers)
+        assert resp.status_code == 201
+        created_ids.append(resp.get_json()['data']['bookingId'])
+
+    # Confirm payment on the QR booking so we verify both paid and unpaid bookings.
+    sim_resp = client.post(
+        f'/api/bookings/{created_ids[1]}/payment/simulate',
+        json={'outcome': 'success'},
+        headers=headers,
+    )
+    assert sim_resp.status_code == 200
+
+    list_resp = client.get('/api/bookings', query_string={'phone': '0901112233'}, headers=headers)
+    assert list_resp.status_code == 200
+    rows = list_resp.get_json()['data']['data']
+    assert len(rows) == 2
+    statuses = {r['paymentStatus'] for r in rows}
+    assert 'unpaid' in statuses
+    assert 'paid' in statuses
+    for row in rows:
+        assert row.get('booking_created_at')
+        parsed = datetime.fromisoformat(row['booking_created_at'])
+        assert parsed.tzinfo is not None

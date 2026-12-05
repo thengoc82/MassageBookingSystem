@@ -27,6 +27,11 @@ class IntentType(str, Enum):
     BOOKING_INQUIRY = "booking_inquiry"
     POLICY_FAQ = "policy_faq"
     GENERAL_FAQ = "general_faq"
+    PURCHASE_PACKAGE = "purchase_package"
+    VIEW_PACKAGES = "view_packages"
+    PAUSE_PACKAGE = "pause_package"
+    VIEW_INVOICES = "view_invoices"
+    VIEW_LOYALTY = "view_loyalty"
 
 
 class Intent(BaseModel):

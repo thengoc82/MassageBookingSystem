@@ -3,10 +3,12 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { useLocale } from "@/contexts/LocaleContext";
-import { api, savePaymentToken } from "@/lib/api";
+import { api, saveCustomerBookingAccess, savePaymentToken } from "@/lib/api";
 
 export interface PendingChatPayment {
-  bookingId: number;
+  kind?: "booking" | "package";
+  bookingId?: number;
+  packageId?: number;
   bookingCode: string;
   status: string;
   totalAmount?: number;
@@ -51,6 +53,9 @@ export type ChatChoice =
   | { type: "guests"; numberOfPeople: number }
   | { type: "staff"; preferenceType: "no_preference" | "gender" | "specific"; preferenceValue?: number | "Male" | "Female" | null }
   | { type: "booking"; bookingId: number }
+  | { type: "package"; packageId: number }
+  | { type: "treatment"; courseId: number }
+  | { type: "payment_method"; method: "qr" | "cash" }
   | { type: "confirmation"; action: "confirm" | "change" | "cancel" };
 
 export type ChatChoiceOption = ChatChoice & {
@@ -65,6 +70,8 @@ export type ChatChoiceOption = ChatChoice & {
   courseType?: "main" | "addon";
   disabled?: boolean;
   price?: number;
+  packageId?: number;
+  method?: "qr" | "cash";
   bookingId?: number;
   bookingCode?: string;
   shopName?: string;
@@ -241,6 +248,7 @@ export const useChat = (userId: string | null) => {
           const hold = rawData.hold as { expiresAt?: string } | undefined;
           const payment = rawData.payment as { status?: string; expiresAt?: string; transactionRef?: string } | undefined;
           setPendingPayment({
+            kind: "booking",
             bookingId: rawData.bookingId,
             bookingCode: String(rawData.bookingCode || ""),
             status: String(rawData.status),
@@ -251,6 +259,31 @@ export const useChat = (userId: string | null) => {
             transactionRef: typeof payment?.transactionRef === "string" ? payment.transactionRef : undefined,
             expiresAt: hold?.expiresAt || payment?.expiresAt,
           });
+        } else if (
+          rawData &&
+          rawData.kind === "package" &&
+          typeof rawData.packageId === "number" &&
+          rawData.paymentMethod === "qr" &&
+          typeof rawData.invoiceUrl === "string"
+        ) {
+          if (typeof rawData.phoneNumber === "string" && typeof rawData.accessToken === "string") {
+            saveCustomerBookingAccess(rawData.phoneNumber, rawData.accessToken);
+          }
+          const payment = rawData.payment as { status?: string; expiresAt?: string; transactionRef?: string } | undefined;
+          setPendingPayment({
+            kind: "package",
+            packageId: rawData.packageId,
+            bookingCode: String(rawData.packageCode || ""),
+            status: String(rawData.status || "PENDING_PAYMENT"),
+            totalAmount: typeof rawData.totalAmount === "number" ? rawData.totalAmount : undefined,
+            currency: typeof rawData.currency === "string" ? rawData.currency : "VND",
+            invoiceUrl: rawData.invoiceUrl,
+            paymentStatus: payment?.status,
+            transactionRef: typeof payment?.transactionRef === "string" ? payment.transactionRef : undefined,
+            expiresAt: payment?.expiresAt,
+          });
+        } else if (rawData && rawData.kind === "package") {
+          setPendingPayment(null);
         }
       } catch (err: unknown) {
         setChoices([]);
@@ -297,6 +330,9 @@ export const useChat = (userId: string | null) => {
       type === "guests" ? { type, numberOfPeople: option.numberOfPeople } :
       type === "staff" ? { type, preferenceType: option.preferenceType, preferenceValue: option.preferenceValue ?? null } :
       type === "booking" ? { type, bookingId: option.bookingId } :
+      type === "package" ? { type, packageId: option.packageId } :
+      type === "treatment" ? { type, courseId: option.courseId } :
+      type === "payment_method" ? { type, method: option.method } :
       { type: "confirmation", action: option.action };
     const display = option.type === "service" || option.type === "addon" ? `${option.type === "addon" && option.action === "remove" ? t("Remove") + " " : ""}${option.courseName} · ${option.label}` :
       option.type === "guests" ? `${option.numberOfPeople} ${t("guests")}` : t(option.label);
@@ -327,6 +363,22 @@ export const useChat = (userId: string | null) => {
   const syncPaymentStatus = useCallback(async () => {
     if (!pendingPayment) return;
     try {
+      if (pendingPayment.kind === "package" && typeof pendingPayment.packageId === "number") {
+        const res = await api.packages.getPayment(pendingPayment.packageId);
+        const invoice = res.data || res;
+        const pkgStatus = invoice.package?.status || pendingPayment.status;
+        const nextPayStatus = invoice.payment?.status || pendingPayment.paymentStatus;
+        const nextStatus = pkgStatus === "active" || nextPayStatus === "PAID" ? "CONFIRMED" : pendingPayment.status;
+        setPendingPayment((current) => current ? { ...current, status: nextStatus, paymentStatus: nextPayStatus } : null);
+        if (pkgStatus === "active" || nextPayStatus === "PAID") {
+          addMessage({
+            role: "assistant",
+            content: t("Payment received. Your package is now active."),
+          });
+        }
+        return;
+      }
+      if (typeof pendingPayment.bookingId !== "number") return;
       const res = await api.bookings.getPayment(pendingPayment.bookingId);
       const invoice = res.data || res;
       const nextStatus = invoice.booking?.status || pendingPayment.status;

@@ -398,6 +398,13 @@ export default function ChatWindow({ onClose }: Props) {
                     <span className="block font-semibold">{choice.label}</span>
                     {choice.openTime && choice.closeTime && <span className="block text-xs text-ink-soft">{choice.openTime}–{choice.closeTime}</span>}
                   </button>
+                ) : choice.type === "package" ? (
+                  <button key={`package-${choice.packageId}`} ref={index === 0 ? firstChoiceRef : undefined} type="button"
+                    onClick={() => sendChoice(choice)} disabled={isLoading} aria-pressed={choice.selected ?? false}
+                    className="min-h-11 w-full rounded-lg border border-bronze bg-ivory p-3 text-left text-sm text-espresso hover:bg-bronze-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bronze-deep disabled:opacity-50">
+                    <span className="block font-semibold">{choice.label}</span>
+                    {choice.description && <span className="block text-xs text-ink-soft">{choice.description}</span>}
+                  </button>
                 ) : choiceButton(choice, index))}
               </div>
             )}
@@ -527,7 +534,7 @@ export default function ChatWindow({ onClose }: Props) {
                   href={pendingPayment.invoiceUrl}
                   className="inline-flex min-h-9 items-center rounded-lg bg-espresso px-3 py-1.5 text-xs font-semibold text-white hover:bg-espresso-2"
                 >
-                  {t("Proceed to Payment")}
+                  {pendingPayment.kind === "package" ? t("Pay now") : t("Proceed to Payment")}
                 </a>
               )}
               <button

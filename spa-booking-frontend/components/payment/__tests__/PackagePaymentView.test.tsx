@@ -9,14 +9,24 @@ jest.mock('@/lib/api', () => ({
     packages: {
       getPayment: jest.fn(),
       createPaymentAttempt: jest.fn(),
-      simulatePayment: jest.fn(),
     },
   },
 }));
 
 const pendingInvoice = (overrides: Partial<PackagePaymentInvoice> = {}): PackagePaymentInvoice => ({
-  simulated: true,
-  disclaimer: 'SIMULATED PAYMENT - NOT A REAL TRANSACTION',
+  simulated: false,
+  paymentProvider: 'sepay',
+  paymentEnvironment: 'test',
+  disclaimer: 'SEPAY TEST MODE - SANDBOX TRANSACTION',
+  bank: {
+    bankName: 'Vietcombank',
+    bankCode: 'VCB',
+    accountNumber: '9988776655',
+    accountHolder: 'AN NHIEN SPA',
+    transferContent: 'SPPK20261204000901ABCD',
+    amount: 7200000,
+    qrImageUrl: 'https://qr.sepay.vn/img?acc=9988776655&bank=VCB&amount=7200000&des=SPPK20261204000901ABCD',
+  },
   package: {
     packageId: 9,
     planId: 1,
@@ -56,15 +66,15 @@ const pendingInvoice = (overrides: Partial<PackagePaymentInvoice> = {}): Package
     bookingId: null,
     packageId: 9,
     holdId: null,
-    transactionRef: 'SIM-PK202612040009-01-ABCD',
+    transactionRef: 'SPPK20261204000901ABCD',
     amount: 7200000,
     currency: 'VND',
     status: 'PENDING',
     attemptNumber: 1,
-    qrPayload: '{"type":"SIMULATED_QR_PAYMENT","transactionRef":"SIM-PK202612040009-01-ABCD"}',
+    qrPayload: '{}',
     failureReason: null,
-    simulated: true,
-    disclaimer: 'SIMULATED PAYMENT - NOT A REAL TRANSACTION',
+    simulated: false,
+    disclaimer: null,
     createdAt: new Date().toISOString(),
     processedAt: null,
     expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -75,42 +85,48 @@ const pendingInvoice = (overrides: Partial<PackagePaymentInvoice> = {}): Package
 
 beforeEach(() => jest.clearAllMocks());
 
-test('renders simulated QR payment screen and activates package on success', async () => {
+test('renders SePay QR bank-transfer panel without simulated UI and updates on confirmed payment', async () => {
   const paid = pendingInvoice({
+    bank: null,
     package: { ...pendingInvoice().package, status: 'active', paid: true, paymentStatus: 'PAID' },
     payment: { ...pendingInvoice().payment!, status: 'PAID' },
   });
-  (api.packages.getPayment as jest.Mock).mockResolvedValue({ data: pendingInvoice() });
-  (api.packages.simulatePayment as jest.Mock).mockResolvedValue({ data: paid });
+  (api.packages.getPayment as jest.Mock)
+    .mockResolvedValueOnce({ data: pendingInvoice() })
+    .mockResolvedValueOnce({ data: paid });
 
   render(<LocaleProvider><PackagePaymentView packageId={9} /></LocaleProvider>);
 
-  expect(await screen.findByText('SIMULATED PAYMENT - NOT A REAL TRANSACTION')).toBeInTheDocument();
+  expect(await screen.findByTestId('sepay-qr-panel')).toBeInTheDocument();
   expect(screen.getByText('Monthly care')).toBeInTheDocument();
+  expect(screen.getByText('9988776655')).toBeInTheDocument();
+  expect(screen.getByText('SPPK20261204000901ABCD')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /simulate payment/i })).not.toBeInTheDocument();
+  expect(screen.queryByText(/SIMULATED PAYMENT/i)).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('button', { name: /^simulate payment$|^mô phỏng thanh toán$/i }));
-  await waitFor(() => expect(api.packages.simulatePayment).toHaveBeenCalledWith(9, expect.objectContaining({
-    outcome: 'success',
-    amount: 7200000,
-    transactionRef: 'SIM-PK202612040009-01-ABCD',
-  })));
+  fireEvent.click(screen.getByRole('button', { name: /refresh payment status|cập nhật trạng thái thanh toán/i }));
   expect(await screen.findByText(/package activated|đã kích hoạt gói dịch vụ/i)).toBeInTheDocument();
 });
 
-test('allows retrying after simulated QR payment failure', async () => {
+test('allows retrying after expired or failed payment attempt', async () => {
   const failed = pendingInvoice({
-    payment: { ...pendingInvoice().payment!, status: 'FAILED', failureReason: 'Simulated payment declined' },
+    bank: null,
+    payment: { ...pendingInvoice().payment!, status: 'FAILED', failureReason: 'Transfer expired' },
   });
   const retried = pendingInvoice({
-    payment: { ...pendingInvoice().payment!, attemptNumber: 2, transactionRef: 'SIM-PK202612040009-02-EFGH' },
+    payment: { ...pendingInvoice().payment!, attemptNumber: 2, transactionRef: 'SPPK20261204000902EFGH' },
+    bank: {
+      ...pendingInvoice().bank!,
+      transferContent: 'SPPK20261204000902EFGH',
+    },
   });
   (api.packages.getPayment as jest.Mock).mockResolvedValue({ data: failed });
   (api.packages.createPaymentAttempt as jest.Mock).mockResolvedValue({ data: retried });
 
   render(<LocaleProvider><PackagePaymentView packageId={9} /></LocaleProvider>);
 
-  expect(await screen.findByText('Simulated payment declined')).toBeInTheDocument();
+  expect(await screen.findByText('Transfer expired')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /retry payment|thử thanh toán lại/i }));
   await waitFor(() => expect(api.packages.createPaymentAttempt).toHaveBeenCalledWith(9));
-  expect(await screen.findByText('SIM-PK202612040009-02-EFGH')).toBeInTheDocument();
+  expect(await screen.findByText('SPPK20261204000902EFGH')).toBeInTheDocument();
 });

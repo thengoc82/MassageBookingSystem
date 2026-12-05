@@ -1,4 +1,5 @@
 from datetime import date, time
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -372,3 +373,283 @@ class CancelBookingResponse(BaseModel):
     bookingId: int | None = None
     status: str | None = None
     message: str | None = None
+
+
+# Package Plans & Customer Packages
+class ListPackagePlansRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class PackagePlanInfo(BaseModel):
+    planId: int
+    name: str
+    description: str | None = None
+    packageType: str = "daily"
+    days: int
+    discountPercent: int = 0
+    bonusTickets: int = 0
+    baseDayPrice: int = 0
+    price: int
+    dayPrice: int = 0
+    sessionMinutes: int = 60
+    isActive: bool = True
+    sessionsPerWeek: int = 1
+    fixedWeekday: int | None = None
+    fixedTime: str | None = None
+    durationValue: int | None = None
+    durationUnit: str | None = None
+    shopId: int | None = None
+    shopName: str | None = None
+    courseId: int | None = None
+    courseName: str | None = None
+    serviceDuration: int = 60
+    cancelDeadlineHours: int = 2
+    allowMakeup: bool = False
+    maxMakeupSessions: int = 2
+    expireUnusedSessions: bool = False
+
+
+class ListPackagePlansResponse(BaseModel):
+    success: bool
+    data: list[PackagePlanInfo]
+    message: str = "Success"
+
+
+class ListCustomerPackagesRequest(BaseModel):
+    phoneNumber: str
+    accessToken: str | None = Field(default=None, repr=False)
+    model_config = ConfigDict(extra="forbid")
+
+
+class CustomerPackageBooking(BaseModel):
+    bookingId: int
+    bookingCode: str
+    bookingDate: str
+    startTime: str
+    status: str
+    kind: str | None = None
+    therapistName: str | None = None
+
+
+class CustomerPackageInfo(BaseModel):
+    packageId: int
+    code: str
+    phoneNumber: str
+    planId: int | None = None
+    planName: str
+    planDescription: str | None = None
+    packageType: str = "daily"
+    shopId: int | None = None
+    shopName: str | None = None
+    courseId: int | None = None
+    courseName: str | None = None
+    planDays: int
+    totalSessions: int
+    slotTime: str
+    startDate: str
+    endDate: str
+    price: int
+    status: str
+    paid: bool = False
+    paymentStatus: str | None = None
+    paymentMethod: str | None = None
+    bonusTicketsTotal: int = 0
+    bonusTicketsLeft: int = 0
+    holdDaysUsed: int = 0
+    holdDaysLeft: int = 0
+    usedDays: int = 0
+    remainingDays: int = 0
+    bookings: list[CustomerPackageBooking] = Field(default_factory=list)
+
+
+class ListCustomerPackagesResponse(BaseModel):
+    success: bool
+    data: list[CustomerPackageInfo]
+    message: str = "Success"
+
+
+class GetPackageDetailRequest(BaseModel):
+    packageId: int
+    accessToken: str | None = Field(default=None, repr=False)
+    model_config = ConfigDict(extra="forbid")
+
+
+class GetPackageDetailResponse(BaseModel):
+    success: bool
+    data: CustomerPackageInfo
+    message: str = "Success"
+
+
+class CheckPackageHoldEligibilityRequest(BaseModel):
+    packageId: int
+    fromDate: str | None = None
+    days: int | None = None
+    accessToken: str | None = Field(default=None, repr=False)
+    model_config = ConfigDict(extra="forbid")
+
+
+class PackageHoldEligibilityInfo(BaseModel):
+    eligible: bool
+    packageId: int
+    code: str
+    planName: str | None = None
+    status: str
+    maxHoldDays: int
+    holdDaysUsed: int
+    holdDaysLeft: int
+    minStartDate: str
+    freeCancelWindowHours: int = 2
+    errorCode: str | None = None
+    reason: str | None = None
+
+
+class CheckPackageHoldEligibilityResponse(BaseModel):
+    success: bool
+    data: PackageHoldEligibilityInfo
+    message: str = "Success"
+
+
+class PurchasePackageRequest(BaseModel):
+    phoneNumber: str
+    planId: int
+    shopId: int
+    courseId: int
+    startDate: str
+    slotTime: str
+    method: str = Field(pattern="^(qr|cash)$")
+    fixedWeekday: int | None = None
+    therapistGender: str | None = None
+    accessToken: str | None = Field(default=None, repr=False)
+    model_config = ConfigDict(extra="forbid")
+
+
+class PurchasePackageResponse(BaseModel):
+    success: bool
+    packageId: int | None = None
+    code: str | None = None
+    planName: str | None = None
+    price: int | None = None
+    status: str | None = None
+    paymentMethod: str | None = None
+    startDate: str | None = None
+    endDate: str | None = None
+    invoiceUrl: str | None = None
+    paymentAttempt: dict[str, Any] | None = None
+    bank: dict[str, Any] | None = None
+    message: str | None = None
+
+
+class HoldPackageRequest(BaseModel):
+    packageId: int
+    fromDate: str
+    days: int = Field(ge=1)
+    accessToken: str | None = Field(default=None, repr=False)
+    model_config = ConfigDict(extra="forbid")
+
+
+class HoldPackageResponse(BaseModel):
+    success: bool
+    packageId: int | None = None
+    code: str | None = None
+    status: str | None = None
+    endDate: str | None = None
+    holdDaysUsed: int | None = None
+    holdDaysLeft: int | None = None
+    message: str | None = None
+
+
+# Invoices
+class ListInvoicesRequest(BaseModel):
+    phoneNumber: str
+    accessToken: str | None = Field(default=None, repr=False)
+    model_config = ConfigDict(extra="forbid")
+
+
+class InvoiceInfo(BaseModel):
+    invoiceNumber: str
+    kind: str
+    referenceCode: str
+    bookingId: int | None = None
+    packageId: int | None = None
+    date: str | None = None
+    shopName: str | None = None
+    services: list[str] = Field(default_factory=list)
+    subtotal: int = 0
+    tierDiscount: int = 0
+    pointsUsed: int = 0
+    pointsDiscount: int = 0
+    amount: int = 0
+    paymentMethod: str | None = None
+    paymentStatus: str | None = None
+    provisional: bool = False
+
+
+class ListInvoicesResponse(BaseModel):
+    success: bool
+    data: list[InvoiceInfo]
+    message: str = "Success"
+
+
+class GetInvoiceRequest(BaseModel):
+    phoneNumber: str
+    invoiceRef: str
+    accessToken: str | None = Field(default=None, repr=False)
+    model_config = ConfigDict(extra="forbid")
+
+
+class GetInvoiceResponse(BaseModel):
+    success: bool
+    data: InvoiceInfo
+    message: str = "Success"
+
+
+# Loyalty
+class GetLoyaltyRequest(BaseModel):
+    phoneNumber: str
+    accessToken: str | None = Field(default=None, repr=False)
+    model_config = ConfigDict(extra="forbid")
+
+
+class LoyaltyEntryInfo(BaseModel):
+    kind: str
+    rewardPoints: int
+    spend: int | None = 0
+    note: str | None = None
+    createdAt: str | None = None
+
+
+class LoyaltyNextRankInfo(BaseModel):
+    name: str
+    spendNeeded: int
+
+
+class LoyaltyTierInfo(BaseModel):
+    name: str
+    minSpend: int
+    discountPercent: int
+    earnMultiplier: float
+
+
+class LoyaltySummaryInfo(BaseModel):
+    customerId: int | None = None
+    rank: str
+    discountPercent: int
+    earnMultiplier: float
+    rewardPoints: int
+    rewardPointValue: int
+    maxRedeemPercent: int = 30
+    pointLifetimeDays: int = 365
+    totalPointsEarned: int = 0
+    totalPointsRedeemed: int = 0
+    expiringSoonPoints: int = 0
+    tierPoints: int = 0
+    spendLast12Months: int = 0
+    nextRank: LoyaltyNextRankInfo | None = None
+    tiers: list[LoyaltyTierInfo] = Field(default_factory=list)
+    recent: list[LoyaltyEntryInfo] = Field(default_factory=list)
+
+
+class GetLoyaltyResponse(BaseModel):
+    success: bool
+    data: LoyaltySummaryInfo
+    message: str = "Success"

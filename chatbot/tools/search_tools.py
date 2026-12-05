@@ -7,14 +7,28 @@ from chatbot.observability.events import span
 from chatbot.models import (
     CheckEligibilityRequest,
     CheckEligibilityResponse,
+    CheckPackageHoldEligibilityRequest,
+    CheckPackageHoldEligibilityResponse,
     FAQCitation,
     FAQItem,
     FAQSearchRequest,
     FAQSearchResponse,
+    GetInvoiceRequest,
+    GetInvoiceResponse,
+    GetLoyaltyRequest,
+    GetLoyaltyResponse,
+    GetPackageDetailRequest,
+    GetPackageDetailResponse,
     GetTherapistsRequest,
     GetTherapistsResponse,
     GetTherapistProfileRequest,
     GetTherapistProfileResponse,
+    ListCustomerPackagesRequest,
+    ListCustomerPackagesResponse,
+    ListInvoicesRequest,
+    ListInvoicesResponse,
+    ListPackagePlansRequest,
+    ListPackagePlansResponse,
     ListTherapistsRequest,
     ListTherapistsResponse,
     LookupBookingRequest,
@@ -299,3 +313,135 @@ class FAQSearchTool(BaseTool[FAQSearchRequest, FAQSearchResponse]):
             data=items,
             message=f"Found {len(items)} relevant chunks",
         )
+
+
+def _require_access_token(token: str | None) -> dict[str, str]:
+    if not token:
+        raise ChatbotError(ChatbotErrorCode.VALIDATION_ERROR, "Phone verification is required")
+    return {"Authorization": f"Bearer {token}"}
+
+
+class ListPackagePlansTool(BaseTool[ListPackagePlansRequest, ListPackagePlansResponse]):
+    """Tool to list active massage package plans."""
+
+    def __init__(self, http_client: HTTPClient) -> None:
+        super().__init__("listPackagePlans", ListPackagePlansRequest, ListPackagePlansResponse)
+        self._client = http_client
+
+    async def execute(self, request: ListPackagePlansRequest) -> ListPackagePlansResponse:
+        response = await self._client.get("/packages/plans")
+        return ListPackagePlansResponse(**response)
+
+
+class ListCustomerPackagesTool(BaseTool[ListCustomerPackagesRequest, ListCustomerPackagesResponse]):
+    """Tool to list a verified customer's purchased packages."""
+
+    def __init__(self, http_client: HTTPClient) -> None:
+        super().__init__("listCustomerPackages", ListCustomerPackagesRequest, ListCustomerPackagesResponse)
+        self._client = http_client
+
+    async def execute(self, request: ListCustomerPackagesRequest) -> ListCustomerPackagesResponse:
+        headers = _require_access_token(request.accessToken)
+        response = await self._client.get(
+            "/packages",
+            params={"phone": request.phoneNumber},
+            headers=headers,
+        )
+        return ListCustomerPackagesResponse(**response)
+
+
+class GetPackageDetailTool(BaseTool[GetPackageDetailRequest, GetPackageDetailResponse]):
+    """Tool to get detailed package info including usage history."""
+
+    def __init__(self, http_client: HTTPClient) -> None:
+        super().__init__("getPackageDetail", GetPackageDetailRequest, GetPackageDetailResponse)
+        self._client = http_client
+
+    async def execute(self, request: GetPackageDetailRequest) -> GetPackageDetailResponse:
+        headers = _require_access_token(request.accessToken)
+        response = await self._client.get(
+            f"/packages/{request.packageId}",
+            headers=headers,
+        )
+        return GetPackageDetailResponse(**response)
+
+
+class CheckPackageHoldEligibilityTool(
+    BaseTool[CheckPackageHoldEligibilityRequest, CheckPackageHoldEligibilityResponse]
+):
+    """Tool to check package pause eligibility and business rules through Flask."""
+
+    def __init__(self, http_client: HTTPClient) -> None:
+        super().__init__(
+            "checkPackageHoldEligibility",
+            CheckPackageHoldEligibilityRequest,
+            CheckPackageHoldEligibilityResponse,
+        )
+        self._client = http_client
+
+    async def execute(
+        self, request: CheckPackageHoldEligibilityRequest
+    ) -> CheckPackageHoldEligibilityResponse:
+        headers = _require_access_token(request.accessToken)
+        params: dict[str, object] = {}
+        if request.fromDate is not None:
+            params["fromDate"] = request.fromDate
+        if request.days is not None:
+            params["days"] = request.days
+        response = await self._client.get(
+            f"/packages/{request.packageId}/hold-eligibility",
+            params=params or None,
+            headers=headers,
+        )
+        return CheckPackageHoldEligibilityResponse(**response)
+
+
+class ListInvoicesTool(BaseTool[ListInvoicesRequest, ListInvoicesResponse]):
+    """Tool to list a verified customer's invoices."""
+
+    def __init__(self, http_client: HTTPClient) -> None:
+        super().__init__("listInvoices", ListInvoicesRequest, ListInvoicesResponse)
+        self._client = http_client
+
+    async def execute(self, request: ListInvoicesRequest) -> ListInvoicesResponse:
+        headers = _require_access_token(request.accessToken)
+        response = await self._client.get(
+            "/invoices",
+            params={"phone": request.phoneNumber},
+            headers=headers,
+        )
+        return ListInvoicesResponse(**response)
+
+
+class GetInvoiceTool(BaseTool[GetInvoiceRequest, GetInvoiceResponse]):
+    """Tool to retrieve a specific invoice by invoice number or booking/package code."""
+
+    def __init__(self, http_client: HTTPClient) -> None:
+        super().__init__("getInvoice", GetInvoiceRequest, GetInvoiceResponse)
+        self._client = http_client
+
+    async def execute(self, request: GetInvoiceRequest) -> GetInvoiceResponse:
+        headers = _require_access_token(request.accessToken)
+        response = await self._client.get(
+            f"/invoices/{request.invoiceRef}",
+            params={"phone": request.phoneNumber},
+            headers=headers,
+        )
+        return GetInvoiceResponse(**response)
+
+
+class GetLoyaltyTool(BaseTool[GetLoyaltyRequest, GetLoyaltyResponse]):
+    """Tool to retrieve a verified customer's loyalty points and tier summary."""
+
+    def __init__(self, http_client: HTTPClient) -> None:
+        super().__init__("getLoyalty", GetLoyaltyRequest, GetLoyaltyResponse)
+        self._client = http_client
+
+    async def execute(self, request: GetLoyaltyRequest) -> GetLoyaltyResponse:
+        headers = _require_access_token(request.accessToken)
+        response = await self._client.get(
+            "/loyalty",
+            params={"phone": request.phoneNumber},
+            headers=headers,
+        )
+        return GetLoyaltyResponse(**response)
