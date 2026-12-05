@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     # LLM settings
     openai_api_key: str | None = Field(default=None)
     openai_model: str = Field(default="gpt-4o")
+    stt_model: str = Field(default="whisper-1")
 
     # Rate limiting settings
     rate_limit_capacity: int = Field(default=20, ge=1)

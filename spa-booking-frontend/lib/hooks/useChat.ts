@@ -118,6 +118,8 @@ const getOrCreateSessionId = (userId: string | null): string => {
  * text or typed choices to the backend, and renders server-provided
  * choices and booking progress.
  */
+export const CHAT_BASE_URL = process.env.NEXT_PUBLIC_CHATBOT_URL || "";
+
 export const useChat = (userId: string | null) => {
   const { locale, t } = useLocale();
   const [messages, setMessages] = useState<Message[]>([]);
@@ -345,6 +347,7 @@ export const useChat = (userId: string | null) => {
   }, [addMessage, pendingPayment, t]);
 
   return {
+    sessionId,
     messages,
     input,
     setInput,
