@@ -26,6 +26,8 @@ from chatbot.tools.search_tools import (
     ListCustomerPackagesTool,
     ListInvoicesTool,
     ListPackagePlansTool,
+    PreviewPackageScheduleTool,
+    SearchAvailableSlotsTool,
     SearchCoursesTool,
     SearchShopsTool,
 )
@@ -78,6 +80,8 @@ def _build_endpoint(http_client: MagicMock) -> ChatEndpoint:
     registry.register("searchShops", SearchShopsTool(http_client))
     registry.register("searchCourses", SearchCoursesTool(http_client))
     registry.register("listPackagePlans", ListPackagePlansTool(http_client))
+    registry.register("previewPackageSchedule", PreviewPackageScheduleTool(http_client))
+    registry.register("searchAvailableSlots", SearchAvailableSlotsTool(http_client))
     registry.register("listCustomerPackages", ListCustomerPackagesTool(http_client))
     registry.register("getPackageDetail", GetPackageDetailTool(http_client))
     registry.register("checkPackageHoldEligibility", CheckPackageHoldEligibilityTool(http_client))
@@ -196,6 +200,15 @@ async def test_purchase_package_success_and_decline():
         "/shops/1/courses": _sample_courses(),
         "/shops/2/courses": _sample_courses(),
         "/shops/3/courses": _sample_courses(),
+        "/packages/plans/1/preview": {
+            "success": True,
+            "data": {
+                "planId": 1, "packageType": "daily", "shopId": 1, "courseId": 10,
+                "startDate": "2026-12-06", "endDate": "2027-01-04",
+                "fixedTime": "10:00", "serviceDuration": 60, "totalSessions": 30,
+                "allAvailable": True, "occurrences": [], "unavailableDates": [],
+            },
+        },
         "/packages/99/payment": {
             "success": True,
             "data": {"bank": {"transferContent": "PK202612050001"}},
@@ -341,6 +354,15 @@ async def test_purchase_package_with_treatment_and_payment_buttons_and_cash():
         "/packages/plans": _sample_plans(),
         "/shops": _sample_shops(),
         "/shops/1/courses": _multi_courses(),
+        "/packages/plans/1/preview": {
+            "success": True,
+            "data": {
+                "planId": 1, "packageType": "daily", "shopId": 1, "courseId": 11,
+                "startDate": "2026-12-06", "endDate": "2027-01-04",
+                "fixedTime": "10:00", "serviceDuration": 60, "totalSessions": 30,
+                "allAvailable": True, "occurrences": [], "unavailableDates": [],
+            },
+        },
     }[path])
     http.post = AsyncMock(side_effect=lambda path, **kw: {
         "/booking-access/challenges": {"success": True, "data": {"delivery": "terminal"}},
@@ -440,6 +462,15 @@ async def test_expired_verification_at_confirmation_prompts_new_otp():
         "/packages/plans": _sample_plans(),
         "/shops": _sample_shops(),
         "/shops/1/courses": _sample_courses(),
+        "/packages/plans/1/preview": {
+            "success": True,
+            "data": {
+                "planId": 1, "packageType": "daily", "shopId": 1, "courseId": 10,
+                "startDate": "2026-12-06", "endDate": "2027-01-04",
+                "fixedTime": "10:00", "serviceDuration": 60, "totalSessions": 30,
+                "allAvailable": True, "occurrences": [], "unavailableDates": [],
+            },
+        },
     }[path])
     http.post = AsyncMock(side_effect=lambda path, **kw: {
         "/booking-access/challenges": {"success": True, "data": {"delivery": "terminal"}},

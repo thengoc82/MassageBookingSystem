@@ -415,6 +415,39 @@ class ListPackagePlansResponse(BaseModel):
     message: str = "Success"
 
 
+class PreviewPackageScheduleRequest(BaseModel):
+    planId: int
+    startDate: str
+    shopId: int | None = None
+    courseId: int | None = None
+    slotTime: str | None = None
+    weekday: int | None = None
+    phone: str | None = None
+    model_config = ConfigDict(extra="forbid")
+
+
+class PackageSchedulePreviewInfo(BaseModel):
+    planId: int
+    packageType: str = "daily"
+    shopId: int
+    courseId: int
+    startDate: str
+    endDate: str
+    fixedWeekday: int | None = None
+    fixedTime: str
+    serviceDuration: int = 60
+    totalSessions: int = 0
+    allAvailable: bool = False
+    occurrences: list[dict[str, Any]] = Field(default_factory=list)
+    unavailableDates: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class PreviewPackageScheduleResponse(BaseModel):
+    success: bool
+    data: PackageSchedulePreviewInfo
+    message: str = "Success"
+
+
 class ListCustomerPackagesRequest(BaseModel):
     phoneNumber: str
     accessToken: str | None = Field(default=None, repr=False)

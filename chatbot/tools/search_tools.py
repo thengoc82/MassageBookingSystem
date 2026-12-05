@@ -29,6 +29,8 @@ from chatbot.models import (
     ListInvoicesResponse,
     ListPackagePlansRequest,
     ListPackagePlansResponse,
+    PreviewPackageScheduleRequest,
+    PreviewPackageScheduleResponse,
     ListTherapistsRequest,
     ListTherapistsResponse,
     LookupBookingRequest,
@@ -331,6 +333,29 @@ class ListPackagePlansTool(BaseTool[ListPackagePlansRequest, ListPackagePlansRes
     async def execute(self, request: ListPackagePlansRequest) -> ListPackagePlansResponse:
         response = await self._client.get("/packages/plans")
         return ListPackagePlansResponse(**response)
+
+
+class PreviewPackageScheduleTool(BaseTool[PreviewPackageScheduleRequest, PreviewPackageScheduleResponse]):
+    """Tool to validate and preview a daily or weekly package schedule via Flask."""
+
+    def __init__(self, http_client: HTTPClient) -> None:
+        super().__init__("previewPackageSchedule", PreviewPackageScheduleRequest, PreviewPackageScheduleResponse)
+        self._client = http_client
+
+    async def execute(self, request: PreviewPackageScheduleRequest) -> PreviewPackageScheduleResponse:
+        params: dict[str, str | int] = {"startDate": request.startDate}
+        if request.shopId is not None:
+            params["shopId"] = request.shopId
+        if request.courseId is not None:
+            params["courseId"] = request.courseId
+        if request.slotTime:
+            params["slotTime"] = request.slotTime
+        if request.weekday is not None:
+            params["weekday"] = request.weekday
+        if request.phone:
+            params["phone"] = request.phone
+        response = await self._client.get(f"/packages/plans/{request.planId}/preview", params=params)
+        return PreviewPackageScheduleResponse(**response)
 
 
 class ListCustomerPackagesTool(BaseTool[ListCustomerPackagesRequest, ListCustomerPackagesResponse]):

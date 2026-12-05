@@ -208,6 +208,32 @@ def choices_for_state(state: ConversationState) -> list[ChatChoiceOption]:
             and draft.get("shopId")
             and draft.get("courseId")
             and draft.get("startDate")
+            and not draft.get("slotTime")
+            and draft.get("availableTimes")
+        ):
+            try:
+                day = Date.fromisoformat(draft["startDate"])
+            except (TypeError, ValueError):
+                day = None
+            if day is not None:
+                for value in draft["availableTimes"][:12]:
+                    try:
+                        start_time = Time.fromisoformat(value)
+                    except ValueError:
+                        continue
+                    result.append(ChatChoiceOption(
+                        type="time",
+                        label=value,
+                        date=day,
+                        startTime=start_time,
+                    ))
+                if result:
+                    return result
+        if (
+            draft.get("planId")
+            and draft.get("shopId")
+            and draft.get("courseId")
+            and draft.get("startDate")
             and draft.get("slotTime")
             and not draft.get("method")
         ):

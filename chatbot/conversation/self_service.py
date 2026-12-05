@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -19,6 +19,8 @@ from chatbot.models import (
     ListCustomerPackagesRequest,
     ListInvoicesRequest,
     ListPackagePlansRequest,
+    PreviewPackageScheduleRequest,
+    SearchAvailableSlotsRequest,
     SearchCoursesRequest,
     SearchShopsRequest,
 )
@@ -58,6 +60,88 @@ def _is_affirmative(message: str) -> bool:
 def _is_negative(message: str) -> bool:
     plain = unaccent(message).strip()
     return plain in {"no", "n", "cancel", "khong", "huy", "thoi", "khong dong y"}
+
+
+_CHANGE_TIME_RE = re.compile(
+    r"\b(?:"
+    r"(?:doi|thay doi|chon|chuyen|sua|cap nhat)\s+(?:lai\s+)?(?:gio|khung gio|thoi gian)(?:\s+khac)?"
+    r"|(?:doi|chuyen)\s+sang(?:\s+gio|\s+luc)?\s*(?:[01]?\d|2[0-3]):[0-5]\d"
+    r"|gio\s+khac"
+    r"|change\s+(?:the\s+)?time|different\s+time|another\s+time|switch\s+to\s+(?:[01]?\d|2[0-3]):[0-5]\d"
+    r")\b"
+)
+_CHANGE_DATE_RE = re.compile(
+    r"\b(?:"
+    r"(?:doi|thay doi|chon|chuyen|sua|cap nhat)\s+(?:lai\s+)?ngay(?:\s+khac|\s+bat dau)?"
+    r"|ngay\s+khac|change\s+(?:the\s+)?date|different\s+date"
+    r")\b"
+)
+_CHANGE_BRANCH_RE = re.compile(
+    r"\b(?:"
+    r"(?:doi|thay doi|chon|chuyen|sua|cap nhat)\s+(?:lai\s+)?chi nhanh(?:\s+khac)?"
+    r"|chi nhanh\s+khac|change\s+(?:the\s+)?branch"
+    r")\b"
+)
+_CHANGE_COURSE_RE = re.compile(
+    r"\b(?:"
+    r"(?:doi|thay doi|chon|chuyen|sua|cap nhat)\s+(?:lai\s+)?(?:lieu trinh|dich vu)(?:\s+khac)?"
+    r"|change\s+(?:the\s+)?(?:treatment|service)"
+    r")\b"
+)
+_CHANGE_PAYMENT_RE = re.compile(
+    r"\b(?:"
+    r"(?:doi|thay doi|chon|chuyen|sua|cap nhat)\s+(?:lai\s+)?(?:phuong thuc|thanh toan)"
+    r"|change\s+(?:the\s+)?payment"
+    r")\b"
+)
+
+
+def _is_change_time_request(message: str) -> bool:
+    return bool(_CHANGE_TIME_RE.search(unaccent(message)))
+
+
+def _is_change_date_request(message: str) -> bool:
+    return bool(_CHANGE_DATE_RE.search(unaccent(message)))
+
+
+def _is_change_branch_request(message: str) -> bool:
+    return bool(_CHANGE_BRANCH_RE.search(unaccent(message)))
+
+
+def _is_change_course_request(message: str) -> bool:
+    return bool(_CHANGE_COURSE_RE.search(unaccent(message)))
+
+
+def _is_change_payment_request(message: str) -> bool:
+    return bool(_CHANGE_PAYMENT_RE.search(unaccent(message)))
+
+
+def _schedule_validation_key(draft: dict[str, Any]) -> str:
+    return "|".join([
+        str(draft.get("planId") or ""),
+        str(draft.get("shopId") or ""),
+        str(draft.get("courseId") or ""),
+        str(draft.get("startDate") or ""),
+        str(draft.get("slotTime") or ""),
+        str(draft.get("fixedWeekday") if draft.get("fixedWeekday") is not None else ""),
+    ])
+
+
+def _localize_schedule_reason(reason: str | None, locale: str) -> str:
+    if not reason:
+        return "khung giờ không khả dụng" if locale == "vi" else "time is unavailable"
+    if locale != "vi":
+        return reason
+    mapping = {
+        "Branch is closed at this time": "chi nhánh không mở cửa hoặc không đủ thời gian phục vụ trọn vẹn liệu trình vào khung giờ này",
+        "Shop is not open for the requested time": "chi nhánh không mở cửa vào khung giờ này",
+        "Date is in the past": "ngày đã qua",
+        "Time is in the past": "giờ đã qua",
+        "No qualified therapist available": "không có kỹ thuật viên phù hợp còn trống",
+        "No bed available": "không còn giường trống",
+        "Service is not available at this branch": "liệu trình không áp dụng tại chi nhánh này",
+    }
+    return mapping.get(reason, reason)
 
 
 def _extract_phone(message: str) -> str | None:
@@ -391,6 +475,27 @@ class SelfServiceHandler:
             conversation.add_message("assistant", msg)
             return True, msg, None
 
+        if tool_name == "purchasePackage":
+            plain = unaccent(message).strip()
+            is_change = (
+                _is_change_time_request(message)
+                or _is_change_date_request(message)
+                or _is_change_branch_request(message)
+                or _is_change_course_request(message)
+                or _is_change_payment_request(message)
+                or plain in {"go back", "quay lai", "doi thong tin", "thay doi"}
+                or bool(re.search(r"\b([01]?\d|2[0-3]):([0-5]\d)\b", message))
+                or parse_date_expression(message) is not None
+            )
+            if is_change and not _is_affirmative(message):
+                state.pending_action = None
+                state.phase = ConversationPhase.GREETING
+                forward_msg = "đổi giờ" if plain in {"go back", "quay lai", "doi thong tin", "thay doi"} else message
+                ok, msg = await self._handle_purchase_package(
+                    forward_msg, state, conversation, detect_language(message)
+                )
+                return ok, msg, None
+
         if not _is_affirmative(message):
             msg = "Vui lòng xác nhận ('Có' / 'Xác nhận') hoặc hủy ('Không' / 'Hủy') thao tác này."
             conversation.add_message("assistant", msg)
@@ -423,6 +528,38 @@ class SelfServiceHandler:
             conversation.add_message("assistant", msg)
             return False, msg, None
 
+        if tool_name == "purchasePackage":
+            draft = state.package_purchase_draft
+            # Revalidate schedule availability immediately before purchase creation
+            if not draft.get("planId") or not draft.get("slotTime"):
+                state.pending_action = None
+                state.phase = ConversationPhase.GREETING
+                msg = await self._prompt_time_selection(
+                    draft, detect_language(message),
+                    prefix_error="Thông tin khung giờ chưa được xác nhận hợp lệ.",
+                )
+                conversation.add_message("assistant", msg)
+                return False, msg, None
+            ok_sched, err_sched, clear_date = await self._validate_package_schedule(
+                draft, detect_language(message), phone=expected_phone
+            )
+            if not ok_sched:
+                state.pending_action = None
+                state.phase = ConversationPhase.GREETING
+                draft.pop("slotTime", None)
+                draft.pop("validatedScheduleKey", None)
+                if clear_date:
+                    draft.pop("startDate", None)
+                    draft.pop("availableTimes", None)
+                    msg = f"{err_sched} Vui lòng nhập lại ngày bắt đầu mới (YYYY-MM-DD)."
+                else:
+                    await self._fetch_available_times_for_package(draft)
+                    msg = await self._prompt_time_selection(
+                        draft, detect_language(message), prefix_error=err_sched
+                    )
+                conversation.add_message("assistant", msg)
+                return False, msg, None
+
         shop_name_snapshot = state.package_purchase_draft.get("shopName")
         course_name_snapshot = state.package_purchase_draft.get("courseName")
         slot_time_snapshot = state.package_purchase_draft.get("slotTime")
@@ -446,6 +583,17 @@ class SelfServiceHandler:
                     conversation.history[-1][1] = msg
                     return False, msg, None
                 msg = "Phiên xác minh số điện thoại đã hết hạn. Vui lòng thử lại."
+            elif tool_name == "purchasePackage" and (
+                err.code in {ChatbotErrorCode.BUSINESS_RULE_VIOLATION, ChatbotErrorCode.VALIDATION_ERROR}
+                or any(k in err.message.lower() for k in ("schedule", "unavailable", "open", "closed", "slottime", "time"))
+            ):
+                draft = state.package_purchase_draft
+                draft.pop("slotTime", None)
+                draft.pop("validatedScheduleKey", None)
+                await self._fetch_available_times_for_package(draft)
+                msg = await self._prompt_time_selection(
+                    draft, detect_language(message), prefix_error=err.message
+                )
             else:
                 msg = f"Không thể thực hiện yêu cầu: {err.message}"
             conversation.add_message("assistant", msg)
@@ -772,6 +920,164 @@ class SelfServiceHandler:
         conversation.add_message("assistant", msg)
         return True, msg
 
+    async def _fetch_available_times_for_package(self, draft: dict[str, Any]) -> list[str]:
+        """Fetch available time slots from Flask for the selected branch, treatment, and start date."""
+        shop_id = draft.get("shopId")
+        course_id = draft.get("courseId")
+        start_date_str = draft.get("startDate")
+        if not shop_id or not course_id or not start_date_str:
+            draft.pop("availableTimes", None)
+            return []
+        try:
+            start_day = date.fromisoformat(start_date_str)
+        except (TypeError, ValueError):
+            draft.pop("availableTimes", None)
+            return []
+        duration = int(draft.get("serviceDuration") or 60)
+        try:
+            if self._registry.has("searchAvailableSlots"):
+                resp = await self._registry.get("searchAvailableSlots").execute(
+                    SearchAvailableSlotsRequest(
+                        shopId=int(shop_id),
+                        date=start_day,
+                        duration=duration,
+                        numberOfPeople=1,
+                        courseIds=str(course_id),
+                    )
+                )
+                slots = resp.data if resp.success else []
+                times = sorted({
+                    s.startTime.strftime("%H:%M")
+                    for s in slots
+                    if s.availableCapacity >= 1
+                })
+            else:
+                raw = await self._http.get(
+                    f"/shops/{int(shop_id)}/available-slots",
+                    params={
+                        "date": start_day.isoformat(),
+                        "duration": duration,
+                        "numberOfPeople": 1,
+                        "courseIds": str(course_id),
+                    },
+                )
+                raw_slots = raw.get("data") or [] if raw.get("success") else []
+                times = sorted({
+                    str(s.get("startTime") or "")[:5]
+                    for s in raw_slots
+                    if (s.get("availableCapacity") or 0) >= 1 and s.get("startTime")
+                })
+        except ChatbotError:
+            times = []
+        if times:
+            draft["availableTimes"] = times
+        else:
+            draft.pop("availableTimes", None)
+        return times
+
+    async def _validate_package_schedule(
+        self,
+        draft: dict[str, Any],
+        locale: str,
+        phone: str | None = None,
+    ) -> tuple[bool, str | None, bool]:
+        """Validate package schedule against Flask preview endpoint.
+
+        Returns (is_valid, error_message, should_clear_start_date).
+        """
+        plan_id = draft.get("planId")
+        start_date_str = draft.get("startDate")
+        slot_time = draft.get("slotTime")
+        if not plan_id or not start_date_str or not slot_time:
+            return False, "Thiếu thông tin ngày bắt đầu hoặc khung giờ.", False
+        try:
+            if self._registry.has("previewPackageSchedule"):
+                resp = await self._registry.get("previewPackageSchedule").execute(
+                    PreviewPackageScheduleRequest(
+                        planId=int(plan_id),
+                        startDate=start_date_str,
+                        shopId=draft.get("shopId"),
+                        courseId=draft.get("courseId"),
+                        slotTime=slot_time,
+                        weekday=draft.get("fixedWeekday"),
+                        phone=phone,
+                    )
+                )
+                preview = resp.data
+                all_available = preview.allAvailable
+                unavailable = preview.unavailableDates
+                service_duration = preview.serviceDuration
+            else:
+                params: dict[str, str | int] = {"startDate": start_date_str, "slotTime": slot_time}
+                if draft.get("shopId") is not None:
+                    params["shopId"] = int(draft["shopId"])
+                if draft.get("courseId") is not None:
+                    params["courseId"] = int(draft["courseId"])
+                if draft.get("fixedWeekday") is not None:
+                    params["weekday"] = int(draft["fixedWeekday"])
+                if phone:
+                    params["phone"] = phone
+                raw = await self._http.get(f"/packages/plans/{int(plan_id)}/preview", params=params)
+                pdata = raw.get("data") or {}
+                all_available = bool(pdata.get("allAvailable"))
+                unavailable = pdata.get("unavailableDates") or []
+                service_duration = int(pdata.get("serviceDuration") or 60)
+        except ChatbotError as err:
+            err_lower = err.message.lower()
+            clear_date = any(k in err_lower for k in ("startdate", "weekday", "date is in the past", "date cannot be in the past"))
+            return False, err.message, clear_date
+
+        draft["serviceDuration"] = service_duration
+        if all_available:
+            draft["validatedScheduleKey"] = _schedule_validation_key(draft)
+            draft.pop("availableTimes", None)
+            return True, None, False
+
+        first = unavailable[0] if unavailable else {}
+        bad_date = first.get("date") or start_date_str
+        bad_reason = _localize_schedule_reason(first.get("reason"), locale)
+        if locale == "en":
+            msg = f"The time **{slot_time}** on **{bad_date}** is unavailable ({bad_reason})."
+        else:
+            msg = f"Khung giờ **{slot_time}** ngày **{bad_date}** không khả dụng ({bad_reason})."
+        clear_date = first.get("reason") == "Date is in the past"
+        return False, msg, clear_date
+
+    async def _prompt_time_selection(
+        self,
+        draft: dict[str, Any],
+        locale: str,
+        *,
+        prefix_error: str | None = None,
+    ) -> str:
+        """Build a prompt asking the customer to pick an available time (with buttons when available)."""
+        times = draft.get("availableTimes") or []
+        branch_name = draft.get("shopName") or "chi nhánh đã chọn"
+        start_date_str = draft.get("startDate") or ""
+        if times:
+            if locale == "en":
+                prompt = (
+                    f"Please select an available time for **{start_date_str}** at **{branch_name}** below "
+                    f"(or enter another time like 10:00)."
+                )
+            else:
+                prompt = (
+                    f"Vui lòng chọn khung giờ khác cho ngày **{start_date_str}** tại **{branch_name}** bên dưới "
+                    f"(hoặc nhập giờ mong muốn, ví dụ: 10:00)."
+                )
+        else:
+            if locale == "en":
+                prompt = (
+                    f"No available time slots were found on **{start_date_str}** at **{branch_name}**. "
+                    f"Please enter another start date (YYYY-MM-DD) or time."
+                )
+            else:
+                prompt = (
+                    f"Hiện không có khung giờ trống phù hợp vào ngày **{start_date_str}** tại **{branch_name}**. "
+                    f"Vui lòng chọn ngày bắt đầu khác (YYYY-MM-DD) hoặc nhập giờ khác."
+                )
+        return f"{prefix_error}\n{prompt}" if prefix_error else prompt
+
     async def _handle_purchase_package(
         self,
         message: str,
@@ -823,6 +1129,7 @@ class SelfServiceHandler:
             draft["planName"] = chosen["name"]
             draft["packageType"] = chosen.get("packageType", "daily")
             draft["price"] = chosen["price"]
+            draft["serviceDuration"] = chosen.get("serviceDuration") or 60
             if chosen.get("shopId"):
                 draft["shopId"] = chosen["shopId"]
                 draft["shopName"] = chosen.get("shopName")
@@ -834,14 +1141,52 @@ class SelfServiceHandler:
             if chosen.get("fixedWeekday") is not None:
                 draft["fixedWeekday"] = chosen["fixedWeekday"]
 
-        # Extract startDate, slotTime, payment method from message
-        parsed_date = parse_date_expression(message)
-        if parsed_date:
-            draft["startDate"] = parsed_date["date"]
+        # Handle explicit change requests while preserving other selected package details
         time_match = re.search(r"\b([01]?\d|2[0-3]):([0-5]\d)\b", message)
-        if time_match:
-            draft["slotTime"] = f"{int(time_match.group(1)):02d}:{time_match.group(2)}"
+        parsed_date = parse_date_expression(message)
         method = _payment_method_from_text(message)
+
+        if _is_change_branch_request(message):
+            state.lookup_pending_phone = None
+            draft.pop("shopId", None)
+            draft.pop("shopName", None)
+            draft.pop("courseId", None)
+            draft.pop("courseName", None)
+            draft.pop("validatedScheduleKey", None)
+            draft.pop("availableTimes", None)
+        if _is_change_course_request(message):
+            state.lookup_pending_phone = None
+            draft.pop("courseId", None)
+            draft.pop("courseName", None)
+            draft.pop("validatedScheduleKey", None)
+            draft.pop("availableTimes", None)
+        if _is_change_date_request(message) and not parsed_date:
+            state.lookup_pending_phone = None
+            draft.pop("startDate", None)
+            draft.pop("validatedScheduleKey", None)
+            draft.pop("availableTimes", None)
+        if _is_change_payment_request(message) and not method:
+            draft.pop("method", None)
+        if _is_change_time_request(message) and not time_match:
+            state.lookup_pending_phone = None
+            draft.pop("slotTime", None)
+            draft.pop("validatedScheduleKey", None)
+            if draft.get("shopId") and draft.get("courseId") and draft.get("startDate"):
+                await self._fetch_available_times_for_package(draft)
+                msg = await self._prompt_time_selection(draft, locale)
+                conversation.add_message("assistant", msg)
+                return True, msg
+
+        # Extract startDate, slotTime, payment method from message
+        if parsed_date and parsed_date["date"] != draft.get("startDate"):
+            draft["startDate"] = parsed_date["date"]
+            draft.pop("validatedScheduleKey", None)
+            draft.pop("availableTimes", None)
+        if time_match:
+            new_slot_time = f"{int(time_match.group(1)):02d}:{time_match.group(2)}"
+            if new_slot_time != draft.get("slotTime"):
+                draft["slotTime"] = new_slot_time
+                draft.pop("validatedScheduleKey", None)
         if method:
             draft["method"] = method
 
@@ -854,10 +1199,12 @@ class SelfServiceHandler:
                 draft["shopId"] = matched_shop.shopId
                 draft["shopName"] = matched_shop.shopName
                 draft.pop("shops", None)
+                draft.pop("validatedScheduleKey", None)
             elif len(shops) == 1:
                 draft["shopId"] = shops[0].shopId
                 draft["shopName"] = shops[0].shopName
                 draft.pop("shops", None)
+                draft.pop("validatedScheduleKey", None)
             else:
                 draft["shops"] = [s.model_dump(mode="json") for s in shops]
                 msg = f"Bạn đã chọn **{draft['planName']}**. Vui lòng chọn chi nhánh áp dụng gói bên dưới:"
@@ -885,10 +1232,12 @@ class SelfServiceHandler:
                 draft["courseId"] = matched_course.courseId
                 draft["courseName"] = matched_course.courseName
                 draft.pop("courses", None)
+                draft.pop("validatedScheduleKey", None)
             elif len(courses) == 1:
                 draft["courseId"] = courses[0].courseId
                 draft["courseName"] = courses[0].courseName
                 draft.pop("courses", None)
+                draft.pop("validatedScheduleKey", None)
             else:
                 draft["courses"] = [c.model_dump(mode="json") for c in courses]
                 msg = (
@@ -899,6 +1248,11 @@ class SelfServiceHandler:
                 return True, msg
 
         if not draft.get("startDate") or not draft.get("slotTime"):
+            if draft.get("startDate") and not draft.get("slotTime"):
+                await self._fetch_available_times_for_package(draft)
+                msg = await self._prompt_time_selection(draft, locale)
+                conversation.add_message("assistant", msg)
+                return True, msg
             missing = []
             if not draft.get("startDate"):
                 missing.append("ngày bắt đầu (ví dụ: ngày mai hoặc YYYY-MM-DD)")
@@ -912,17 +1266,35 @@ class SelfServiceHandler:
             conversation.add_message("assistant", msg)
             return True, msg
 
+        # Validate date, operating hours, treatment duration, and recurring schedule via Flask BEFORE payment/OTP
+        if draft.get("validatedScheduleKey") != _schedule_validation_key(draft):
+            ok_sched, err_sched, clear_date = await self._validate_package_schedule(
+                draft, locale, phone=state.lookup_access_phone or state.self_service_phone
+            )
+            if not ok_sched:
+                draft.pop("slotTime", None)
+                draft.pop("validatedScheduleKey", None)
+                if clear_date:
+                    draft.pop("startDate", None)
+                    draft.pop("availableTimes", None)
+                    msg = f"{err_sched}\nVui lòng nhập ngày bắt đầu khác (YYYY-MM-DD)."
+                else:
+                    await self._fetch_available_times_for_package(draft)
+                    msg = await self._prompt_time_selection(draft, locale, prefix_error=err_sched)
+                conversation.add_message("assistant", msg)
+                return True, msg
+
         if not draft.get("method"):
             msg = "Vui lòng chọn phương thức thanh toán bên dưới:"
             conversation.add_message("assistant", msg)
             return True, msg
 
-        # Verify phone + OTP before confirmation
+        # Verify phone + OTP only after all package details & schedule are validated
         phone, challenge_msg = await self._ensure_verified(message, state, conversation)
         if not phone:
             return True, challenge_msg or ""
 
-        # Prepare PendingAction and ask for explicit confirmation
+        # Prepare PendingAction and ask for explicit confirmation with only validated details
         args: dict[str, Any] = {
             "phoneNumber": phone,
             "planId": draft["planId"],
@@ -939,11 +1311,16 @@ class SelfServiceHandler:
         state.pending_action = PendingAction(tool_name="purchasePackage", arguments=args)
         state.phase = ConversationPhase.CONFIRMING_ACTION
         method_label = "Chuyển khoản QR" if draft["method"] == "qr" else "Tiền mặt tại quầy"
+        time_label = (
+            f"**{draft['startDate']}** (giờ cố định hàng tuần: **{draft['slotTime']}**)"
+            if draft.get("packageType") == "weekly"
+            else f"**{draft['startDate']}** lúc **{draft['slotTime']}**"
+        )
         msg = (
             f"Vui lòng xác nhận thông tin mua gói:\n"
             f"- Gói: **{draft['planName']}** — **{_fmt_vnd(draft['price'])}**\n"
             f"- Chi nhánh: {draft.get('shopName')} | Liệu trình: {draft.get('courseName')}\n"
-            f"- Bắt đầu từ: **{draft['startDate']}** lúc **{draft['slotTime']}**\n"
+            f"- Bắt đầu từ: {time_label}\n"
             f"- Phương thức thanh toán: **{method_label}**\n"
             f"Bạn xác nhận mua gói này chứ? (Trả lời 'Có' để xác nhận hoặc 'Không' để hủy)"
         )

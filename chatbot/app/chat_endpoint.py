@@ -103,6 +103,7 @@ from chatbot.tools.search_tools import (
     ListPackagePlansTool,
     ListTherapistsTool,
     LookupBookingTool,
+    PreviewPackageScheduleTool,
     SearchAvailableSlotsTool,
     SearchBookingSlotsTool,
     SearchCoursesTool,
@@ -578,6 +579,7 @@ class ChatEndpoint:
         self._tool_registry.register("modifyBooking", ModifyBookingTool(self._http_client))
         self._tool_registry.register("cancelBooking", CancelBookingTool(self._http_client))
         self._tool_registry.register("listPackagePlans", ListPackagePlansTool(self._http_client))
+        self._tool_registry.register("previewPackageSchedule", PreviewPackageScheduleTool(self._http_client))
         self._tool_registry.register("listCustomerPackages", ListCustomerPackagesTool(self._http_client))
         self._tool_registry.register("getPackageDetail", GetPackageDetailTool(self._http_client))
         self._tool_registry.register(
@@ -800,6 +802,10 @@ class ChatEndpoint:
         if isinstance(choice, GuestsChoice):
             return f"{choice.numberOfPeople} people", f"{choice.numberOfPeople} guests"
         if isinstance(choice, TimeChoice):
+            if state.self_service_action == "purchase_package":
+                value = choice.startTime.strftime("%H:%M")
+                day_str = choice.date.isoformat()
+                return f"{value} on {day_str}", f"{value} on {day_str}"
             candidate = state.model_copy(deep=True)
             candidate.booking_context.date = choice.date.isoformat()
             try:
@@ -1084,15 +1090,22 @@ class ChatEndpoint:
                     }
                     or (
                         state.self_service_action is not None
-                        and classified.intent not in {
-                            IntentType.BOOK_MASSAGE,
-                            IntentType.LOOKUP_BOOKING,
-                            IntentType.CANCEL_BOOKING,
-                            IntentType.MODIFY_BOOKING,
-                            IntentType.GREETING,
-                            IntentType.GOODBYE,
-                            IntentType.HELP,
-                        }
+                        and (
+                            classified.intent not in {
+                                IntentType.BOOK_MASSAGE,
+                                IntentType.LOOKUP_BOOKING,
+                                IntentType.CANCEL_BOOKING,
+                                IntentType.MODIFY_BOOKING,
+                                IntentType.GREETING,
+                                IntentType.GOODBYE,
+                                IntentType.HELP,
+                            }
+                            or (
+                                state.self_service_action == "purchase_package"
+                                and classified.intent == IntentType.MODIFY_BOOKING
+                                and not re.search(r"\b(?:bk\d+|lich dat|lich hen|booking)\b", unaccent(message))
+                            )
+                        )
                     )
                 ):
                     ss_res = await self._self_service.handle(classified.intent, message, state, conversation)
