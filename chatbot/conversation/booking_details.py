@@ -5,7 +5,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from chatbot.conversation.language import unaccent
+from chatbot.conversation.language import normalize_phone_numbers, unaccent
 
 LOCAL_ZONE = ZoneInfo("Asia/Ho_Chi_Minh")
 
@@ -183,7 +183,7 @@ def extract_booking_details(message: str) -> dict[str, str | int]:
         unit = duration.group(2)
         details["duration"] = amount * 60 if unit.startswith(("hour", "hr")) else amount
 
-    phone = re.search(r"(?<!\d)\d{9,11}(?!\d)", text)
+    phone = re.search(r"(?<!\d)\d{10,11}(?!\d)", normalize_phone_numbers(text))
     if phone:
         details["phone_number"] = phone.group()
 

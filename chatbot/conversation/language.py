@@ -163,7 +163,8 @@ VI_REPLIES = {
     "The previous confirmation expired. I rechecked the time. ": "Lượt xác nhận trước đã hết hạn. Tôi đã kiểm tra lại giờ. ",
     "I couldn't check availability right now. Please try again.": "Hiện chưa kiểm tra được giờ trống. Vui lòng thử lại.",
     "Please provide a booking phone number, for example 0901234567.": "Vui lòng cung cấp số điện thoại đặt lịch, ví dụ 0901234567.",
-    "Please confirm or cancel this booking.": "Vui lòng xác nhận hoặc hủy lịch hẹn này.",
+    "That phone number looks incomplete or invalid. Please enter 10-11 digits, for example 0901234567.": "Số điện thoại chưa đủ hoặc chưa đúng định dạng. Vui lòng nhập lại 10-11 chữ số, ví dụ 0901234567.",
+    "Please confirm or cancel this booking.":"Vui lòng xác nhận hoặc hủy lịch hẹn này.",
     "Please confirm these booking details or tell me what to change.": "Vui lòng xác nhận thông tin đặt lịch hoặc cho biết điều cần sửa.",
     "Sure. What would you like to change?": "Được. Bạn muốn thay đổi thông tin nào?",
     "I couldn't check shops right now. Your booking details are saved; please try again.": "Hiện chưa kiểm tra được chi nhánh. Thông tin đặt lịch của bạn vẫn được giữ; vui lòng thử lại.",
@@ -570,6 +571,77 @@ def _vi_number(words: list[str]) -> int | None:
             return tens * 10
         return tens * 10 + _VI_DIGITS[rest[0]] if len(rest) == 1 and rest[0] in _VI_DIGITS else None
     return None
+
+
+_PHONE_UNIT_AFTER = re.compile(r"^\s*(?:gio|h\b|phut|nguoi|khach|am\b|pm\b|ngay|thang)", re.IGNORECASE)
+_PHONE_DIGITISH = re.compile(r"^\+?\d+[.,\-]?$")
+
+
+def _words_to_phone_digits(text: str) -> str:
+    """Spelled-out digits ("không chín một một ...") become digits, but only inside a long
+    run (9+ digits) so ordinary words such as "năm" or "ba" are left alone."""
+    tokens = re.split(r"(\s+)", text)
+    idx = [i for i, t in enumerate(tokens) if t and not t.isspace()]
+
+    def digit_count(token: str) -> int:
+        plain = re.sub(r"[^\w]", "", unaccent(token)).lower()
+        if plain in _VI_DIGITS:
+            return 1
+        return len(re.sub(r"\D", "", token)) if _PHONE_DIGITISH.match(token) else 0
+
+    pos = 0
+    while pos < len(idx):
+        if digit_count(tokens[idx[pos]]) == 0:
+            pos += 1
+            continue
+        start = pos
+        while pos < len(idx) and digit_count(tokens[idx[pos]]) > 0:
+            pos += 1
+        run = idx[start:pos]
+        if sum(digit_count(tokens[i]) for i in run) >= 9:
+            for i in run:
+                plain = re.sub(r"[^\w]", "", unaccent(tokens[i])).lower()
+                if plain in _VI_DIGITS:
+                    tokens[i] = str(_VI_DIGITS[plain])
+    return "".join(tokens)
+
+
+def normalize_phone_numbers(text: str) -> str:
+    """Join a phone number that speech-to-text or the customer split into pieces.
+
+    "0911 33333", "0911.333.33", "09 11 33 33 33" and "không chín một một ..." all become
+    "091133333". Only runs that start with 0, 84 or +84 and hold 9-15 digits are joined, so
+    dates, times and counts stay as they are. The length is *not* checked here: a number
+    with the wrong number of digits is left joined so the booking flow can ask again.
+    """
+    text = _words_to_phone_digits(text)
+
+    def join(match: re.Match[str]) -> str:
+        raw = match.group(0)
+        groups = [g for g in re.split(r"[ .,\-]+", raw) if g]
+        tail = text[match.end():]
+        # "0911 33333 10 giờ": the trailing "10" belongs to the time, not the phone.
+        if len(groups) > 2 and len(groups[-1]) <= 2 and _PHONE_UNIT_AFTER.match(unaccent(tail)):
+            tail_group = groups.pop()
+            rest = " " + tail_group
+        else:
+            rest = ""
+        digits = "".join(groups)
+        bare = digits.lstrip("+")
+        if not (digits.startswith("0") or bare.startswith("84")) or not 9 <= len(bare) <= 15:
+            return raw
+        return digits + rest
+
+    return re.sub(r"(?<![\w+])\+?\d(?:[ .,\-]{0,2}\d){7,16}(?!\d)", join, text)
+
+
+def looks_like_phone_attempt(text: str) -> bool:
+    """True when the message holds a long digit run that is probably a phone number."""
+    for match in re.finditer(r"(?<![\w+])\+?\d(?:[ .,\-]{0,2}\d){5,}", normalize_phone_numbers(text)):
+        digits = re.sub(r"\D", "", match.group(0))
+        if digits.startswith(("0", "84")):
+            return True
+    return False
 
 
 def spoken_numbers_to_digits(text: str) -> str:
