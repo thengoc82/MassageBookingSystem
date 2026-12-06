@@ -41,7 +41,7 @@ Xác thực OTP giúp bảo vệ thông tin lịch hẹn của bạn. Bạn yêu
 
 ## Nếu tôi đến muộn thì sao?
 
-Thời gian chờ tối đa khi đến muộn, quy định rút ngắn thời lượng hoặc phụ phí đến muộn chưa được công bố trong tài liệu này. Vui lòng liên hệ trực tiếp chi nhánh về thời gian bạn đến; chatbot không thể cam kết kéo dài hoặc dời giờ hẹn.
+Nếu bạn báo trước: trễ dưới 15 phút thì giữ lịch và cố gắng phục vụ đủ thời lượng; trễ 15–30 phút tiệm kiểm tra lịch trống, có thể rút ngắn liệu trình hoặc đổi khung giờ; trễ 30–60 phút ưu tiên chuyển sang khung giờ khác nếu không đủ thời gian. Nếu tiệm không thể tiếp nhận, bạn được hỗ trợ đổi lịch, không bị tính no-show và tiền cọc được bảo lưu khi đổi lịch; mọi thay đổi về thời lượng hoặc dịch vụ cần bạn xác nhận trước khi bắt đầu. Nếu không báo trước, quy định đến trễ: trễ dưới 10 phút vẫn được phục vụ đủ thời lượng nếu lịch cho phép; trễ 10–15 phút có thể phải rút ngắn liệu trình để kịp lịch khách sau; trễ 15–30 phút tiệm có thể điều chỉnh liệu trình, nhân viên hoặc phòng; trễ trên 30 phút ưu tiên đổi lịch hoặc hủy, nếu không báo trước có thể bị tính là không đến (no-show). Thời gian trễ không được bù, nên đến sớm 10–15 phút. Tiền cọc (nếu có) xử lý theo chính sách đã công bố, không tự động mất chỉ vì đến trễ. Hãy cho chatbot biết bạn dự kiến trễ bao nhiêu phút và liệu trình dài bao nhiêu phút để được tính thời gian còn lại.
 
 ## Tôi có thể đến trực tiếp không cần đặt trước (walk-in) không?
 

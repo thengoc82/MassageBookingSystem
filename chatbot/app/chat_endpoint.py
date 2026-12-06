@@ -21,6 +21,8 @@ from chatbot.app.chat_choices import (
 from chatbot.app.config import Settings
 from chatbot.app.llm import LLMService, OpenAILLMService
 from chatbot.app.local_stt import LocalWhisper, local_stt_installed
+from chatbot.conversation.calculator import calculate
+from chatbot.conversation.smalltalk import is_late_question, late_arrival_reply, no_answer_reply, small_talk_reply
 from chatbot.conversation.booking_details import (
     LOCAL_ZONE,
     ambiguous_booking_fields,
@@ -42,7 +44,8 @@ from chatbot.conversation.self_service import SelfServiceHandler, classify_self_
 from chatbot.conversation.inquiries import InformationAssistant, classify_information, service_concepts
 from chatbot.conversation.speech_vocab import COMMAND_PHRASES, build_hint, correct_transcript
 from chatbot.conversation.language import (
-    canonicalize_vietnamese, detect_language, localize_reply, spoken_numbers_to_digits, unaccent,
+    canonicalize_vietnamese, detect_language, localize_reply, looks_like_phone_attempt,
+    normalize_phone_numbers, spoken_numbers_to_digits, unaccent,
 )
 from chatbot.conversation.planner import Planner
 from chatbot.conversation.response_generator import ResponseGenerator
@@ -659,6 +662,27 @@ class ChatEndpoint:
         self._speech_names_cache = (time_module.time(), names)
         return names
 
+    def _get_local_stt(self) -> LocalWhisper:
+        if self._local_stt is None:
+            self._local_stt = LocalWhisper(
+                self._settings.local_stt_model, self._settings.local_stt_device,
+                self._settings.local_stt_compute_type)
+        return self._local_stt
+
+    def start_stt_warmup(self) -> None:
+        """Load the offline speech model in the background so the first voice message is not slow."""
+        if self._settings.openai_api_key or not (self._settings.local_stt_enabled and local_stt_installed()):
+            return
+
+        async def run() -> None:
+            try:
+                await self._get_local_stt().warm_up()
+                self._logger.info("Local speech model ready")
+            except Exception:
+                self._logger.warning("Speech model warm-up failed", exc_info=True)
+
+        self._stt_warmup_task = asyncio.create_task(run())
+
     async def transcribe_audio(self, audio: bytes, content_type: str, session_id: str,
                                locale: str | None) -> str:
         """Speech-to-text for a recorded voice message; the text then goes through /chat."""
@@ -676,17 +700,17 @@ class ChatEndpoint:
         client = getattr(self._llm_service, "client", None) if self._settings.openai_api_key else None
         if client is None:
             # No OpenAI key: transcribe on this machine with faster-whisper.
-            if self._local_stt is None:
-                self._local_stt = LocalWhisper(
-                    self._settings.local_stt_model, self._settings.local_stt_device,
-                    self._settings.local_stt_compute_type)
+            started = time_module.time()
             try:
-                text = await self._local_stt.transcribe(audio, extension, locale, hint)
-                self._logger.info("Local transcript", extra={"engine": self.transcription_engine, "raw_text": text})
+                text = await self._get_local_stt().transcribe(audio, extension, locale, hint)
+                self._logger.info("Local transcript", extra={
+                    "engine": self.transcription_engine, "raw_text": text,
+                    "seconds": round(time_module.time() - started, 2)})
             except Exception as exc:
                 self._logger.exception("Local speech transcription failed", extra={"error": str(exc)})
                 raise HTTPException(status_code=502, detail="Speech recognition failed") from exc
-            return spoken_numbers_to_digits(correct_transcript(text, terms) if locale == "vi" else text)
+            return normalize_phone_numbers(
+                spoken_numbers_to_digits(correct_transcript(text, terms) if locale == "vi" else text))
         options: dict[str, str] = {}
         if locale == "vi":
             # Pin Vietnamese (short clips are often misdetected). An English UI leaves
@@ -703,7 +727,8 @@ class ChatEndpoint:
             raise HTTPException(status_code=502, detail="Speech recognition failed") from exc
         # Whisper writes "mười ba giờ" in words; the booking parsers read digits.
         text = (result.text or "").strip()
-        return spoken_numbers_to_digits(correct_transcript(text, terms) if locale == "vi" else text)
+        return normalize_phone_numbers(
+            spoken_numbers_to_digits(correct_transcript(text, terms) if locale == "vi" else text))
 
     async def close(self) -> None:
         """Clean up resources."""
@@ -1094,8 +1119,9 @@ class ChatEndpoint:
             else:
                 displayed_choice = user_text
             draft_text = spoken_numbers_to_digits(user_text) if detect_language(user_text) == "vi" else user_text
-            message = (canonicalize_vietnamese(draft_text)
-                       if detect_language(user_text) == "vi" else user_text)
+            message = normalize_phone_numbers(
+                canonicalize_vietnamese(draft_text)
+                if detect_language(user_text) == "vi" else user_text)
             prior_write_status = state.last_write_status
             if state.pending_action and state.pending_action.status == "in_progress":
                 set_operation_id(str(state.pending_action.arguments.get("idempotencyKey") or ""))
@@ -1138,6 +1164,16 @@ class ChatEndpoint:
                 response_data = response.data
                 response_success = response.success
                 metrics.incr("go_back_total")
+            elif (request.choice is None
+                  and state.phase in {ConversationPhase.GREETING, ConversationPhase.BOOKING_COMPLETE}
+                  and not state.lookup_awaiting_phone and not is_late_question(message)
+                  and (calc := calculate(message, state.information_context.pending_calc,
+                                         detect_language(message) != "en")) is not None):
+                calc_reply, state.information_context.pending_calc = calc
+                conversation.add_message("assistant", calc_reply)
+                response = IntentResponse(True, calc_reply, state, conversation)
+                state, response_message, response_data, response_success = (
+                    response.state, response.message, response.data, response.success)
             elif isinstance(request.choice, ServiceConfirmationChoice):
                 response = await self._confirm_service_selection(state, conversation)
                 state, response_message, response_data, response_success = (
@@ -1808,7 +1844,9 @@ class ChatEndpoint:
                 state.record_draft_change("phone_number", None, "awaiting_value")
                 state.pending_action = None
                 state.phase = ConversationPhase.COLLECTING_PHONE
-                msg = "What phone number should we use for the booking?"
+                msg = ("That phone number looks incomplete or invalid. Please enter 10-11 digits, for example 0901234567."
+                       if looks_like_phone_attempt(message)
+                       else "What phone number should we use for the booking?")
                 conversation.add_message("assistant", msg)
                 return IntentResponse(True, msg, state, conversation)
             ctx.phone_number = phone.group(0)
@@ -3193,6 +3231,8 @@ class ChatEndpoint:
         if not phone:
             if state.awaiting_booking_verification and state.lookup_pending_phone:
                 msg = "Please enter the 6-digit verification code sent to your phone."
+            elif looks_like_phone_attempt(message):
+                msg = "That phone number looks incomplete or invalid. Please enter 10-11 digits, for example 0901234567."
             else:
                 msg = "Please provide a booking phone number, for example 0901234567."
             conversation.add_message("assistant", msg)
@@ -3828,6 +3868,10 @@ class ChatEndpoint:
 
         if intent.intent == IntentType.UNKNOWN:
             info = state.information_context
+            chat = small_talk_reply(message, (detect_language(message) or "vi") == "vi")
+            if chat:
+                conversation.add_message("assistant", chat)
+                return IntentResponse(True, chat, state, conversation)
             if detect_language(message) == "vi":
                 if info.last_kind == "course" and info.last_names:
                     response_message = (f"Bạn muốn xem giá, mô tả hay đặt lịch cho {info.last_names[0]}? "
@@ -4935,6 +4979,11 @@ class ChatEndpoint:
         metrics: Any,
     ) -> IntentResponse:
         assert self._tool_registry is not None
+        if is_late_question(message):
+            msg = late_arrival_reply(message, detect_language(message) != "en") + self._booking_resume_prompt(state)
+            state.information_context.pending_calc = {"kind": "late"}
+            conversation.add_message("assistant", msg)
+            return IntentResponse(True, msg, state, conversation)
         if _is_price_question(message) or _is_hours_question(message) or _is_catalog_question(message):
             return await self._run_live_shop_information(message, state, conversation, metrics)
         plain_msg = unaccent(message)
@@ -5000,12 +5049,7 @@ class ChatEndpoint:
                     "from our knowledge base. Please consult a qualified clinician."
                 )
             else:
-                msg = (
-                    "Tôi chưa tìm thấy thông tin xác thực cho câu hỏi này trong tài liệu hướng dẫn. "
-                    "Bạn vui lòng hỏi trực tiếp chi nhánh để được hỗ trợ chính xác."
-                    if is_vi
-                    else "I couldn't find a reliable answer in our knowledge base. Please ask the shop directly."
-                )
+                msg = small_talk_reply(message, is_vi) or no_answer_reply(is_vi)
         else:
             sources = "; ".join(dict.fromkeys(
                 f"{item.citation.document_title} — {item.citation.heading}"
@@ -5111,6 +5155,7 @@ def create_app() -> FastAPI:
     @app.on_event("startup")
     async def startup() -> None:
         await chat_endpoint.initialize()
+        chat_endpoint.start_stt_warmup()
 
     @app.on_event("shutdown")
     async def shutdown() -> None:

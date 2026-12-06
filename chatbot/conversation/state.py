@@ -106,6 +106,7 @@ class InformationContext(BaseModel):
     last_kind: Literal["shop", "course", "therapist"] | None = None
     last_ids: list[int] = Field(default_factory=list)
     last_names: list[str] = Field(default_factory=list)
+    pending_calc: dict | None = None  # a calculation waiting for the customer's number
 
 
 class ConversationState(BaseModel):

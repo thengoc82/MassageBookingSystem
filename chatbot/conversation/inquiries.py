@@ -12,6 +12,7 @@ from chatbot.conversation.booking_details import (
 )
 from chatbot.conversation.catalog import valid_course_options
 from chatbot.conversation.language import detect_language, unaccent
+from chatbot.conversation.smalltalk import is_late_question
 from chatbot.conversation.state import ConversationPhase, ConversationState
 from chatbot.models import (
     GetTherapistProfileRequest,
@@ -74,12 +75,41 @@ def _recommendation_request(text: str) -> bool:
                 or preference_request or personal_concern)
 
 
+_STAFF_WORDS = r"(?:therapists?|staff|nhan vien|ky thuat vien|nv|ktv|masseur|masseuse|tho)"
+
+
+def _staff_filters(text: str) -> dict:
+    """Personal-ish things a customer may ask about staff: gender, languages, experience."""
+    filters: dict = {}
+    if re.search(rf"\b(?:{_STAFF_WORDS}\s+nu|nu\s+{_STAFF_WORDS}|female|women|woman|lady|ladies|co gai|chi gai)\b", text):
+        filters["gender"] = "female"
+    elif re.search(rf"\b(?:{_STAFF_WORDS}\s+nam|nam\s+{_STAFF_WORDS}|male|men|man)\b(?!\s*(?:nay|ngoai|sau|truoc))", text):
+        filters["gender"] = "male"
+    languages = {"english": r"tieng anh|english", "japanese": r"tieng nhat|japanese", "korean": r"tieng han|korean",
+                 "chinese": r"tieng trung|tieng hoa|chinese|mandarin", "vietnamese": r"tieng viet|vietnamese"}
+    for name, pattern in languages.items():
+        if re.search(rf"\b(?:{pattern})\b", text):
+            filters["language"] = name
+    if re.search(r"\b(?:kinh nghiem|experience[d]?|lau nam|senior|gioi nhat|best|top)\b", text):
+        filters["experience"] = True
+    return filters
+
+
+def _asks_who_does_service(text: str) -> bool:
+    """"Ai làm massage chân?" / "who does foot massage" without saying the word staff."""
+    has_service = bool(_concepts(text)) or bool(re.search(r"\b(?:massage|dich vu|lieu trinh|course|service)\b", text))
+    return has_service and bool(re.search(
+        r"\b(?:ai|nguoi nao|who)\b.{0,25}\b(?:lam|biet|chuyen|gioi|do|does|can|offers?|performs?|specializ\w*)\b", text))
+
+
 def classify_information(message: str, state: ConversationState) -> IntentType | None:
     """Classify explicit read requests before the booking state consumes them."""
     text = unaccent(message)
     ctx = state.information_context
     if re.fullmatch(r"show(?: me)? shops?", text.strip()):
         return None
+    if is_late_question(message):
+        return IntentType.POLICY_FAQ
     if state.phase == ConversationPhase.SELECTING_THERAPIST and not re.search(
         r"\b(?:who|what|which|when|where|available|free|schedule|profile|tell me|"
         r"ai|nao|khi nao|ranh|lich lam|thong tin)\b", text
@@ -124,6 +154,8 @@ def classify_information(message: str, state: ConversationState) -> IntentType |
                  r"co the chon (?:nhan vien|ky thuat vien)|dat lich nhom)\b", text):
         return IntentType.BOOKING_INQUIRY
     staff = bool(re.search(r"\b(?:therapist|staff|therapists|nhan vien|ky thuat vien)\b", text))
+    if _asks_who_does_service(text) and state.phase != ConversationPhase.SELECTING_THERAPIST:
+        return IntentType.STAFF_INQUIRY
     available = bool(re.search(r"\b(?:available|free|availability|ranh|trong|con cho)\b", text))
     if staff or (ctx.last_kind == "therapist" and re.search(r"\b(?:which ones|who|they|nhung ai)\b", text)):
         if available or re.search(r"\b(?:which ones|who)\b.*\b(?:today|tomorrow|\d{4}-\d{2}-\d{2})\b", text):
@@ -131,6 +163,8 @@ def classify_information(message: str, state: ConversationState) -> IntentType |
         if re.search(r"\b(?:schedule|shift|working hours|lich lam|ca lam)\b", text):
             return IntentType.SCHEDULE_INQUIRY
         if re.search(r"\b(?:who|what|which|tell me|list|show|profile|about|ai|nao|thong tin|xem|liet ke)\b", text):
+            return IntentType.STAFF_INQUIRY
+        if _staff_filters(text) or _concepts(text) or re.search(r"\b(?:any|co|do you have|have|con)\b", text):
             return IntentType.STAFF_INQUIRY
         return None
     if re.search(r"\bwhat time\b.*\b(?:open|close)\b", text):
@@ -717,11 +751,114 @@ class InformationAssistant:
                 return True
         return False
 
+    async def _staff_search(self, message: str, state: ConversationState, shops: list,
+                            named_shops: list, filters: dict) -> InquiryResult | None:
+        """Who does a service / which staff are female, speak English, or most experienced.
+
+        Answers from live therapist profiles (course ids, gender, languages, experience), so it
+        stays correct when the roster changes. Returns None to let the single-therapist flow run.
+        """
+        ctx = state.information_context
+        text = unaccent(message)
+        vi = (detect_language(message) or self.locale) == "vi"
+        current = next((s for s in shops if s.shopId == (ctx.shop_id or state.booking_context.shop_id)), None)
+        targets = named_shops or ([current] if current else shops)
+        wanted = _concepts(text)
+        name_query = re.sub(r"\b(?:ngay mai|sang mai|chieu mai)\b", "", text)
+        gender_words = {"female": ("female", "f", "nu", "woman"), "male": ("male", "m", "nam", "man")}
+        language_words = {"english": ("english", "anh"), "japanese": ("japan", "nhat"), "korean": ("korea", "han"),
+                          "chinese": ("chin", "trung", "hoa", "mandarin"), "vietnamese": ("viet",)}
+        sections: list[str] = []
+        shown_ids: list[int] = []
+        asked_course = ""
+        for shop in targets:
+            listed = await self.tools.get("listTherapists").execute(ListTherapistsRequest(shopId=shop.shopId))
+            if not listed.success:
+                raise ValueError("staff lookup failed")
+            staff = list(listed.data)
+            if _mentioned(name_query, staff, "name"):
+                return None
+            course_ids: set[int] | None = None
+            if wanted or re.search(r"\b(?:massage|dich vu|lieu trinh|course|service)\b", text):
+                catalog = await self.tools.get("searchCourses").execute(SearchCoursesRequest(shopId=shop.shopId))
+                if not catalog.success:
+                    raise ValueError("catalog lookup failed")
+                matched = _mentioned(message, catalog.data, "courseName")
+                if not matched and wanted:
+                    matched = [c for c in catalog.data if wanted & _concepts(c.courseName)]
+                if matched:
+                    course_ids = {c.courseId for c in matched}
+                    asked_course = asked_course or matched[0].courseName
+                elif wanted:
+                    continue  # this branch has no such service
+            if course_ids is not None:
+                staff = [p for p in staff if course_ids & set(p.courseIds)
+                         or (wanted and wanted & _concepts(p.specialties or ""))]
+            if "gender" in filters:
+                keys = gender_words[filters["gender"]]
+                staff = [p for p in staff if (p.gender or "").strip().casefold() in keys]
+            if "language" in filters:
+                keys = language_words[filters["language"]]
+                staff = [p for p in staff if any(k in unaccent(p.languages or "") for k in keys)]
+            if filters.get("experience"):
+                staff = sorted((p for p in staff if p.experienceYears is not None),
+                               key=lambda p: -(p.experienceYears or 0))[:3]
+            if not staff:
+                continue
+            lines = []
+            for p in staff:
+                traits = []
+                if p.gender:
+                    traits.append(("nữ" if p.gender.casefold() in gender_words["female"] else "nam") if vi
+                                  else p.gender.casefold())
+                if p.experienceYears is not None:
+                    traits.append(f"{p.experienceYears} năm kinh nghiệm" if vi else f"{p.experienceYears} years' experience")
+                if p.languages:
+                    traits.append(p.languages)
+                lines.append(f"- {p.name}" + (f" ({', '.join(traits)})" if traits else "")
+                             + (f" — {p.specialties}" if p.specialties else ""))
+                shown_ids.append(p.therapistId)
+            sections.append((f"Tại {shop.shopName}:" if vi else f"At {shop.shopName}:") + "\n" + "\n".join(lines))
+        criteria = []
+        if asked_course:
+            criteria.append(asked_course)
+        if "gender" in filters:
+            criteria.append(("nhân viên nữ" if filters["gender"] == "female" else "nhân viên nam") if vi
+                            else f"{filters['gender']} therapists")
+        if "language" in filters:
+            criteria.append(filters["language"])
+        label = ", ".join(criteria)
+        if not sections:
+            if vi:
+                msg = (f"Hiện mình không thấy nhân viên nào phù hợp với yêu cầu{(' (' + label + ')') if label else ''} "
+                       "trong danh sách công khai. Bạn có thể bỏ bớt điều kiện (ví dụ không chọn giới tính), "
+                       "hoặc chọn “không ưu tiên” để hệ thống xếp nhân viên còn trống khi đặt lịch.")
+            else:
+                msg = (f"I can't see any public therapist matching{(' (' + label + ')') if label else ''}. "
+                       "You can relax a condition (e.g. any gender) or choose “no preference” when booking so the "
+                       "system assigns whoever is free.")
+            return InquiryResult(msg, success=True)
+        ctx.last_kind, ctx.last_ids = "therapist", shown_ids
+        if len(targets) == 1:
+            ctx.shop_id = targets[0].shopId
+        intro = ((f"Nhân viên phù hợp{(' với ' + label) if label else ''}:\n") if vi
+                 else f"Matching therapists{(' for ' + label) if label else ''}:\n")
+        outro = ("\nBạn muốn mình kiểm tra giờ trống của ai đó, hoặc đặt lịch với nhân viên này không? (Lịch chỉ được giữ chỗ khi bạn xác nhận.)"
+                 if vi else "\nWant me to check someone's free times or book with a specific therapist? (Nothing is booked until you confirm.)")
+        return InquiryResult(intro + "\n\n".join(sections) + outro)
+
     async def _staff(self, message: str, state: ConversationState, availability: bool) -> InquiryResult:
         vi = (detect_language(message) or self.locale) == "vi"
         shops = await self._shop_list()
         ctx = state.information_context
         named_shops = _mentioned(message, shops, "shopName")
+        text_plain = unaccent(message)
+        filters = _staff_filters(text_plain)
+        if not availability and (filters or _concepts(text_plain)
+                                 or re.search(r"\b(?:massage|dich vu|lieu trinh)\b", text_plain)):
+            found = await self._staff_search(message, state, shops, named_shops, filters)
+            if found is not None:
+                return found
         shop = named_shops[0] if named_shops else next(
             (s for s in shops if s.shopId == (ctx.shop_id or state.booking_context.shop_id)), None)
         if not shop and len(shops) == 1:

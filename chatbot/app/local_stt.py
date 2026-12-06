@@ -25,8 +25,21 @@ class LocalWhisper:
         if self._model is None:
             from faster_whisper import WhisperModel
 
-            self._model = WhisperModel(self._model_name, device=self._device, compute_type=self._compute_type)
+            self._model = WhisperModel(
+                self._model_name, device=self._device, compute_type=self._compute_type,
+                cpu_threads=os.cpu_count() or 4)
         return self._model
+
+    def _warm_up(self) -> None:
+        """Load the model and decode one second of silence so the first real clip is fast."""
+        import numpy as np
+
+        segments, _ = self._load().transcribe(np.zeros(16000, dtype="float32"), language="vi", beam_size=1)
+        list(segments)
+
+    async def warm_up(self) -> None:
+        async with self._lock:
+            await asyncio.to_thread(self._warm_up)
 
     def _run(self, audio: bytes, extension: str, locale: str | None, hint: str | None) -> str:
         model = self._load()
@@ -39,7 +52,7 @@ class LocalWhisper:
                 path,
                 language="vi" if vi else None,
                 initial_prompt=hint if vi else None,
-                beam_size=5,
+                beam_size=1,  # greedy decoding: several times faster on CPU, near-identical for short clips
                 vad_filter=True,  # drops silence and breathing, which cause hallucinated text
                 condition_on_previous_text=False,
             )

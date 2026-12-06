@@ -41,7 +41,7 @@ Phone verification protects your booking privacy. You request a 6-digit one-time
 
 ## What if I arrive late?
 
-A late-arrival grace period, shortened-treatment rule, and late fee have not been published. Contact the branch about your arrival time; the chatbot cannot promise that the appointment can be extended or moved.
+If you tell the shop in advance: under 15 minutes late, the booking is kept and the full session is attempted; 15–30 minutes late, the shop checks availability and may shorten the session or move the time; 30–60 minutes late, we prefer moving you to another slot if time is short. If the shop cannot take you, it helps you reschedule, it is not a no-show, and the deposit is kept when you reschedule; any change to duration or service needs your confirmation before it starts. Without notice, the late-arrival policy is: under 10 minutes late, you still get the full service if the schedule allows; 10–15 minutes late, the session may be shortened to fit the next guest; 15–30 minutes late, the shop may adjust the treatment, therapist or room; over 30 minutes late, we prefer to reschedule or cancel, and without notice it may count as a no-show. Lost time is not compensated, so please arrive 10–15 minutes early. A deposit, if any, follows the published policy and is never forfeited automatically just because you are late. Tell the chatbot how many minutes late you expect and the session length, and it will work out the time left.
 
 ## Can I walk in without a reservation?
 
