@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     stt_model: str = Field(default="whisper-1")
     # Offline speech-to-text used when no OpenAI key is set (needs `pip install faster-whisper`).
     local_stt_enabled: bool = Field(default=True)
-    local_stt_model: str = Field(default="small")  # "base" is faster, but weak on Vietnamese
+    local_stt_model: str = Field(default="large-v3-turbo")  # "small" is lighter but misses Vietnamese tones
     local_stt_device: str = Field(default="cpu")
     local_stt_compute_type: str = Field(default="int8")
 

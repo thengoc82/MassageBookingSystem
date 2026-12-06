@@ -38,6 +38,7 @@ from chatbot.conversation.draft_changes import DraftField, bare_change_field, co
 from chatbot.conversation.intent_extractor import IntentExtractor
 from chatbot.conversation.self_service import SelfServiceHandler, classify_self_service_intent
 from chatbot.conversation.inquiries import InformationAssistant, classify_information, service_concepts
+from chatbot.conversation.speech_vocab import COMMAND_PHRASES, build_hint, correct_transcript
 from chatbot.conversation.language import (
     canonicalize_vietnamese, detect_language, localize_reply, spoken_numbers_to_digits, unaccent,
 )
@@ -624,6 +625,37 @@ class ChatEndpoint:
         has_openai = bool(self._settings.openai_api_key) and getattr(self._llm_service, "client", None) is not None
         return has_openai or (self._settings.local_stt_enabled and local_stt_installed())
 
+    @property
+    def transcription_engine(self) -> str:
+        if self._settings.openai_api_key and getattr(self._llm_service, "client", None) is not None:
+            return f"openai:{self._settings.stt_model}"
+        if self._settings.local_stt_enabled and local_stt_installed():
+            return f"local:{self._settings.local_stt_model}"
+        return "none"
+
+    async def _speech_names(self) -> list[str]:
+        """Branch and service names, cached, used to prime and correct speech recognition."""
+        cached = getattr(self, "_speech_names_cache", None)
+        if cached and time_module.time() - cached[0] < 600:
+            return cached[1]
+        names: list[str] = []
+        try:
+            assert self._tool_registry is not None
+            shops = await self._tool_registry.get("searchShops").execute(SearchShopsRequest())
+            if shops.success:
+                for shop in shops.data:
+                    names.append(shop.shopName)
+                    courses = await self._tool_registry.get("searchCourses").execute(
+                        SearchCoursesRequest(shopId=shop.shopId))
+                    if courses.success:
+                        names.extend(course.courseName for course in courses.data)
+        except Exception:
+            self._logger.warning("Could not load names for speech recognition", exc_info=True)
+            return cached[1] if cached else []
+        names = list(dict.fromkeys(names))
+        self._speech_names_cache = (time_module.time(), names)
+        return names
+
     async def transcribe_audio(self, audio: bytes, content_type: str, session_id: str,
                                locale: str | None) -> str:
         """Speech-to-text for a recorded voice message; the text then goes through /chat."""
@@ -635,6 +667,9 @@ class ChatEndpoint:
                      "audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-wav": "wav"}.get(mime)
         if extension is None:
             raise HTTPException(status_code=415, detail="Unsupported audio format")
+        names = await self._speech_names()
+        hint = build_hint(names)
+        terms = [*names, *COMMAND_PHRASES]
         client = getattr(self._llm_service, "client", None) if self._settings.openai_api_key else None
         if client is None:
             # No OpenAI key: transcribe on this machine with faster-whisper.
@@ -643,16 +678,17 @@ class ChatEndpoint:
                     self._settings.local_stt_model, self._settings.local_stt_device,
                     self._settings.local_stt_compute_type)
             try:
-                text = await self._local_stt.transcribe(audio, extension, locale)
+                text = await self._local_stt.transcribe(audio, extension, locale, hint)
+                self._logger.info("Local transcript", extra={"engine": self.transcription_engine, "raw_text": text})
             except Exception as exc:
                 self._logger.exception("Local speech transcription failed", extra={"error": str(exc)})
                 raise HTTPException(status_code=502, detail="Speech recognition failed") from exc
-            return spoken_numbers_to_digits(text)
+            return spoken_numbers_to_digits(correct_transcript(text, terms) if locale == "vi" else text)
         options: dict[str, str] = {}
         if locale == "vi":
             # Pin Vietnamese (short clips are often misdetected). An English UI leaves
             # detection on so a Vietnamese speaker is still understood.
-            options = {"language": "vi", "prompt": "Đặt lịch massage, chi nhánh, dịch vụ, số điện thoại."}
+            options = {"language": "vi", "prompt": hint}
         try:
             result = await client.audio.transcriptions.create(
                 model=self._settings.stt_model,
@@ -663,7 +699,8 @@ class ChatEndpoint:
             self._logger.exception("Speech transcription failed", extra={"error": str(exc)})
             raise HTTPException(status_code=502, detail="Speech recognition failed") from exc
         # Whisper writes "mười ba giờ" in words; the booking parsers read digits.
-        return spoken_numbers_to_digits((result.text or "").strip())
+        text = (result.text or "").strip()
+        return spoken_numbers_to_digits(correct_transcript(text, terms) if locale == "vi" else text)
 
     async def close(self) -> None:
         """Clean up resources."""
@@ -5004,7 +5041,7 @@ def create_app() -> FastAPI:
 
     @app.get("/transcribe/status")
     async def transcribe_status() -> dict:
-        return {"available": chat_endpoint.transcription_available}
+        return {"available": chat_endpoint.transcription_available, "engine": chat_endpoint.transcription_engine}
 
     @app.post("/transcribe")
     async def transcribe(request: Request) -> dict:
