@@ -124,6 +124,50 @@ def parse_date_expression(
     return None
 
 
+_AMBIGUOUS_BARE_TIME_RE = re.compile(
+    r"\b(?:luc\s*)?([1-7])(?:(?::|\s*gio\s*|\s*h\s*)(\d{2})|\s*(?:(?:gio|h)\s*)?ruoi|\s*(?:gio|h))\b(?!\s*(?:sang|trua|chieu|toi|dem|am|pm)\b)",
+)
+
+
+def ambiguous_time_expression(message: str) -> str | None:
+    """Return an ambiguous bare 1-7 hour expression lacking AM/PM or period, if any."""
+    text = unaccent(message)
+    if re.search(r"\b(?:sang|trua|chieu|toi|dem|am|pm)\b", text):
+        return None
+    # Ignore durations like "2h" when not preceded by luc/at? Wait: "1 giờ" is time;
+    # "tieng" is duration, "h"/"gio" with 1..7 without period is ambiguous time.
+    match = _AMBIGUOUS_BARE_TIME_RE.search(text)
+    if not match:
+        return None
+    # Exclude if followed by "tieng" or "phut" or "nguoi"
+    after = text[match.end():].lstrip()
+    if re.match(r"^(?:phut|p\b|tieng|nguoi|khach|suat)\b", after):
+        return None
+    return match.group(0).strip()
+
+
+def extract_therapist_gender(message: str) -> str | None:
+    """Extract requested therapist gender ('Female' or 'Male') without guessing from names."""
+    text = unaccent(message).strip(" .!?,")
+    if re.search(
+        r"\b(?:nhan vien|ky thuat vien|ktv|tho|ban)\s+nu\b"
+        r"|\bnu\s+(?:nao|ranh|gioi)\b"
+        r"|\b(?:female|woman|women)\b"
+        r"|^nu$",
+        text,
+    ):
+        return "Female"
+    if re.search(
+        r"\b(?:nhan vien|ky thuat vien|ktv|tho|ban)\s+nam\b"
+        r"|\bnam\s+(?:gioi|nao|ranh)\b"
+        r"|\bmale\b"
+        r"|^nam$",
+        text,
+    ):
+        return "Male"
+    return None
+
+
 def _clock(hour_text: str, minute_text: str | None, meridiem: str | None) -> str | None:
     hour = int(hour_text)
     minute = int(minute_text or 0)
@@ -250,7 +294,14 @@ def extract_booking_details(message: str) -> dict[str, str | int]:
         raw_match = clock_match.group(0)
         meridiem = clock_match.group(3) if clock_match.lastindex == 3 else None
         minute_part = "30" if "ruoi" in raw_match else clock_match.group(2)
-        clock = _clock(clock_match.group(1), minute_part, meridiem)
+        hour_num = int(clock_match.group(1))
+        # Do not silently convert bare 1-7 without meridiem/period (e.g. "1 giờ") to 01:00.
+        is_ambiguous_bare = (
+            meridiem is None
+            and 1 <= hour_num <= 7
+            and not re.search(r"\b(?:sang|trua|chieu|toi|dem)\b", safe_text[clock_match.end():clock_match.end() + 15])
+        )
+        clock = None if is_ambiguous_bare else _clock(clock_match.group(1), minute_part, meridiem)
         if clock:
             prefix = safe_text[max(0, clock_match.start() - 12):clock_match.start()]
             modifier = re.search(
@@ -276,7 +327,7 @@ def extract_booking_details(message: str) -> dict[str, str | int]:
                 hour += 12
             elif period == "trua" and 1 <= hour <= 4:
                 hour += 12
-            elif period == "sang" and hour == 12:
+            elif period in {"sang", "dem"} and hour == 12:
                 hour = 0
             details["start_time"] = time(hour, minute).strftime("%H:%M")
     if "start_time" not in details and re.search(r"\b(?:noon|midday|buoi trua|trua)\b", safe_text):

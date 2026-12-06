@@ -4,7 +4,12 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from chatbot.conversation.booking_details import extract_booking_details, local_today
+from chatbot.conversation.booking_details import (
+    ambiguous_time_expression,
+    extract_booking_details,
+    extract_therapist_gender,
+    local_today,
+)
 from chatbot.conversation.catalog import valid_course_options
 from chatbot.conversation.language import detect_language, unaccent
 from chatbot.conversation.state import ConversationPhase, ConversationState
@@ -41,7 +46,13 @@ _RECOMMEND_WORDS = r"recommend|suggest|suitable|looking for|de xuat|goi y|tu van
 
 def _branch_aliases(name: str) -> set[str]:
     plain = unaccent(name).strip()
-    aliases = {plain, re.sub(r"\s+(?:store|shop|branch)$", "", plain)}
+    stripped = re.sub(r"^(?:chi nhanh|co so|cua hang|branch|store)\s+", "", plain)
+    aliases = {
+        plain,
+        stripped,
+        re.sub(r"\s+(?:store|shop|branch)$", "", plain),
+        re.sub(r"\s+(?:store|shop|branch)$", "", stripped),
+    }
     if " - " in plain:
         aliases.add(plain.rsplit(" - ", 1)[1])
     return {alias for alias in aliases if len(alias) >= 4}
@@ -83,19 +94,28 @@ def classify_information(message: str, state: ConversationState) -> IntentType |
             return IntentType.COURSE_INQUIRY
         if re.search(r"\b(?:dia chi|o dau|address|location|gio mo cua|gio dong cua|mo cua|dong cua|hours|opening hours|closing hours)\b", text):
             return IntentType.STORE_INQUIRY
-    if re.search(r"\b(?:book|reserve|dat lich|dat cho|dat\s+(?:massage|dich vu|lieu trinh|phong)|cancel my|change my|modify my)\b", text) and not re.search(
-        r"\b(?:how|can i|policy|quy dinh|co the|lam sao|nhu the nao)\b", text
+    if re.search(r"\b(?:book|reserve|dat lich|dat cho|dat\s+(?:massage|dich vu|lieu trinh|phong)|cancel my|change my|modify my)\b", text) and not (
+        re.search(
+            r"\b(?:how|can i|policy|quy dinh|co the|lam sao|nhu the nao|co bi|duoc khong|thi sao|late|den muon|di tre|den tre|tre gio|muon gio|cham gio)\b",
+            text,
+        )
+        or re.search(r"\btới\s+(?:muộn|trễ)\b", message.lower())
     ):
         return None
     if re.match(r"^(?:change|select|choose|pick|use|switch|doi|chon|thay doi)\b", text) and not re.search(
         r"\b(?:who|what|which|when|where|how|can i|co the|ai|nao)\b", text
     ):
         return None
-    if re.search(r"\b(?:payment|pay|refund|late arrival|walk.in|prepar|cancellation policy|cancel.*policy|"
-                 r"package|weekly|daily|loyalty|reward points?|tier|rank|otp|hoat dong nhu the nao|"
-                 r"(?:huy|doi)\s+lich.*(?:lam the nao|lam sao|nhu the nao)|"
-                 r"thanh toan|den muon|di tre|khach vang lai|chuan bi|chinh sach|quy dinh|"
-                 r"goi|hang tuan|hang ngay|diem thuong|hang thanh vien|xac thuc|bao luu)\b", text):
+    if (
+        re.search(r"\b(?:payment|pay|refund|late arrival|walk.in|prepar|cancellation policy|cancel.*policy|"
+                  r"package|weekly|daily|loyalty|reward points?|tier|rank|otp|hoat dong nhu the nao|"
+                  r"(?:huy|doi)\s+lich.*(?:lam the nao|lam sao|nhu the nao)|"
+                  r"thanh toan|den muon|di tre|den tre|tre gio|muon gio|cham gio|"
+                  r"khach vang lai|chuan bi|chinh sach|quy dinh|"
+                  r"goi|hang tuan|hang ngay|diem thuong|hang thanh vien|xac thuc|bao luu)\b", text)
+        or re.search(r"\btới\s+(?:muộn|trễ)\b", message.lower())
+        or re.search(r"\b(?:dat lich|dat cho|book)\b.*\b(?:luc|at)\s*\d{1,2}.*\d{1,2}.*\b(?:toi|den|arrive|come)\b", text)
+    ):
         return IntentType.POLICY_FAQ
     if re.search(r"\bhow (?:can|do) i book\b", text):
         return None
@@ -426,9 +446,14 @@ class InformationAssistant:
         if selected_shop is None and len(shops) == 1:
             selected_shop = shops[0]
         bare_service_word = unaccent(query_message).strip(" .!?") in {"dich vu", "service", "services", "bang gia", "menu"}
+        addons_only_early = bool(re.search(r"\b(?:add.on|bo sung|kem theo)\b", unaccent(query_message)))
         if (selected_shop is None and len(shops) > 1 and not bare_service_word
                 and not re.search(r"\b(?:chi nhanh|cua hang|co so|branch|shop|store|gia|bao nhieu|price|cost|how much)\b", unaccent(query_message))):
             lines = []
+            groups = (("addon", "Dịch vụ bổ sung" if vi else "Add-ons"),) if addons_only_early else (
+                ("main", "Dịch vụ chính" if vi else "Main services"),
+                ("addon", "Dịch vụ bổ sung" if vi else "Add-ons"),
+            )
             for shop in shops:
                 result = await self.tools.get("searchCourses").execute(SearchCoursesRequest(shopId=shop.shopId))
                 if not result.success:
@@ -436,14 +461,16 @@ class InformationAssistant:
                 courses = [course for course in result.data if _options(course)]
                 if not courses:
                     continue
-                lines.append(f"**{shop.shopName}**")
-                for kind, heading in (("main", "Dịch vụ chính" if vi else "Main services"),
-                                      ("addon", "Dịch vụ bổ sung" if vi else "Add-ons")):
+                shop_lines = []
+                for kind, heading in groups:
                     group = [course for course in courses if course.courseType == kind]
                     if group:
-                        lines.append(f"{heading}:")
-                        lines.extend(_catalog_rows(group, prices=False, vi=vi))
-                lines.append("")
+                        shop_lines.append(f"{heading}:")
+                        shop_lines.extend(_catalog_rows(group, prices=True if addons_only_early else False, vi=vi))
+                if shop_lines:
+                    lines.append(f"**{shop.shopName}**")
+                    lines.extend(shop_lines)
+                    lines.append("")
             ctx.pending_intent = ctx.pending_slot = ctx.pending_message = None
             return InquiryResult("\n".join(lines).strip() if lines else
                                  ("Hiện chưa có dịch vụ nào có thể đặt." if vi else "No bookable services are listed."))
@@ -670,12 +697,35 @@ class InformationAssistant:
                      "Would you like more details or to book one of these services?")
         return InquiryResult("\n".join(lines), [c.model_dump(mode="json") for c in recommended])
 
+    @staticmethod
+    def _is_qualified_for(profile, matched_courses: list) -> bool:
+        """Check actual service qualifications from courseIds or stored specialties."""
+        if not matched_courses:
+            return True
+        if profile.courseIds:
+            return any(c.courseId in profile.courseIds for c in matched_courses)
+        specialties = unaccent(profile.specialties or "")
+        if not specialties:
+            return False
+        for course in matched_courses:
+            cname = unaccent(course.courseName)
+            if cname and cname in specialties:
+                return True
+            c_concepts = service_concepts(course.courseName)
+            s_concepts = service_concepts(profile.specialties or "")
+            if c_concepts and (c_concepts & s_concepts):
+                return True
+        return False
+
     async def _staff(self, message: str, state: ConversationState, availability: bool) -> InquiryResult:
+        vi = (detect_language(message) or self.locale) == "vi"
         shops = await self._shop_list()
         ctx = state.information_context
         named_shops = _mentioned(message, shops, "shopName")
         shop = named_shops[0] if named_shops else next(
             (s for s in shops if s.shopId == (ctx.shop_id or state.booking_context.shop_id)), None)
+        if not shop and len(shops) == 1:
+            shop = shops[0]
         if not shop:
             return InquiryResult("Which branch do you mean? " + ", ".join(s.shopName for s in shops))
         if ctx.shop_id != shop.shopId:
@@ -688,7 +738,7 @@ class InformationAssistant:
         if not staff:
             return InquiryResult(f"No public therapist profiles are listed for {shop.shopName}.")
         # "ngày mai" means tomorrow; it must not select a therapist named Mai.
-        name_query = re.sub(r"\b(?:ngay mai|sang mai|chieu mai)\b", "", unaccent(message))
+        name_query = re.sub(r"\b(?:ngay mai|sang mai|chieu mai|trua mai|toi mai)\b", "", unaccent(message))
         named = _mentioned(name_query, staff, "name")
         ordinal = _index(message)
         if not named and ordinal is not None and ctx.last_kind == "therapist" and ordinal < len(ctx.last_ids):
@@ -696,29 +746,98 @@ class InformationAssistant:
         if not named and ctx.therapist_id and re.search(r"\b(?:this|that|their|his|her|about)\b", unaccent(message)):
             named = [p for p in staff if p.therapistId == ctx.therapist_id]
         shown = named or staff
+
+        requested_gender = extract_therapist_gender(message)
+        if requested_gender:
+            shown = [p for p in shown if p.gender == requested_gender]
+            if not shown:
+                gender_label = ("nữ" if requested_gender == "Female" else "nam") if vi else requested_gender.lower()
+                return InquiryResult(
+                    f"Hiện không có nhân viên {gender_label} nào tại {shop.shopName}."
+                    if vi else f"No {gender_label} therapists are listed at {shop.shopName}."
+                )
+
+        matched_courses: list = []
+        if not named and self.tools.has("searchCourses") and re.search(
+            r"\b(?:chuyen|massage|dich vu|lieu trinh|foot|body|thai|swedish|facial|scrub|qualified|speciali)\b",
+            unaccent(message),
+        ):
+            catalog = await self.tools.get("searchCourses").execute(SearchCoursesRequest(shopId=shop.shopId))
+            if catalog.success and catalog.data:
+                matched_courses = _mentioned(message, catalog.data, "courseName")
+                if not matched_courses:
+                    msg_concepts = service_concepts(message)
+                    if msg_concepts:
+                        matched_courses = [
+                            c for c in catalog.data
+                            if msg_concepts & service_concepts(c.courseName)
+                        ]
+                if matched_courses:
+                    shown = [p for p in shown if self._is_qualified_for(p, matched_courses)]
+                    if not shown:
+                        course_names = ", ".join(c.courseName for c in matched_courses)
+                        return InquiryResult(
+                            f"Hiện không có nhân viên nào tại {shop.shopName} được ghi nhận đủ điều kiện cho dịch vụ {course_names}."
+                            if vi else f"No therapists at {shop.shopName} are listed as qualified for {course_names}."
+                        )
+
         if availability:
+            details = extract_booking_details(message)
+            ambiguous_time = ambiguous_time_expression(message)
+            if ambiguous_time and "start_time" not in details:
+                return InquiryResult(
+                    f"Bạn vui lòng nói rõ '{ambiguous_time}' là sáng hay chiều/tối (ví dụ: 1 giờ chiều hay 13:00)?"
+                    if vi else f"Could you clarify whether '{ambiguous_time}' is AM or PM (for example, 1:00 PM)?"
+                )
             day = _date_from_message(message) or ctx.date
             if not day:
                 return InquiryResult("What date should I check? You can say tomorrow or give YYYY-MM-DD.")
             ctx.date = day
-            details = extract_booking_details(message)
-            duration = int(details.get("duration") or 60)
+            duration = details.get("duration")
+            if duration is None and matched_courses:
+                opts = _options(matched_courses[0])
+                if len(opts) == 1:
+                    duration = opts[0].duration
+                elif len(opts) > 1:
+                    dur_list = ", ".join(str(o.duration) for o in opts)
+                    return InquiryResult(
+                        f"Bạn muốn kiểm tra thời lượng nào cho {matched_courses[0].courseName} ({dur_list} phút)?"
+                        if vi else f"Which duration would you like to check for {matched_courses[0].courseName} ({dur_list} minutes)?"
+                    )
+            duration = int(duration or 60)
             start = details.get("start_time")
             if isinstance(start, str):
                 result = await self.tools.get("getTherapists").execute(GetTherapistsRequest(
                     shopId=shop.shopId, date=date.fromisoformat(day),
                     startTime=datetime.strptime(start, "%H:%M").time(), duration=duration,
+                    gender=requested_gender,
                 ))
                 if not result.success:
                     raise ValueError("staff availability lookup failed")
                 available_ids = {p.therapistId for p in result.data if p.isAvailable}
-                lines = [f"{p.name}: {'available' if p.therapistId in available_ids else 'unavailable'}"
-                         for p in shown]
+                if requested_gender:
+                    available_shown = [p for p in shown if p.therapistId in available_ids]
+                    if not available_shown:
+                        gender_label = ("nữ" if requested_gender == "Female" else "nam") if vi else requested_gender.lower()
+                        return InquiryResult(
+                            f"Không có nhân viên {gender_label} nào rảnh tại {shop.shopName} vào ngày {day} lúc {start} ({duration} phút)."
+                            if vi else f"No {gender_label} therapists are available at {shop.shopName} on {day} at {start} ({duration} minutes)."
+                        )
+                    shown = available_shown
+                    lines = [
+                        f"{p.name}: rảnh" if vi else f"{p.name}: available"
+                        for p in shown
+                    ]
+                else:
+                    lines = [f"{p.name}: {'available' if p.therapistId in available_ids else 'unavailable'}"
+                             for p in shown]
                 prefix = f"For {duration} minutes at {shop.shopName} on {day} at {start}:"
             else:
+                course_ids_str = ",".join(str(c.courseId) for c in matched_courses) if matched_courses else None
                 slots = await self.tools.get("searchAvailableSlots").execute(SearchAvailableSlotsRequest(
                     shopId=shop.shopId, date=date.fromisoformat(day), duration=duration,
                     numberOfPeople=1, showTherapists=True,
+                    gender=requested_gender, courseIds=course_ids_str,
                 ))
                 if not slots.success:
                     raise ValueError("staff availability lookup failed")
@@ -727,11 +846,35 @@ class InformationAssistant:
                     for staff_id in slot.availableTherapistIds or []:
                         if staff_id in times:
                             times[staff_id].append(slot.startTime.strftime("%H:%M"))
+                if requested_gender:
+                    shown_with_slots = [p for p in shown if times[p.therapistId]]
+                    if not shown_with_slots:
+                        gender_label = ("nữ" if requested_gender == "Female" else "nam") if vi else requested_gender.lower()
+                        return InquiryResult(
+                            f"Không có nhân viên {gender_label} nào có lịch trống tại {shop.shopName} vào ngày {day} ({duration} phút)."
+                            if vi else f"No {gender_label} therapists have available slots at {shop.shopName} on {day} ({duration} minutes)."
+                        )
+                    shown = shown_with_slots
                 lines = [f"{p.name}: {', '.join(times[p.therapistId]) if times[p.therapistId] else 'no available slots shown'}"
                          for p in shown]
                 prefix = f"Available {duration}-minute starts at {shop.shopName} on {day} (subject to change):"
             ctx.last_kind, ctx.last_ids = "therapist", [p.therapistId for p in shown]
             return InquiryResult(prefix + "\n" + "\n".join(lines))
+        if matched_courses:
+            course_names = ", ".join(c.courseName for c in matched_courses)
+            ctx.last_kind, ctx.last_ids = "therapist", [p.therapistId for p in shown]
+            header = (
+                f"Nhân viên đủ điều kiện thực hiện {course_names} tại {shop.shopName} (lưu ý: chưa kiểm tra lịch trống theo giờ):"
+                if vi else
+                f"Staff qualified for {course_names} at {shop.shopName} (note: appointment availability not checked):"
+            )
+            return InquiryResult(
+                header + "\n" + "\n".join(
+                    f"{i}. {p.name}" + (f" — {p.specialties}" if p.specialties else "")
+                    for i, p in enumerate(shown, 1)
+                ),
+                [p.model_dump(mode="json") for p in shown],
+            )
         if len(shown) == 1:
             profile_result = await self.tools.get("getTherapistProfile").execute(
                 GetTherapistProfileRequest(therapistId=shown[0].therapistId))

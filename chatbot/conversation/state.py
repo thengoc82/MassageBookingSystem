@@ -55,6 +55,8 @@ class BookingContext(BaseModel):
     therapist_id: int | None = None
     therapist_preference_type: str | None = None
     therapist_preference_value: int | str | None = None
+    preferred_therapist_name: str | None = None
+    therapist_availability_verified: bool = False
     phone_number: str | None = None
     booking_code: str | None = None
     requested_course_query: str | None = None
@@ -176,6 +178,7 @@ class ConversationState(BaseModel):
         """Discard every choice derived from an earlier availability check."""
         if self.pending_action and self.pending_action.tool_name == "createBooking":
             self.pending_action = None
+        self.booking_context.therapist_availability_verified = False
         self.offered_slot_time = None
         self.slot_confirmed = False
         self.suggested_slot_times = []

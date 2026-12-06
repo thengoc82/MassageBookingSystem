@@ -24,7 +24,13 @@ def list_shop_therapists(shop_id):
     if not Shop.query.get(shop_id):
         raise ResourceNotFound('Shop')
     therapists = Therapist.query.filter_by(shop_id=shop_id, status='active').order_by(Therapist.id).all()
-    return success_response([t.to_public_dict() for t in therapists])
+    return success_response([
+        {
+            **t.to_public_dict(),
+            'courseIds': [course.id for course in t.qualified_courses if course.status == 'active'],
+        }
+        for t in therapists
+    ])
 
 
 @public_bp.route('/shops/<int:shop_id>/available-therapists', methods=['GET'])

@@ -24,8 +24,10 @@ from chatbot.app.local_stt import LocalWhisper, local_stt_installed
 from chatbot.conversation.booking_details import (
     LOCAL_ZONE,
     ambiguous_booking_fields,
+    ambiguous_time_expression,
     contextual_number,
     extract_booking_details,
+    extract_therapist_gender,
     local_today,
     matches_preference,
     parse_date_expression,
@@ -68,6 +70,7 @@ from chatbot.models import (
     CreateBookingRequest,
     FAQSearchRequest,
     ListPackagePlansRequest,
+    ListTherapistsRequest,
     LookupBookingRequest,
     ModifyBookingRequest,
     SearchAvailableSlotsRequest,
@@ -1501,8 +1504,12 @@ class ChatEndpoint:
             )
 
     def _is_start_over(self, message: str) -> bool:
-        """Check for 'start over' keywords."""
-        return message.lower().strip() in ("start over", "restart", "reset")
+        """Check for 'start over' keywords in English or Vietnamese."""
+        plain = unaccent(message).strip(" .!?")
+        return plain in {
+            "start over", "restart", "reset",
+            "bat dau lai", "lam lai", "lam lai tu dau", "bat dau moi",
+        }
 
     def _is_go_back(self, message: str) -> bool:
         """Check for 'go back' keywords."""
@@ -1554,6 +1561,43 @@ class ChatEndpoint:
             msg = _welcome_message()
         conversation.add_message("assistant", msg)
         return IntentResponse(True, msg, state, conversation)
+
+    async def _extract_therapist_preference_from_message(
+        self, message: str, state: ConversationState
+    ) -> None:
+        """Extract therapist gender or preferred therapist name without claiming availability."""
+        ctx = state.booking_context
+        if ctx.shop_id is None or ctx.therapist_preference_type is not None:
+            return
+        gender = extract_therapist_gender(message)
+        if gender:
+            ctx.therapist_preference_type = "gender"
+            ctx.therapist_preference_value = gender
+            ctx.therapist_availability_verified = False
+            return
+        plain = unaccent(message)
+        if not re.search(r"\b(?:nhan vien|ky thuat vien|ktv|therapist|staff)\b", plain):
+            return
+        if self._tool_registry is None or not self._tool_registry.has("listTherapists"):
+            return
+        try:
+            listed = await self._tool_registry.get("listTherapists").execute(
+                ListTherapistsRequest(shopId=ctx.shop_id)
+            )
+        except Exception:
+            return
+        if not getattr(listed, "success", False) or not isinstance(getattr(listed, "data", None), list):
+            return
+        name_query = re.sub(r"\b(?:ngay mai|sang mai|chieu mai|trua mai|toi mai)\b", "", plain)
+        matches = [
+            p for p in listed.data
+            if getattr(p, "name", None) and len(unaccent(p.name)) >= 2 and unaccent(p.name) in name_query
+        ]
+        if len(matches) == 1:
+            ctx.therapist_preference_type = "specific"
+            ctx.therapist_preference_value = matches[0].therapistId
+            ctx.preferred_therapist_name = matches[0].name
+            ctx.therapist_availability_verified = False
 
     async def _extract_turn_details(
         self, message: str, state: ConversationState, intent: Intent
@@ -2549,6 +2593,16 @@ class ChatEndpoint:
             msg = "Please enter a valid date: today, tomorrow, or YYYY-MM-DD."
             conversation.add_message("assistant", msg)
             return IntentResponse(False, msg, state, conversation)
+        if expected == "time" and "start_time" not in slots:
+            ambiguous_time = ambiguous_time_expression(message)
+            if ambiguous_time:
+                msg = (
+                    f"Bạn vui lòng nói rõ '{ambiguous_time}' là sáng hay chiều/tối (ví dụ: 1 giờ chiều hay 13:00)?"
+                    if detect_language(message) == "vi"
+                    else f"Could you clarify whether '{ambiguous_time}' is AM or PM (for example, 1:00 PM)?"
+                )
+                conversation.add_message("assistant", msg)
+                return IntentResponse(False, msg, state, conversation)
         if expected == "time" and "start_time" not in slots and _looks_like_time(message):
             msg = "Please enter a valid time, such as 12pm or 23:00."
             conversation.add_message("assistant", msg)
@@ -2557,8 +2611,14 @@ class ChatEndpoint:
             ctx.date = slots["date"]
         if slots.get("start_time"):
             ctx.start_time = slots["start_time"]
+            ctx.time_preference = None
+        if slots.get("time_preference"):
+            ctx.time_preference = slots["time_preference"]
         if slots.get("number_of_people"):
             ctx.number_of_people = slots["number_of_people"]
+        if slots.get("phone_number"):
+            ctx.phone_number = slots["phone_number"]
+        await self._extract_therapist_preference_from_message(message, state)
 
         invalid_duration = False
         if slots.get("duration"):
@@ -3836,6 +3896,8 @@ class ChatEndpoint:
                 selection_message=message,
             )
 
+        await self._extract_therapist_preference_from_message(message, state)
+
         # Have shop but no course — search courses
         if ctx.course_id is None:
             metrics.incr("slot_filling_auto_search_courses_total")
@@ -3962,6 +4024,7 @@ class ChatEndpoint:
             conversation.add_message("assistant", msg)
             return IntentResponse(True, msg, state, conversation)
         if selection_message:
+            await self._extract_therapist_preference_from_message(selection_message, state)
             selected, _ = _course_selection(selection_message, courses)
             if selected is not None and selected.courseType == 'main':
                 ctx = state.booking_context
@@ -4056,6 +4119,8 @@ class ChatEndpoint:
             slot.startTime.strftime("%H:%M") for slot in self._available_slots(state)
         }
         if preferred in available_times:
+            if ctx.therapist_preference_type in {"specific", "gender"}:
+                ctx.therapist_availability_verified = True
             return self._offer_slot_reply(state, conversation, preferred)
         return await self._recover_alternatives(
             state, conversation, f"{preferred} is unavailable."
@@ -4841,6 +4906,27 @@ class ChatEndpoint:
         conversation.add_message("assistant", msg)
         return IntentResponse(True, msg, state, conversation)
 
+    @staticmethod
+    def _is_late_arrival_question(message: str) -> bool:
+        plain = unaccent(message)
+        return bool(
+            re.search(r"\b(?:late arrival|den muon|di tre|den tre|tre gio|muon gio|cham gio)\b", plain)
+            or re.search(r"\btới\s+(?:muộn|trễ)\b", message.lower())
+            or re.search(r"\b(?:dat lich|dat cho|book)\b.*\b(?:luc|at)\s*\d{1,2}.*\d{1,2}.*\b(?:toi|den|arrive|come)\b", plain)
+        )
+
+    @staticmethod
+    def _late_arrival_fallback(is_vi: bool) -> str:
+        if is_vi:
+            return (
+                "Nếu bạn đến muộn so với giờ đã đặt, thời gian phục vụ có thể bị ảnh hưởng tùy tình trạng lịch của chi nhánh. "
+                "Hiện hệ thống chưa có thông tin chính thức về chính sách đến trễ, bạn nên liên hệ chi nhánh trước để được hỗ trợ."
+            )
+        return (
+            "If you arrive late for your appointment, your service time may be affected depending on the branch's schedule. "
+            "An official late-arrival policy is not currently available in the system, so please contact the branch directly for assistance."
+        )
+
     async def _run_faq(
         self,
         message: str,
@@ -4872,11 +4958,14 @@ class ChatEndpoint:
         if not topic_terms and state.information_context.faq_topic and is_followup:
             query = f"{state.information_context.faq_topic} {message}".strip()
         if not self._tool_registry.has("faqSearch"):
-            msg = (
-                "Hệ thống chưa cấu hình cơ sở tri thức nên tôi chưa thể trả lời câu hỏi này."
-                if is_vi
-                else "I don't have a knowledge base configured, so I can't answer that yet."
-            )
+            if self._is_late_arrival_question(message):
+                msg = self._late_arrival_fallback(is_vi)
+            else:
+                msg = (
+                    "Hệ thống chưa cấu hình cơ sở tri thức nên tôi chưa thể trả lời câu hỏi này."
+                    if is_vi
+                    else "I don't have a knowledge base configured, so I can't answer that yet."
+                )
             msg += self._booking_resume_prompt(state)
             conversation.add_message("assistant", msg)
             return IntentResponse(True, msg, state, conversation)
@@ -4900,7 +4989,9 @@ class ChatEndpoint:
         metrics.incr("tools_executed_total", labels={"tool": "faqSearch"})
         evidence_items = answerable_items(query, result.data)
         if not evidence_items:
-            if _is_health_question(message):
+            if self._is_late_arrival_question(message):
+                msg = self._late_arrival_fallback(is_vi)
+            elif _is_health_question(message):
                 msg = (
                     "Tôi không thể xác nhận hiệu quả điều trị hoặc mức độ phù hợp y tế cá nhân từ tài liệu hướng dẫn. "
                     "Vui lòng tham khảo ý kiến bác sĩ hoặc chuyên gia y tế."

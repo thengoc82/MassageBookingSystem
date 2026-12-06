@@ -96,7 +96,7 @@ def canonicalize_vietnamese(message: str) -> str:
         return "no"
     if plain in {"quay lai", "tro lai"}:
         return "go back"
-    if plain in {"bat dau lai", "lam lai"}:
+    if plain in {"bat dau lai", "lam lai", "lam lai tu dau", "bat dau moi"}:
         return "start over"
     result = message
     english_hints = []
@@ -110,8 +110,8 @@ def canonicalize_vietnamese(message: str) -> str:
     ):
         if re.search(rf"\b{source}\b", plain):
             english_hints.append(target)
-    clock = re.search(r"\b(?:luc\s*)?(\d{1,2})(?::(\d{2}))?\s*(?:gio|h)\b", plain)
-    if clock:
+    clock = re.search(r"\b(?:luc\s*)?(\d{1,2})(?::(\d{2}))?\s*(?:gio|h)(?:\s*(sang|trua|chieu|toi|dem|am|pm))?\b", plain)
+    if clock and (int(clock.group(1)) >= 8 or clock.group(3)):
         english_hints.append(f"at {clock.group(1)}:{clock.group(2) or '00'}")
     return result + (" " + " ".join(english_hints) if english_hints else "")
 
@@ -596,7 +596,7 @@ def spoken_numbers_to_digits(text: str) -> str:
         nxt = plain[word_idx[position]] if position < len(word_idx) else ""
         prev = plain[word_idx[start - 1]] if start > 0 else ""
         value = _vi_number(run)
-        if value is not None and (nxt in _VI_COUNTED or prev == "gio"):
+        if value is not None and ((nxt in _VI_COUNTED) or (prev == "gio" and run != ["khong"])):
             out.append((word_idx[start], word_idx[position - 1], str(value)))
     result = list(tokens)
     for first, last, digits in reversed(out):
