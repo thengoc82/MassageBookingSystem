@@ -70,3 +70,21 @@ def test_explicit_from_to_correction_uses_target_value() -> None:
     assert extract_booking_details("Not 2030-01-03 but tomorrow")["date"] == (
         local_today() + timedelta(days=1)
     ).isoformat()
+
+
+def test_vietnamese_h_shorthand_times_are_extracted_and_validated() -> None:
+    assert extract_booking_details("15h")["start_time"] == "15:00"
+    assert extract_booking_details("16 h")["start_time"] == "16:00"
+    assert extract_booking_details("đặt lịch lúc 15h30 ngày mai")["start_time"] == "15:30"
+    assert extract_booking_details("16 h 30")["start_time"] == "16:30"
+    assert extract_booking_details("15h rưỡi")["start_time"] == "15:30"
+    assert extract_booking_details("15 h rưỡi")["start_time"] == "15:30"
+    assert extract_booking_details("3h chiều")["start_time"] == "15:00"
+    assert extract_booking_details("3h rưỡi chiều")["start_time"] == "15:30"
+    assert extract_booking_details("khoảng 15h")["time_preference"] == "around:15:00"
+    assert extract_booking_details("đổi từ 15h sang 16 h")["start_time"] == "16:00"
+    assert validated_llm_details("15h", {"start_time": "15:00"}) == {"start_time": "15:00"}
+    assert validated_llm_details("16 h", {"start_time": "16:00"}) == {"start_time": "16:00"}
+    assert validated_llm_details("khoảng 15h", {"time_preference": "around:15:00"}) == {
+        "time_preference": "around:15:00"
+    }

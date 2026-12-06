@@ -603,7 +603,7 @@ def spoken_numbers_to_digits(text: str) -> str:
         result[first:last + 1] = [digits]
     joined = "".join(result)
     # "13 giờ rưỡi" / "13 giờ 30" -> "13:30 giờ" so the clock parser reads the minutes.
-    joined = re.sub(r"\b(\d{1,2})\s+gi[oờ]\s+r[uưỡ]+[oỡi]*i?\b", r"\1:30 giờ", joined, flags=re.IGNORECASE)
+    joined = re.sub(r"\b(\d{1,2})\s*(?:gi[oờ]|h)\s+r[uưỡ]+[oỡi]*i?\b", r"\1:30 giờ", joined, flags=re.IGNORECASE)
     joined = re.sub(r"\b(\d{1,2})\s+(?:giờ|gio|h)\s+(\d{1,2})\b(?!\s*(?:người|nguoi|khach|khách|phút|phut|p\b))",
                     r"\1:\2 giờ", joined, flags=re.IGNORECASE)
     return joined

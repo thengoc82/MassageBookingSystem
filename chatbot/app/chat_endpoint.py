@@ -299,8 +299,8 @@ def _looks_like_date(message: str) -> bool:
 
 def _looks_like_time(message: str) -> bool:
     return bool(re.search(
-        r"\b\d{1,2}\s*(?:am|pm)\b|\b\d{1,2}[:;]\d{2}\b|\bat\s+\d{1,2}\b",
-        message.casefold(),
+        r"\b\d{1,2}\s*(?:am|pm|gio|h)\b|\b\d{1,2}[:;]\d{2}\b|\b\d{1,2}\s*(?:gio|h)\s*\d{1,2}\b|\b(?:at|luc)\s+\d{1,2}\b",
+        unaccent(message),
     ))
 
 

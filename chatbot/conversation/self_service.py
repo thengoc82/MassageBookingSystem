@@ -5,7 +5,7 @@ from datetime import date, datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from chatbot.conversation.booking_details import local_today, parse_date_expression
+from chatbot.conversation.booking_details import extract_booking_details, local_today, parse_date_expression
 from chatbot.conversation.language import detect_language, unaccent
 from chatbot.conversation.state import ConversationPhase, ConversationState, PendingAction
 from chatbot.conversation.tool_orchestrator import ToolOrchestrator
@@ -68,7 +68,7 @@ def _is_negative(message: str) -> bool:
 _CHANGE_TIME_RE = re.compile(
     r"\b(?:"
     r"(?:doi|thay doi|chon|chuyen|sua|cap nhat)\s+(?:lai\s+)?(?:gio|khung gio|thoi gian)(?:\s+khac)?"
-    r"|(?:doi|chuyen)\s+sang(?:\s+gio|\s+luc)?\s*(?:[01]?\d|2[0-3]):[0-5]\d"
+    r"|(?:doi|chuyen)\s+sang(?:\s+gio|\s+luc)?\s*(?:[01]?\d|2[0-3])(?::[0-5]\d|\s*(?:gio|h)(?:\s*[0-5]\d)?)"
     r"|gio\s+khac"
     r"|change\s+(?:the\s+)?time|different\s+time|another\s+time|switch\s+to\s+(?:[01]?\d|2[0-3]):[0-5]\d"
     r")\b"
@@ -492,7 +492,7 @@ class SelfServiceHandler:
                 or _is_change_course_request(message)
                 or _is_change_payment_request(message)
                 or plain in {"go back", "quay lai", "doi thong tin", "thay doi"}
-                or bool(re.search(r"\b([01]?\d|2[0-3]):([0-5]\d)\b", message))
+                or bool(extract_booking_details(message).get("start_time"))
                 or parse_date_expression(message) is not None
             )
             if is_change and not _is_affirmative(message):
@@ -1312,7 +1312,7 @@ class SelfServiceHandler:
                 draft["fixedWeekday"] = chosen["fixedWeekday"]
 
         # Handle explicit change requests while preserving other selected package details
-        time_match = re.search(r"\b([01]?\d|2[0-3]):([0-5]\d)\b", message)
+        extracted_time = extract_booking_details(message).get("start_time")
         parsed_date = parse_date_expression(message)
         method = _payment_method_from_text(message)
 
@@ -1342,7 +1342,7 @@ class SelfServiceHandler:
             draft.pop("availableTimes", None)
         if _is_change_payment_request(message) and not method:
             draft.pop("method", None)
-        if _is_change_time_request(message) and not time_match:
+        if _is_change_time_request(message) and not extracted_time:
             state.lookup_pending_phone = None
             draft.pop("slotTime", None)
             draft.pop("validatedScheduleKey", None)
@@ -1360,10 +1360,9 @@ class SelfServiceHandler:
                 draft["startDate"] = parsed_date["date"]
                 draft.pop("validatedScheduleKey", None)
                 draft.pop("availableTimes", None)
-        if time_match:
-            new_slot_time = f"{int(time_match.group(1)):02d}:{time_match.group(2)}"
-            if new_slot_time != draft.get("slotTime"):
-                draft["slotTime"] = new_slot_time
+        if extracted_time:
+            if extracted_time != draft.get("slotTime"):
+                draft["slotTime"] = extracted_time
                 draft.pop("validatedScheduleKey", None)
         if method:
             draft["method"] = method

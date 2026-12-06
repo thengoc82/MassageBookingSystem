@@ -146,7 +146,7 @@ def ambiguous_booking_fields(message: str) -> set[str]:
     if len(dates) > 1:
         ambiguous.add("date")
     clocks = set(re.findall(
-        r"\b\d{1,2}(?::\d{2})?\s*(?:am|pm|gio|h)\b|\b\d{1,2}:\d{2}\b", text
+        r"\b\d{1,2}(?::\d{2}|\s*(?:gio|h)\s*\d{2})\b|\b\d{1,2}(?::\d{2})?\s*(?:am|pm|gio|h)\b", text
     ))
     if len(clocks) > 1:
         ambiguous.add("time")
@@ -237,7 +237,7 @@ def extract_booking_details(message: str) -> dict[str, str | int]:
         clock_match = (clock_matches[-1] if corrected else clock_matches[0]) if clock_matches else None
     if clock_match is None:
         clock_matches = list(re.finditer(
-            r"\b(?:luc\s*)?(\d{1,2})(?:(?::|\s*gio\s*|\s*h\s*)(\d{2})(?!\s*(?:phut|p\b|minutes?|mins?))|\s*(?:gio\s*)?ruoi|\s*(?:gio|h))\b",
+            r"\b(?:luc\s*)?(\d{1,2})(?:(?::|\s*gio\s*|\s*h\s*)(\d{2})(?!\s*(?:phut|p\b|minutes?|mins?))|\s*(?:(?:gio|h)\s*)?ruoi|\s*(?:gio|h))\b",
             safe_text,
         ))
         clock_match = (clock_matches[-1] if corrected else clock_matches[0]) if clock_matches else None
@@ -262,7 +262,7 @@ def extract_booking_details(message: str) -> dict[str, str | int]:
             else:
                 details["start_time"] = clock
     vn_matches = list(re.finditer(
-        r"\b(?:luc\s*)?(\d{1,2})(?:(?::|\s*gio\s*|\s*h\s*)(\d{2})|\s*(?:gio\s*)?ruoi|\s*(?:gio|h))?\s*(sang|trua|chieu|toi|dem)\b",
+        r"\b(?:luc\s*)?(\d{1,2})(?:(?::|\s*gio\s*|\s*h\s*)(\d{2})|\s*(?:(?:gio|h)\s*)?ruoi|\s*(?:gio|h))?\s*(sang|trua|chieu|toi|dem)\b",
         safe_text,
     ))
     vietnamese_clock = (vn_matches[-1] if corrected else vn_matches[0]) if vn_matches else None
@@ -372,6 +372,7 @@ def validated_llm_details(message: str, candidate: dict) -> dict[str, str | int]
                 accepted["date"] = normalized
         except ValueError:
             pass
+    stated = extract_booking_details(message)
     candidate_time = candidate.get("start_time")
     if isinstance(candidate_time, str):
         try:
@@ -399,25 +400,31 @@ def validated_llm_details(message: str, candidate: dict) -> dict[str, str | int]
                 and re.search(rf"\b{hour_word}\b", text)
                 and re.search(period, text)
             )
-            if numeric_time == parsed.strftime("%H:%M") or spelled:
-                accepted["start_time"] = parsed.strftime("%H:%M")
+            target_time = parsed.strftime("%H:%M")
+            if numeric_time == target_time or spelled or stated.get("start_time") == target_time:
+                accepted["start_time"] = target_time
         except ValueError:
             pass
     candidate_preference = candidate.get("time_preference")
     if isinstance(candidate_preference, str):
         label = candidate_preference.split(":", 1)[0]
         if label in {"morning", "afternoon", "evening", "tonight", "around", "after", "before"}:
-            if re.search(rf"\b{label}\b", text):
+            plain_text = unaccent(message)
+            if re.search(rf"\b{label}\b", text) or (
+                label == "around" and re.search(r"\b(?:khoang|tam)\b", plain_text)
+            ):
                 if candidate_preference in {"morning", "afternoon", "evening", "tonight"}:
                     accepted["time_preference"] = candidate_preference
                 elif ":" in candidate_preference:
                     try:
                         anchor = time.fromisoformat(candidate_preference.split(":", 1)[1])
-                        if re.search(r"\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|\b\d{1,2}:\d{2}\b", text):
+                        if re.search(
+                            r"\b\d{1,2}(?::\d{2})?\s*(?:am|pm|gio|h)\b|\b\d{1,2}:\d{2}\b|\b\d{1,2}\s*(?:gio|h)\s*\d{2}\b",
+                            plain_text,
+                        ):
                             accepted["time_preference"] = f"{label}:{anchor.strftime('%H:%M')}"
                     except ValueError:
                         pass
-    stated = extract_booking_details(message)
     for field in ("duration", "number_of_people"):
         value = candidate.get(field)
         if type(value) is int and value == stated.get(field):
